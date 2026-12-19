@@ -1,0 +1,197 @@
+/* ==========================================================================
+   Matrix View (#view1 / MAT) – matrix.css
+   ========================================================================== */
+
+#content-wrapper #view1.view-content:not([hidden]) {
+    --rh-surface: #ffffff;
+    --rh-surface-elevated: #f1f5f9;
+    --rh-border: #cbd5e1;
+    --rh-text: #0f172a;
+    --rh-muted: #1d4ed8;
+    --rh-accent: #2563eb;
+    --rh-accent-hover: #1d4ed8;
+    --rh-danger: #dc2626;
+    --rh-danger-hover: #b91c1c;
+    --rh-highlight: rgba(37, 99, 235, 0.12);
+    --rh-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    --rh-radius: 8px;
+
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    padding: 8px 12px 8px 8px;
+    background-color: #f8fafc;
+    color: var(--rh-text);
+    overflow-y: scroll;
+    overflow-x: hidden;
+    scrollbar-gutter: stable;
+    scrollbar-width: auto;
+    scrollbar-color: #475569 #e2e8f0;
+    -webkit-overflow-scrolling: touch;
+    box-sizing: border-box;
+}
+
+#content-wrapper #view1.view-content:not([hidden])::-webkit-scrollbar {
+    width: 12px;
+}
+
+#content-wrapper #view1.view-content:not([hidden])::-webkit-scrollbar-track {
+    background: #e2e8f0;
+}
+
+#content-wrapper #view1.view-content:not([hidden])::-webkit-scrollbar-thumb {
+    background: #475569;
+    border-radius: 6px;
+    border: 2px solid #e2e8f0;
+}
+
+#view1,
+#view1 *,
+#view1 *::before,
+#view1 *::after {
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+#view1 h1,
+#view1 h2 {
+    margin: 0 0 0.45rem;
+    color: #1d4ed8;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+#view1 h1 {
+    text-align: center;
+    font-size: 1.2rem;
+}
+
+#view1 h2 {
+    font-size: 0.92rem;
+}
+
+#view1 .box-mat {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-bottom: 0.6rem;
+    padding: 0.65rem;
+    background: var(--rh-surface);
+    color: var(--rh-text);
+    border: 1px solid var(--rh-border);
+    border-radius: var(--rh-radius);
+    box-shadow: var(--rh-shadow);
+    overflow: visible;
+}
+
+#view1 .box-mat:last-child {
+    margin-bottom: 0;
+}
+
+#view1 .matrix-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+}
+
+#view1 .matrix-controls:last-child {
+    margin-bottom: 0;
+}
+
+#view1 .matrix-controls label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--rh-muted);
+}
+
+#view1 .matrix-controls input[type='number'],
+#view1 .matrix-controls input[type='file'] {
+    width: 100%;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid #94a3b8;
+    border-radius: 6px;
+    background: var(--rh-surface-elevated);
+    color: var(--rh-text);
+    font-size: 0.82rem;
+}
+
+#view1 button {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #1d4ed8;
+    border-radius: 7px;
+    background: var(--rh-accent);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+#view1 button:hover {
+    background: var(--rh-accent-hover);
+}
+
+#view1 #downloadA,
+#view1 #downloadB {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border-color: #93c5fd;
+}
+
+#view1 #clearHistory {
+    width: auto;
+    margin-bottom: 0.5rem;
+    background: var(--rh-danger);
+    border-color: var(--rh-danger-hover);
+}
+
+#view1 .matrix-grid {
+    overflow: auto;
+    max-height: 200px;
+    border: 1px solid var(--rh-border);
+    border-radius: 6px;
+    background: var(--rh-surface-elevated);
+}
+
+#view1 table.matrix {
+    border-collapse: collapse;
+    margin: 0 auto;
+    background: var(--rh-surface);
+}
+
+#view1 table.matrix td {
+    border: 1px solid var(--rh-border);
+    padding: 0;
+}
+
+#view1 table.matrix input {
+    width: 3rem;
+    height: 2.1rem;
+    border: none;
+    background: transparent;
+    color: var(--rh-text);
+    text-align: center;
+    font-size: 0.85rem;
+}
+
+#view1 .operations {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+}
+
+#view1 #result,
+#view1 #history {
+    margin-top: 0.4rem;
+    padding: 0.6rem;
+    border: 1px solid var(--rh-border);
+    border-radius: 7px;
+    background: var(--rh-surface);
+    color: var(--rh-text);
+    overflow-x: auto;
+}

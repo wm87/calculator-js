@@ -1,55 +1,49 @@
-# 📊 Grafischer Taschenrechner
+# FX-007 Scientific Calculator
 
-Ein vielseitiger, browserbasierter grafischer Taschenrechner in **JavaScript**, der komplexe mathematische Operationen einfach und interaktiv macht.
+Ein wissenschaftlicher Taschenrechner als Web-App mit Standardrechner, Matrixoperationen, Zahlensystemen, Trigonometrie, Funktionsplotter und Einheitenumrechnung.
 
-## ✨ Funktionen
+## Voraussetzungen
 
-- **Standardberechnungen**  
-  Grundrechenarten, Potenzen, Wurzeln, Prozentrechnungen und mehr.
+- Node.js `>=22.12.0`
+- npm `>=10.8.2`
 
-- **Matrizenberechnung**  
-  Addition, Subtraktion, Multiplikation und Determinanten von Matrizen.
+Die empfohlene Node-Version steht in `.nvmrc`. `package-lock.json` ist die verbindliche Dependency-Auflösung; Installationen in CI und reproduzierbaren Umgebungen verwenden `npm ci`.
 
-- **Binärrechner**  
-  Umrechnung zwischen Binär-, Octal- und Hexadezimalsystem.
+## Entwicklung
 
-- **Funktionsplotter**  
-  Visualisierung mathematischer Funktionen mit:
-  - Nullstellenberechnung
-  - Extrempunkten
-  - Monotonieuntersuchung
-  - Zoomen und Verschieben des Graphen
-
-- **Trigonometrische Berechnungen**  
-    * sin, cos, tan
-    * sin⁻¹, cos⁻¹, tan⁻¹
-
-- **Maßeinheiten-Umrechner**  
-  Einheitenumrechnung (z. B. Länge, Gewicht, Temperatur).
-
----
-
-## ⚙️ Verwendete Technologien & Abhängigkeiten
-
-Dieses Projekt nutzt folgende JavaScript-Bibliotheken:
-
-- [Chart.js](https://www.chartjs.org/) – Für die Erstellung der interaktiven Diagramme  
-- [chartjs-plugin-zoom](https://www.chartjs.org/chartjs-plugin-zoom/latest/) – Ermöglicht Zoomen und Verschieben der Graphen  
-- [Hammer.js](https://hammerjs.github.io/) – Gestensteuerung für Touchgeräte  
-- [math.js](https://mathjs.org/) – Leistungsfähige mathematische Bibliothek  
-- [jQuery](https://jquery.com/) – DOM-Manipulation und Event-Handling
-
-### 📦 Eingebundene CDNs
-
-```html
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/hammer.js/2.0.8/hammer.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom"></script>
-<script src="https://cdn.jsdelivr.net/npm/mathjs@12/lib/browser/math.js"></script>
-<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+```sh
+npm ci
+npm run dev
 ```
 
+## Qualitätssicherung
 
-### 🖥️ Screenshot
+```sh
+npm run check
+```
 
-![Calc](./screenshot.png "Calc")
+Der Check führt Formatprüfung, ESLint, Tests mit Coverage-Schwellen und den Produktionsbuild aus. Einzelne Befehle:
+
+```sh
+npm run format       # Prettier anwenden
+npm run format:check
+npm run lint
+npm test
+npm run test:coverage
+npm run build
+npm run audit
+```
+
+Die Coverage-Schwellen für die getesteten Kernmodule liegen bei 75 % Statements, 68 % Branches, 80 % Funktionen und 82 % Zeilen.
+Das Plot-/Math.js-Modul wird erst beim Öffnen des PLOT-Reiters geladen.
+
+## Architektur
+
+- `src/core/`: Tokenizer, Ausdrucksauswertung, Matrizen, Zahlensysteme, Einheiten und Kurvenanalyse
+- `src/features/`: UI-Funktionen und dynamische Untermenüs
+- `src/plot/`: Plot-Controller und Chart-Integration
+- `src/state/`: persistenter UI-Zustand
+- `src/styles/`: responsive Ansichten und Themes
+- `tests/`: Vitest-Regressionstests mit jsdom
+
+Der Produktionsbuild zielt auf aktuelle Evergreen-Browser (`es2022`). Pushes und Pull Requests durchlaufen in GitHub Actions dieselbe `npm run check`-Pipeline.
