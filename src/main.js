@@ -7,7 +7,9 @@ import './styles/matrix.css';
 import './styles/converter.css';
 import './styles/plot.css';
 import { evaluateTokens } from './core/evaluator.js';
+import { prepareStdExpression, resolveAns } from './core/stdExpression.js';
 import { tokenize } from './core/tokenizer.js';
+import { convertTemperature } from './core/unitConverter.js';
 import { applyPlotTheme } from './plotTheme.js';
 
 const STORAGE_THEME_KEY = 'casio-fx-007-theme';
@@ -59,13 +61,9 @@ const UNIT_CATEGORIES = {
     temperature: {
         label: 'Temperatur',
         units: {
-            C: { label: 'Celsius (°C)', toBase: (v) => v + 273.15, fromBase: (v) => v - 273.15 },
-            K: { label: 'Kelvin (K)', toBase: (v) => v, fromBase: (v) => v },
-            F: {
-                label: 'Fahrenheit (°F)',
-                toBase: (v) => ((v - 32) * 5) / 9 + 273.15,
-                fromBase: (v) => ((v - 273.15) * 9) / 5 + 32,
-            },
+            C: { label: 'Celsius (°C)' },
+            K: { label: 'Kelvin (K)' },
+            F: { label: 'Fahrenheit (°F)' },
         },
     },
     speed: {
@@ -236,7 +234,8 @@ function renderStdTape() {
     if (!state.stdHistory.length) {
         const empty = document.createElement('div');
         empty.className = 'std-tape-empty';
-        empty.textContent = 'Noch keine Einträge. Tipp +5 nach = nutzt ANS automatisch.';
+        empty.textContent =
+            'Noch keine Einträge. Ein führendes − startet eine negative Zahl; ANS ist nach der ersten Rechnung verfügbar.';
         list.appendChild(empty);
         return;
     }
@@ -711,6 +710,15 @@ function convertUnitValue(value, categoryKey, fromKey, toKey) {
     const fromUnit = cat?.units[fromKey];
     const toUnit = cat?.units[toKey];
     if (!fromUnit || !toUnit) throw new Error('Unbekannte Einheit');
+    if (categoryKey === 'temperature') {
+        const unitNames = { C: 'celsius', F: 'fahrenheit', K: 'kelvin' };
+        const result = convertTemperature(value, unitNames[fromKey], unitNames[toKey]);
+        if (!Number.isFinite(result)) {
+            throw new Error('Temperatur unterhalb des absoluten Nullpunkts');
+        }
+        return result;
+    }
+
     const baseVal = fromUnit.toBase(value);
     const outVal = toUnit.fromBase(baseVal);
     if (!Number.isFinite(outVal)) throw new Error('Ergebnis außerhalb des Bereichs');
@@ -889,7 +897,12 @@ function ensureConverterEliteUI() {
         });
         view5.querySelector('[data-conv-ans]')?.addEventListener('click', () => {
             const inp = view5.querySelector('[data-conv-input]');
-            if (!inp || state.stdAns === null) return;
+            if (!inp) return;
+            if (state.stdAns === null) {
+                const status = view5.querySelector('[data-conv-status]');
+                if (status) status.textContent = 'Noch kein ANS-Ergebnis vorhanden.';
+                return;
+            }
             inp.value = state.stdAns;
             runConverterCalculation(true);
         });
@@ -954,16 +967,16 @@ function ensureBaseConverterBox() {
         box.style.cssText =
             'margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:0.84rem;';
         box.innerHTML = `
-            <div style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#ffffff;">
+            <div style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#ffffff;color:#0f172a;">
                 <strong>DEC</strong><div data-base-out="DEC">–</div>
             </div>
-            <div style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#ffffff;">
+            <div style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#ffffff;color:#0f172a;">
                 <strong>BIN</strong><div data-base-out="BIN">–</div>
             </div>
-            <div style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#ffffff;">
+            <div style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#ffffff;color:#0f172a;">
                 <strong>OCT</strong><div data-base-out="OCT">–</div>
             </div>
-            <div style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#ffffff;">
+            <div style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#ffffff;color:#0f172a;">
                 <strong>HEX</strong><div data-base-out="HEX">–</div>
             </div>
             <div data-base-status style="grid-column:1 / -1;font-size:0.78rem;color:#334155;"></div>
@@ -1260,15 +1273,10 @@ function renderSubmenu(targetId) {
 }
 
 function showView(targetId) {
-    const prevView = state.activeView;
     const views = document.querySelectorAll('#content-wrapper .view-content');
     const exists = Array.from(views).some((section) => section.id === targetId);
     const nextId = exists ? targetId : 'view0';
     state.activeView = nextId;
-
-    if (prevView === 'view0' && nextId !== 'view0') {
-        resetStdSessionHistory();
-    }
 
     if (nextId !== 'view0') {
         dismissIntro(true);
@@ -1376,22 +1384,11 @@ function insertAtCursor(value) {
     }
 }
 
-function prepareStdExpression(raw) {
-    let expr = String(raw || '').trim();
-    if (!expr) return '';
-
-    if (state.stdAns !== null && /^[+\-×÷*/^]|mod\b/i.test(expr)) {
-        expr = `(${state.stdAns})${expr}`;
-    }
-    return expr;
-}
-
 function evaluateExpression(raw, { ansValue = null } = {}) {
     let expr = String(raw || '').trim();
     if (!expr) return '';
 
-    const ansReplacement = ansValue !== null ? `(${ansValue})` : '0';
-    expr = expr.replace(/\bAns\b/gi, ansReplacement);
+    expr = resolveAns(expr, ansValue);
     const result = evaluateTokens(tokenize(expr), { angleUnit: state.trigUnit });
 
     if (typeof result !== 'number' || !Number.isFinite(result)) {
@@ -1573,7 +1570,7 @@ function bindEvents() {
         if (!rawInput) return;
 
         const isStd = state.activeView === 'view0';
-        const preparedExpr = isStd ? prepareStdExpression(rawInput) : rawInput;
+        const preparedExpr = isStd ? prepareStdExpression(rawInput, state.stdAns) : rawInput;
 
         try {
             const value = evaluateExpression(preparedExpr, { ansValue: state.stdAns });
@@ -1593,10 +1590,10 @@ function bindEvents() {
                 }
             }
         } catch (err) {
-            display.value = 'Fehler';
+            const message = err instanceof Error ? err.message : 'Fehler';
+            display.value = message === 'ANS ist noch nicht verfügbar' ? message : 'Fehler';
             if (state.activeView === 'view4') {
-                const msg = err instanceof Error ? err.message : 'Fehler';
-                refreshTrigPanel(msg, true);
+                refreshTrigPanel(message, true);
             }
         }
     });

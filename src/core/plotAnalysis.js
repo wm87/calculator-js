@@ -150,6 +150,39 @@ export function analyzePlotSeries(rawExpr, start, end, options = {}) {
     const extrema = [];
     const saddlePoints = [];
 
+    for (let i = 0; i < points.length; i += 1) {
+        const point = points[i];
+        const prev = points[i - 1];
+        const next = points[i + 1];
+
+        if (point.y === 0) {
+            let kind = 'exact';
+            if (
+                prev &&
+                prev.y !== null &&
+                next &&
+                next.y !== null &&
+                !isDiscontinuityJump(prev, point, span) &&
+                !isDiscontinuityJump(point, next, span)
+            ) {
+                const sideProduct = prev.y * next.y;
+                if (sideProduct < 0) kind = 'sign-change';
+                else if (sideProduct > 0) kind = 'touch';
+            }
+            roots.push({ x: point.x, y: 0, kind });
+        } else if (
+            i > 0 &&
+            point.y !== null &&
+            prev &&
+            prev.y !== null &&
+            prev.y * point.y < 0 &&
+            !isDiscontinuityJump(prev, point, span)
+        ) {
+            const rootX = bisectRoot(evalFn, prev.x, point.x) ?? 0.5 * (prev.x + point.x);
+            roots.push({ x: rootX, y: evalFn(rootX) ?? 0, kind: 'sign-change' });
+        }
+    }
+
     for (let i = 1; i < points.length; i += 1) {
         const prev = points[i - 1];
         const curr = points[i];
@@ -157,19 +190,8 @@ export function analyzePlotSeries(rawExpr, start, end, options = {}) {
             if (prev.y !== curr.y) {
                 discontinuities.push({ x: 0.5 * (prev.x + curr.x), type: 'domain' });
             }
-            continue;
-        }
-
-        if (isDiscontinuityJump(prev, curr, span)) {
+        } else if (isDiscontinuityJump(prev, curr, span)) {
             discontinuities.push({ x: 0.5 * (prev.x + curr.x), type: 'jump' });
-            continue;
-        }
-
-        if (prev.y === 0) {
-            roots.push({ x: prev.x, y: 0, kind: 'exact' });
-        } else if (prev.y * curr.y < 0) {
-            const rootX = bisectRoot(evalFn, prev.x, curr.x) ?? 0.5 * (prev.x + curr.x);
-            roots.push({ x: rootX, y: evalFn(rootX) ?? 0, kind: 'sign-change' });
         }
     }
 

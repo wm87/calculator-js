@@ -137,7 +137,7 @@ export function convertTemperature(value, from, to) {
             kelvin = num + 273.15;
             break;
         case 'fahrenheit':
-            kelvin = (num - 32) * (5 / 9) + 273.15;
+            kelvin = ((num + 459.67) * 5) / 9;
             break;
         case 'kelvin':
             kelvin = num;

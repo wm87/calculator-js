@@ -33,6 +33,11 @@ describe('unitConverter', () => {
             expect(convertUnit(-1, 'temperature', 'kelvin', 'fahrenheit')).toBeNaN();
         });
 
+        it('accepts the exact Fahrenheit absolute-zero boundary', () => {
+            expect(convertTemperature(-459.67, 'fahrenheit', 'kelvin')).toBe(0);
+            expect(convertTemperature(-459.68, 'fahrenheit', 'kelvin')).toBeNaN();
+        });
+
         it('returns same value when source and target units match (if valid)', () => {
             expect(convertTemperature(21.5, 'celsius', 'celsius')).toBe(21.5);
             expect(convertTemperature(-5, 'kelvin', 'kelvin')).toBeNaN();

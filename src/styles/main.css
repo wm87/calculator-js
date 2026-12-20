@@ -951,13 +951,11 @@ body {
    ========================================================================== */
 
 html {
-    background:
-        radial-gradient(circle at 50% 0%, rgba(59, 130, 246, 0.16), transparent 32rem), #090b10;
+    background: #0a0f18;
 }
 
 html[data-theme='light'] {
-    background:
-        radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.12), transparent 34rem), #edf2f8;
+    background: #e8edf4;
 }
 
 body {
@@ -968,7 +966,8 @@ body {
 
 #calculator {
     width: min(480px, 100%);
-    max-height: calc(100dvh - 24px);
+    height: min(calc(100dvh - clamp(10px, 3vw, 28px) - clamp(10px, 3vw, 28px)), 876px);
+    max-height: min(calc(100dvh - clamp(10px, 3vw, 28px) - clamp(10px, 3vw, 28px)), 876px);
     border: 1px solid rgba(148, 163, 184, 0.22);
     border-radius: 22px;
     padding: 12px;
@@ -1045,9 +1044,10 @@ html[data-theme='dark'] .theme-icon {
 }
 
 #content-wrapper {
+    flex: 1 1 auto;
     height: clamp(300px, 44dvh, 390px);
     min-height: 300px;
-    max-height: 390px;
+    max-height: none;
     border: 1px solid rgba(148, 163, 184, 0.26);
     border-radius: 15px;
     background:
@@ -1342,7 +1342,38 @@ html[data-theme='dark'] #content-wrapper {
 }
 
 body {
-    background: transparent;
+    position: relative;
+    isolation: isolate;
+    background-color: #0a0f18;
+    background-image:
+        radial-gradient(ellipse at 12% 52%, rgba(39, 78, 126, 0.24), transparent 34rem),
+        linear-gradient(115deg, rgba(5, 9, 15, 0.12), rgba(8, 14, 23, 0.2));
+    background-position: center;
+    background-size: cover;
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+}
+
+body::before {
+    position: fixed;
+    z-index: -1;
+    inset: 0;
+    background: url('../assets/precision-field.svg') center / cover no-repeat;
+    content: '';
+    pointer-events: none;
+    opacity: 0.9;
+}
+
+html[data-theme='dark'] body::before {
+    filter: brightness(1.5);
+    opacity: 0.84;
+}
+
+html[data-theme='light'] body {
+    background-color: #e8edf4;
+    background-image:
+        radial-gradient(ellipse at 12% 52%, rgba(59, 96, 151, 0.08), transparent 34rem),
+        linear-gradient(115deg, rgba(246, 249, 253, 0.08), rgba(232, 237, 244, 0.16));
 }
 
 html[data-theme='light'] {

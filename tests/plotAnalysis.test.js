@@ -10,11 +10,12 @@ describe('plotAnalysis', () => {
         expect(maxXs.some((x) => Math.abs(x - Math.PI / 2) < 0.05)).toBe(true);
         expect(minXs.some((x) => Math.abs(x + Math.PI / 2) < 0.05)).toBe(true);
         expect(res.roots.some((r) => Math.abs(r.x) < 0.02)).toBe(true);
+        expect(res.roots.find((r) => Math.abs(r.x) < 0.02)?.kind).toBe('sign-change');
     });
 
     it('erkennt Berühr-Nullstelle und Tiefpunkt bei x^2', () => {
         const res = analyzePlotSeries('x^2', -5, 5, { samples: 400 });
-        expect(res.roots.some((r) => Math.abs(r.x) < 0.03)).toBe(true);
+        expect(res.roots.find((r) => Math.abs(r.x) < 0.03)?.kind).toBe('touch');
         expect(res.extrema.some((e) => e.kind === 'minimum' && Math.abs(e.x) < 0.03)).toBe(true);
     });
 

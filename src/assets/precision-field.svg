@@ -1,0 +1,199 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" fill="none">
+    <defs>
+        <pattern id="minor-grid" width="48" height="48" patternUnits="userSpaceOnUse">
+            <path d="M48 0H0V48" stroke="#7193c2" stroke-opacity=".16" stroke-width=".7" />
+        </pattern>
+        <pattern id="major-grid" width="240" height="240" patternUnits="userSpaceOnUse">
+            <path d="M240 0H0V240" stroke="#8ba9d0" stroke-opacity=".22" stroke-width="1" />
+        </pattern>
+        <linearGradient id="trace" x1="0" y1="0" x2="1" y2="1">
+            <stop stop-color="#69b7e5" />
+            <stop offset=".52" stop-color="#8ca7ee" />
+            <stop offset="1" stop-color="#79d6c5" />
+        </linearGradient>
+        <radialGradient id="node">
+            <stop stop-color="#b9e8ff" stop-opacity=".85" />
+            <stop offset="1" stop-color="#73a8df" stop-opacity=".08" />
+        </radialGradient>
+    </defs>
+
+    <path fill="url(#minor-grid)" d="M0 0h1920v1080H0z" />
+    <path fill="url(#major-grid)" d="M0 0h1920v1080H0z" />
+
+    <g stroke="#86a8d4" stroke-opacity=".27" stroke-width=".8">
+        <path d="M0 180h1920M0 900h1920M320 0v1080M1600 0v1080" stroke-opacity=".36" />
+        <path d="M96 174v12m96-12v12m96-12v12m96-12v12m96-12v12m96-12v12m96-12v12m96-12v12m96-12v12m96-12v12m96-12v12m96-12v12m96-12v12m96-12v12m96-12v12m96-12v12m96-12v12m96-12v12" />
+        <path d="M314 96h12m-12 96h12m-12 96h12m-12 96h12m-12 96h12m-12 96h12m-12 96h12m-12 96h12m-12 96h12" />
+    </g>
+
+    <g stroke="url(#trace)" stroke-linecap="round" stroke-linejoin="round">
+        <path
+            d="M-40 680c105-188 184-244 278-188s120 244 216 244 142-286 250-286"
+            stroke-opacity=".54"
+            stroke-width="1.5"
+        />
+        <path
+            d="M1220 710c107 0 141-264 247-264s145 184 249 184 125-108 244-205"
+            stroke-opacity=".52"
+            stroke-width="1.5"
+        />
+        <path
+            d="M-20 742c150-214 241-269 334-216m860 252c168-7 180-179 282-179s165 139 291 136"
+            stroke-opacity=".13"
+            stroke-width="8"
+        />
+    </g>
+
+    <g stroke="#9bb6db" stroke-opacity=".28" stroke-width=".8">
+        <path d="M68 548H616M188 336v424" stroke-opacity=".40" />
+        <path d="M188 336l-5 12m5-12 5 12M616 548l-12-5m12 5-12 5" />
+        <path d="M260 544v8m72-8v8m72-8v8m72-8v8m72-8v8m72-8v8M184 476h8m-8-72h8m-8-72h8m-8 216h8m-8 72h8m-8 72h8" />
+        <circle cx="467" cy="492" r="4" fill="url(#node)" stroke="none" />
+        <circle cx="467" cy="492" r="13" />
+        <circle cx="467" cy="492" r="29" stroke-dasharray="2 5" />
+    </g>
+
+    <g stroke="#557aa5" stroke-opacity=".72" stroke-width="1">
+        <rect x="340" y="220" width="276" height="174" rx="4" fill="#dbe6f3" fill-opacity=".18" />
+        <path d="M352 254h252M500 267v112" stroke-opacity=".30" />
+        <path d="M410 274h-8v62h8m76-62h8v62h-8" stroke="#416d9d" stroke-width="1.6" />
+    </g>
+    <g fill="#385b81" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+        <text x="354" y="243" font-size="12" letter-spacing="1.2" opacity=".94">MATRIX / LINEAR ALGEBRA</text>
+        <text x="356" y="311" font-size="20" opacity=".94">A =</text>
+        <text x="428" y="296" text-anchor="middle" font-size="19" opacity=".96">4</text>
+        <text x="468" y="296" text-anchor="middle" font-size="19" opacity=".96">1</text>
+        <text x="428" y="325" text-anchor="middle" font-size="19" opacity=".96">−2</text>
+        <text x="468" y="325" text-anchor="middle" font-size="19" opacity=".96">3</text>
+        <text x="520" y="293" font-size="12" opacity=".92">A · x = b</text>
+        <text x="520" y="317" font-size="12" opacity=".92">det A = 14</text>
+        <text x="520" y="341" font-size="10" letter-spacing=".8" opacity=".82">2 × 2 / R²</text>
+    </g>
+
+    <g transform="translate(1518 526)" stroke="#91acd3" stroke-opacity=".30" stroke-width=".8">
+        <circle r="82" stroke-opacity=".42" />
+        <circle r="154" stroke-dasharray="2 7" stroke-opacity=".40" />
+        <circle r="228" stroke-opacity=".36" />
+        <ellipse rx="228" ry="92" transform="rotate(-32)" stroke-opacity=".38" />
+        <ellipse rx="228" ry="92" transform="rotate(32)" stroke-opacity=".38" />
+        <path d="M-270 0h540M0-270v540M-190-190l380 380m0-380-380 380" stroke-opacity=".22" />
+        <path d="M-252-8v16m504-16v16M-8-252h16M-8 252h16" />
+        <circle cx="142" cy="-106" r="5" fill="url(#node)" stroke="none" />
+        <circle cx="-108" cy="112" r="3.5" fill="url(#node)" stroke="none" />
+        <path d="M0-82a82 82 0 0 1 72 43" stroke="url(#trace)" stroke-width="2" />
+    </g>
+
+    <g stroke="#557aa5" stroke-opacity=".72" stroke-width="1">
+        <rect x="340" y="780" width="300" height="166" rx="4" fill="#dbe6f3" fill-opacity=".18" />
+        <path d="M352 814h276M352 875h276" stroke-opacity=".30" />
+        <rect x="356" y="837" width="42" height="28" rx="3" />
+        <rect x="436" y="837" width="42" height="28" rx="3" />
+        <rect x="528" y="837" width="54" height="28" rx="3" />
+        <path d="M402 851h29m-6-5 6 5-6 5m48-5h49m-6-5 6 5-6 5" stroke="#416d9d" />
+        <rect x="356" y="888" width="42" height="28" rx="3" />
+        <rect x="436" y="888" width="42" height="28" rx="3" />
+        <path d="M402 902h29m-6-5 6 5-6 5m-6 0h-17m5-5-5 5 5 5" stroke="#416d9d" />
+    </g>
+    <g fill="#385b81" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+        <text x="354" y="803" font-size="12" letter-spacing="1.2" opacity=".94">
+            UNIT CONVERSION
+        </text>
+        <text x="417" y="830" text-anchor="middle" font-size="9" opacity=".84">× 1000</text>
+        <text x="502" y="830" text-anchor="middle" font-size="9" opacity=".84">× 100</text>
+        <text x="377" y="856" text-anchor="middle" font-size="13" opacity=".96">km</text>
+        <text x="457" y="856" text-anchor="middle" font-size="13" opacity=".96">m</text>
+        <text x="555" y="856" text-anchor="middle" font-size="13" opacity=".96">cm</text>
+        <text x="377" y="907" text-anchor="middle" font-size="13" opacity=".96">°C</text>
+        <text x="457" y="907" text-anchor="middle" font-size="13" opacity=".96">°F</text>
+        <text x="490" y="904" font-size="10" opacity=".90">F = 9C/5 + 32</text>
+    </g>
+
+    <g stroke="#557aa5" stroke-opacity=".76" stroke-width="1">
+        <rect x="1280" y="710" width="400" height="260" rx="5" fill="#dbe6f3" fill-opacity=".18" />
+        <path d="M1296 746h368M1296 863h368M1296 893h368" stroke-opacity=".38" />
+        <path d="M1490 777v48" stroke="#416d9d" stroke-dasharray="2 3" stroke-width="1.5" />
+        <rect x="1350" y="789" width="28" height="34" rx="3" fill="#4f9dbe" fill-opacity=".32" />
+        <rect x="1386" y="789" width="28" height="34" rx="3" fill="#668ab3" fill-opacity=".12" />
+        <rect x="1422" y="789" width="28" height="34" rx="3" fill="#4f9dbe" fill-opacity=".32" />
+        <rect x="1458" y="789" width="28" height="34" rx="3" fill="#4f9dbe" fill-opacity=".32" />
+        <rect x="1494" y="789" width="28" height="34" rx="3" fill="#668ab3" fill-opacity=".12" />
+        <rect x="1530" y="789" width="28" height="34" rx="3" fill="#4f9dbe" fill-opacity=".32" />
+        <rect x="1566" y="789" width="28" height="34" rx="3" fill="#4f9dbe" fill-opacity=".32" />
+        <rect x="1602" y="789" width="28" height="34" rx="3" fill="#668ab3" fill-opacity=".12" />
+        <rect x="1302" y="906" width="154" height="48" rx="4" fill="#668ab3" fill-opacity=".12" />
+        <rect x="1468" y="906" width="194" height="48" rx="4" fill="#668ab3" fill-opacity=".12" />
+    </g>
+    <g fill="#385b81" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+        <text x="1302" y="735" font-size="13" letter-spacing="1.2" opacity=".96">
+            BASE CONVERSION
+        </text>
+        <text x="1658" y="735" text-anchor="end" font-size="10" letter-spacing=".8" opacity=".82">
+            UINT8 / 8-BIT
+        </text>
+        <text x="1302" y="761" font-size="9" letter-spacing=".5" opacity=".78">BIT</text>
+        <text x="1302" y="781" font-size="9" letter-spacing=".5" opacity=".78">WEIGHT</text>
+        <g text-anchor="middle" font-size="9" opacity=".82">
+            <text x="1364" y="761">7</text>
+            <text x="1400" y="761">6</text>
+            <text x="1436" y="761">5</text>
+            <text x="1472" y="761">4</text>
+            <text x="1508" y="761">3</text>
+            <text x="1544" y="761">2</text>
+            <text x="1580" y="761">1</text>
+            <text x="1616" y="761">0</text>
+            <text x="1364" y="781">128</text>
+            <text x="1400" y="781">64</text>
+            <text x="1436" y="781">32</text>
+            <text x="1472" y="781">16</text>
+            <text x="1508" y="781">8</text>
+            <text x="1544" y="781">4</text>
+            <text x="1580" y="781">2</text>
+            <text x="1616" y="781">1</text>
+        </g>
+        <g text-anchor="middle" font-size="17" font-weight="700" opacity=".98">
+            <text x="1364" y="812">1</text>
+            <text x="1400" y="812" opacity=".72">0</text>
+            <text x="1436" y="812">1</text>
+            <text x="1472" y="812">1</text>
+            <text x="1508" y="812" opacity=".72">0</text>
+            <text x="1544" y="812">1</text>
+            <text x="1580" y="812">1</text>
+            <text x="1616" y="812" opacity=".72">0</text>
+        </g>
+        <text x="1380" y="851" text-anchor="middle" font-size="11" opacity=".92">
+            1011₂ → B₁₆
+        </text>
+        <text x="1580" y="851" text-anchor="middle" font-size="11" opacity=".92">
+            0110₂ → 6₁₆
+        </text>
+        <text x="1478" y="884" text-anchor="middle" font-size="11" opacity=".92">
+            128 + 32 + 16 + 4 + 2 = 182₁₀
+        </text>
+        <text x="1314" y="924" font-size="9" letter-spacing="1" opacity=".76">HEX / BASE 16</text>
+        <text x="1314" y="946" font-size="18" font-weight="700" opacity=".98">B6₁₆</text>
+        <text x="1480" y="924" font-size="9" letter-spacing="1" opacity=".76">DECIMAL / BASE 10</text>
+        <text x="1480" y="946" font-size="18" font-weight="700" opacity=".98">182₁₀</text>
+    </g>
+
+    <g fill="#9bb6db" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" letter-spacing="1.4">
+        <text x="72" y="146" opacity=".52">SIGNAL ANALYSIS / 01</text>
+        <text x="72" y="810" opacity=".48">f(x) = A · sin(ωt + φ)</text>
+        <text x="680" y="104" opacity=".42">NUMERICAL SYSTEMS  /  53° 32′ N</text>
+        <text x="1360" y="208" opacity=".50">PHASE SPACE / ORBITAL MODEL</text>
+        <text x="72" y="976" opacity=".42">PRECISION FIELD // FX-007</text>
+        <text x="1644" y="674" opacity=".42">x(t) = r · cos(ωt + φ)</text>
+    </g>
+
+    <g stroke="#9bb6db" stroke-opacity=".24" stroke-width=".8">
+        <path d="M72 158h144m1440 0h192M72 988h260m1120 0h396" />
+        <path d="M72 1004v12m12-12v7m12-7v7m12-7v7m12-7v12m12-12v7m12-7v7m12-7v7m12-7v12m12-12v7m12-7v7m12-7v7m12-7v12" />
+        <path d="M1772 168v12m12-12v7m12-7v7m12-7v7m12-7v12m12-12v7m12-7v7m12-7v7m12-7v12" />
+    </g>
+
+    <g fill="#a9bedc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9" letter-spacing="1" opacity=".34">
+        <text x="74" y="520">Y / AMPLITUDE</text>
+        <text x="560" y="570">X / TIME</text>
+        <text x="1528" y="252">r = 1.000</text>
+        <text x="1528" y="674">ω = 2πf</text>
+    </g>
+</svg>
