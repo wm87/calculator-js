@@ -32,23 +32,23 @@
 
 Jeder Modus hat einen eigenen Direktlink in die Demo.
 
-| Modus                                                  | Wofür                                                     | Zum Ausprobieren                                        |
-| ------------------------------------------------------ | --------------------------------------------------------- | ------------------------------------------------------- |
-| [**STD**](https://wm87.github.io/calculator-js/#std)   | Exakt rechnen, Gleichungen lösen, Rechenweg               | `√8 + √2` → `3√2`, `x² = 5x − 6` → `2` und `3`          |
-| [**MAT**](https://wm87.github.io/calculator-js/#mat)   | Matrizen, Zerlegungen, Eigenwerte und Gleichungssysteme   | `A = [[1, 2], [3, 4]]` → `A⁻¹ = [[−2, 1], [3/2, −1/2]]` |
-| [**BIN**](https://wm87.github.io/calculator-js/#bin)   | Zahlensysteme, Bitlogik, Zweierkomplement und IEEE 754    | `0xF0 OR 0b1010` → `250`                                |
-| [**PLOT**](https://wm87.github.io/calculator-js/#plot) | Funktionen zeichnen, exakte Kurvendiskussion              | `(x²+1)/(x−1)` → Asymptote `y = x + 1`                  |
-| [**ANA**](https://wm87.github.io/calculator-js/#ana)   | Ableiten und Integrieren mit Rechenweg                    | `e^(-x²)` von `-∞` bis `∞` → `√π`                       |
-| [**TRIG**](https://wm87.github.io/calculator-js/#trig) | Winkel und Dreiecke exakt, mit Einheitskreis              | `tan(x) = 1` → `x = 45° + k·180°`                       |
-| [**CONV**](https://wm87.github.io/calculator-js/#conv) | Einheiten exakt umrechnen, auch zusammengesetzte          | `5 ft 11 in → cm` → `180.34 cm`                         |
-| [**FRAC**](https://wm87.github.io/calculator-js/#frac) | Mandelbrot, Julia und verwandte Mengen stufenlos erkunden | Orte → „Tiefe Spirale“                                  |
+| Modus                                                  | Wofür                                                   | Zum Ausprobieren                                        |
+| ------------------------------------------------------ | ------------------------------------------------------- | ------------------------------------------------------- |
+| [**STD**](https://wm87.github.io/calculator-js/#std)   | Exakt rechnen, Gleichungen lösen, Rechenweg             | `√8 + √2` → `3√2`, `x² = 5x − 6` → `2` und `3`          |
+| [**MAT**](https://wm87.github.io/calculator-js/#mat)   | Matrizen, Zerlegungen, Eigenwerte und Gleichungssysteme | `A = [[1, 2], [3, 4]]` → `A⁻¹ = [[−2, 1], [3/2, −1/2]]` |
+| [**BIN**](https://wm87.github.io/calculator-js/#bin)   | Zahlensysteme, Bitlogik, Zweierkomplement und IEEE 754  | `0xF0 OR 0b1010` → `250`                                |
+| [**PLOT**](https://wm87.github.io/calculator-js/#plot) | Funktionen zeichnen, exakte Kurvendiskussion            | `(x²+1)/(x−1)` → Asymptote `y = x + 1`                  |
+| [**ANA**](https://wm87.github.io/calculator-js/#ana)   | Ableiten und Integrieren mit Rechenweg                  | `e^(-x²)` von `-∞` bis `∞` → `√π`                       |
+| [**TRIG**](https://wm87.github.io/calculator-js/#trig) | Winkel und Dreiecke exakt, mit Einheitskreis            | `tan(x) = 1` → `x = 45° + k·180°`                       |
+| [**CONV**](https://wm87.github.io/calculator-js/#conv) | Einheiten exakt umrechnen, auch zusammengesetzte        | `5 ft 11 in → cm` → `180.34 cm`                         |
+| [**FRAC**](https://wm87.github.io/calculator-js/#frac) | Fraktale bis 10²⁵⁰-fach vergrößern und untersuchen      | Orte → „Versteckte Spirale“, dann `Minibrot`            |
 
 <table>
   <tr>
     <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#ana"><img src="docs/images/fx-007-ana.png" alt="ANA: Das Integral von 1/(2 + cos x) von 0 bis 2π ist exakt 2√3π/3, mit bewiesener Einschließung"></a><br><b>ANA</b></td>
     <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#mat"><img src="docs/images/fx-007-mat.png" alt="MAT: Inverse einer Matrix als exakte Brüche mit Determinante und Rechenweg"></a><br><b>MAT</b></td>
     <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#plot"><img src="docs/images/fx-007-plot.png" alt="PLOT: (x² + 1)/(x − 1) mit Hochpunkt, Tiefpunkt, Polstelle und schräger Asymptote"></a><br><b>PLOT</b></td>
-    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#frac"><img src="docs/images/fx-007-frac.png" alt="FRAC: Dreifachspirale tief in der Mandelbrot-Menge"></a><br><b>FRAC</b></td>
+    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#frac"><img src="docs/images/fx-007-frac.png" alt="FRAC: Minibrot der Periode 8007 bei 10³¹-facher Vergrößerung"></a><br><b>FRAC</b></td>
   </tr>
 </table>
 
@@ -132,7 +132,13 @@ Jeder Modus hat einen eigenen Direktlink in die Demo.
 
 #### FRAC – Fraktale
 
-Mandelbrot, Julia, Burning Ship und Tricorn bis zur etwa billionenfachen Vergrößerung. Ein Punkt der Mandelbrot-Menge lässt sich als Konstante der Julia-Menge wählen. Dazu Farbpaletten, Detailstufen, Vollbild und PNG-Export.
+- **Bis zu 10²⁵⁰-fache Vergrößerung:** Eine Referenzbahn wird mit bis zu 1088 Bit gerechnet, jeder Bildpunkt nur als kleine Abweichung davon. Bilineare Näherungen überspringen dabei Tausende Schritte.
+- **Fünf Familien:** Mandelbrot, Multibrot `z³` und `z⁴`, Burning Ship und Tricorn, jeweils mit ihren Julia-Mengen
+- **Minibrot-Suche:** findet die größte verkleinerte Kopie der Menge im Bild, bestimmt ihr Zentrum mit dem Newton-Verfahren und fährt hin
+- **Punktanalyse:** Bahn, Periode, Multiplikator, Zentrum der Komponente und Abstand zum Rand. Der Rechenweg begründet, ob der Punkt zur Menge gehört. Was sich nicht entscheiden lässt, steht auch so da.
+- **Bilddaten:** Fläche, Perioden, Boxdimension des Randes und das verwendete Verfahren
+- **Vier Färbungen:** Verlauf, Relief, Filamente und Perioden mit acht Farbpaletten, geglättet mit bis zu 16 Messpunkten je Bildpunkt
+- Die Iterationsgrenze wählt sich selbst. Dazu Links auf jeden Ausschnitt mit allen Stellen, Vollbild und PNG-Export bis 4K.
 
 </details>
 
@@ -143,7 +149,7 @@ Mandelbrot, Julia, Burning Ship und Tricorn bis zur etwa billionenfachen Vergrö
 | `Enter`                  | Rechnen; in MAT zur nächsten Zelle, in ANA je nach Feld Tangente oder Integral |
 | `↑` `↓`                  | STD: im Verlauf blättern · MAT: Zeile wechseln                                 |
 | `←` `→` `Pos1` `Ende`    | Auf der Modusleiste und auf Reitern: wechseln · BIN: durch das Bitfeld gehen   |
-| `Pfeile` `+` `-` `0`     | FRAC: verschieben, zoomen, zur Übersicht                                       |
+| `Pfeile` `+` `-` `0`     | FRAC: verschieben, zoomen, zur Übersicht; `Enter` untersucht die Bildmitte     |
 | `Pfeile` `Bild↑` `Bild↓` | TRIG: Zeiger im Einheitskreis um 1° oder 15° drehen                            |
 | `AC`                     | Eingabe und Ergebnis des Modus löschen                                         |
 | `ANS`                    | Letztes Ergebnis einsetzen, mit voller Genauigkeit                             |
@@ -189,26 +195,28 @@ flowchart LR
     worker --> core
 ```
 
-| Verzeichnis                                                                    | Inhalt                                                                               |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `src/core/`                                                                    | Ausdrücke, Brüche, Matrizen, Fraktale und die exakte Standardrechnung in `standard/` |
-| `src/core/calculus/`                                                           | Computeralgebra: Terme, Ableiten, Integrieren, Grenzwerte, Einschließungen           |
-| `src/core/curve/`                                                              | Kurvendiskussion, Abtastung und numerische Suche                                     |
-| `src/core/radix/`                                                              | Stellenwertsysteme, Maschinenwörter, Bitlogik, IEEE 754                              |
-| `src/core/units/`                                                              | Einheitenverzeichnis, Dimensionsanalyse, Umrechnung                                  |
-| `src/core/trigonometry/`                                                       | Winkelanalyse und Dreiecksberechnung                                                 |
-| `src/standard/` `views/`                                                       | STD sowie der Stellvertreter für nachgeladene Modi                                   |
-| `src/matrix/` `radix/` `plot/` `calculus/` `trigonometry/` `units/` `fractal/` | Umfangreiche Modi, die erst bei Bedarf geladen werden                                |
-| `src/ui/`                                                                      | DOM-Helfer, Reiter, Theme, Formelsatz, Zwischenablage                                |
-| `src/styles/`                                                                  | Design-Tokens, Grundgerüst und ein Stylesheet je Modus                               |
-| `tests/` `e2e/`                                                                | Vitest für Kern und App, Playwright mit axe für echte Browser                        |
-| `tools/`                                                                       | Generator für das berechnete Hintergrundbild                                         |
+| Verzeichnis                                                                    | Inhalt                                                                     |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `src/core/`                                                                    | Ausdrücke, Brüche, Matrizen und die exakte Standardrechnung in `standard/` |
+| `src/core/calculus/`                                                           | Computeralgebra: Terme, Ableiten, Integrieren, Grenzwerte, Einschließungen |
+| `src/core/curve/`                                                              | Kurvendiskussion, Abtastung und numerische Suche                           |
+| `src/core/radix/`                                                              | Stellenwertsysteme, Maschinenwörter, Bitlogik, IEEE 754                    |
+| `src/core/units/`                                                              | Einheitenverzeichnis, Dimensionsanalyse, Umrechnung                        |
+| `src/core/trigonometry/`                                                       | Winkelanalyse und Dreiecksberechnung                                       |
+| `src/core/fractal/`                                                            | Festkommazahlen, Störungsrechnung, Zentren, Färbung und Punktanalyse       |
+| `src/standard/` `views/`                                                       | STD sowie der Stellvertreter für nachgeladene Modi                         |
+| `src/matrix/` `radix/` `plot/` `calculus/` `trigonometry/` `units/` `fractal/` | Umfangreiche Modi, die erst bei Bedarf geladen werden                      |
+| `src/ui/`                                                                      | DOM-Helfer, Reiter, Theme, Formelsatz, Zwischenablage                      |
+| `src/styles/`                                                                  | Design-Tokens, Grundgerüst und ein Stylesheet je Modus                     |
+| `tests/` `e2e/`                                                                | Vitest für Kern und App, Playwright mit axe für echte Browser              |
+| `tools/`                                                                       | Generator für das berechnete Hintergrundbild                               |
 
 **Entscheidungen**
 
 - **Der Kern kennt keine Oberfläche.** ESLint verhindert, dass `core/` auf DOM oder Ansichten zugreift.
 - **Ein Verfahren, zwei Zahlbereiche.** Matrixalgorithmen laufen exakt mit Brüchen und nur bei irrationalen Einträgen mit Gleitkommazahlen.
 - **Kein Ergebnis ohne Kontrolle.** Eine Stammfunktion erscheint nur, wenn ihre Ableitung den Integranden ergibt. Ein exakter Integralwert muss zu einer unabhängigen numerischen Rechnung passen.
+- **Tiefe statt Rauschen.** Fraktale rechnen ab 10⁻⁹ Bildbreite mit Störungsrechnung. Tests vergleichen sie mit der exakten Iteration in voller Stellenzahl.
 - **Eigene Parser statt `eval`.** Ausdrücke werden durch rekursiven Abstieg ausgewertet.
 - **Kein HTML aus Zeichenketten.** Eingaben landen ausschließlich als Text im Dokument.
 - **Fehler nennen ihren Grund.** Erwartete Fehler tragen eine verständliche Meldung, alles andere gilt als Programmfehler und wird nicht verschluckt.

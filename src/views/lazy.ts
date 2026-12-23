@@ -10,6 +10,8 @@ export function createLazyView(id: ViewId, name: string, load: () => Promise<Vie
     const status = requireElement(`#${id} > [role="status"]`, HTMLElement);
     let view: View | null = null;
     let isLoading = false;
+    /** Angaben aus der Adresse, die während des Ladens eingetroffen sind */
+    let pendingQuery: string | null = null;
 
     const open = async (): Promise<void> => {
         isLoading = true;
@@ -19,6 +21,8 @@ export function createLazyView(id: ViewId, name: string, load: () => Promise<Vie
             view = await load();
             status.hidden = true;
             if (!root.hidden) view.activate();
+            if (pendingQuery !== null) view.open?.(pendingQuery);
+            pendingQuery = null;
         } catch (error) {
             status.textContent = `${name} konnte nicht geladen werden. Bitte Verbindung prüfen und den Modus erneut öffnen.`;
             console.error(`${name}-Modul konnte nicht geladen werden:`, error);
@@ -36,6 +40,10 @@ export function createLazyView(id: ViewId, name: string, load: () => Promise<Vie
         },
         execute: () => view?.execute(),
         clear: () => view?.clear(),
+        open: (query) => {
+            if (view === null) pendingQuery = query;
+            else view.open?.(query);
+        },
         reset: () => view?.reset(),
     };
 }

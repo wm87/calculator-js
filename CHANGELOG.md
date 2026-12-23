@@ -17,7 +17,7 @@
 - Live-Demo unter <https://wm87.github.io/calculator-js/>, veröffentlicht nach jedem erfolgreichen Prüflauf auf `main`.
 - Direktlinks öffnen einen Modus sofort, zum Beispiel `#mat` oder `#frac`.
 - MAT ist komplett neu: exakte Bruchrechnung, vier Matrizen, Ausdrücke wie `2A·B⁻¹ − 3E`, Rang, Zeilenstufenform, Kern, LU, QR, Eigenwerte und -vektoren, Gleichungssysteme, Rechenweg, Einfügen aus Tabellenkalkulationen sowie Kopieren als Tabelle oder LaTeX.
-- Modus FRAC: Fractal-Viewer für Mandelbrot, Julia, Burning Ship und Tricorn mit Zoom, Farbpaletten, ausgewählten Orten, Vollbild und PNG-Export.
+- Modus FRAC: Fractal-Viewer für Mandelbrot, Multibrot, Burning Ship und Tricorn mit ihren Julia-Mengen. Bis 10²⁵⁰-fache Vergrößerung durch Störungsrechnung, Minibrot-Suche, Punktanalyse mit Beweis, Bilddaten mit Boxdimension, vier Färbungen, Links auf jeden Ausschnitt und PNG-Export bis 4K.
 
 ### Behoben
 

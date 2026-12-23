@@ -96,12 +96,14 @@ export function startApp(): void {
         views[id].activate();
     };
 
-    /** Öffnet den Modus zu einer Adresse wie `#frac`; Unbekanntes bleibt ohne Wirkung. */
+    /** Öffnet den Modus zu `#frac` oder `#frac?…`; Unbekanntes bleibt ohne Wirkung. */
     const openAddress = (address: string): void => {
-        const tab = tabs.find((candidate) => addressOf(candidate) === address.toLowerCase());
+        const [name = '', query] = address.split('?');
+        const tab = tabs.find((candidate) => addressOf(candidate) === name.toLowerCase());
         if (tab === undefined || !isOn) return;
         intro.dismiss();
         tab.click();
+        if (query !== undefined) views[activeId].open?.(query);
     };
 
     const setPower = (next: boolean): void => {

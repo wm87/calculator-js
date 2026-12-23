@@ -14,6 +14,8 @@ export interface View {
     readonly execute: () => void;
     /** Taste `AC`; das aktive Feld ist dann bereits geleert. */
     readonly clear: () => void;
+    /** Angaben aus der Adresse hinter dem Fragezeichen, etwa ein geteilter Bildausschnitt */
+    readonly open?: (query: string) => void;
     /** Zurück auf den Einschaltzustand. */
     readonly reset: () => void;
 }

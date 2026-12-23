@@ -282,7 +282,8 @@ const populate: Readonly<Record<string, (page: Page) => Promise<void>>> = {
     },
     FRAC: async (page) => {
         await page.locator('#fractal-canvas[aria-busy="false"]').waitFor();
-        await page.getByRole('button', { name: 'Julia wählen' }).click();
+        await page.getByRole('button', { name: 'Julia' }).click();
+        await page.locator('#fractal-canvas[aria-busy="false"]').waitFor();
     },
 };
 
@@ -315,10 +316,15 @@ test.describe('Startbildschirm', () => {
 
     for (const theme of ['dark', 'light'] as const) {
         test(`ist lesbar (${theme})`, async ({ page }) => {
-            if (theme === 'light') {
-                await page.locator('#theme-toggle').click();
-                await page.reload();
-            }
+            if (theme === 'light') await page.locator('#theme-toggle').click();
+            // Der Bildschirm verschwindet sonst nach vier Sekunden; unter Last dauert das Messen
+            // länger. Die Dauer selbst prüft der Unit-Test.
+            await page.addInitScript((introDuration) => {
+                const start = window.setTimeout.bind(window);
+                window.setTimeout = ((handler: () => void, delay?: number) =>
+                    delay === introDuration ? 0 : start(handler, delay)) as typeof setTimeout;
+            }, 4000);
+            await page.reload();
             // Erst messen, wenn alle Zeilen eingeblendet sind.
             await page.evaluate(() =>
                 Promise.all(

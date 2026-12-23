@@ -1,13 +1,35 @@
-/* FRAC (#view6): Das Bild füllt die Anzeige, Bedienelemente liegen darüber. */
+/* FRAC (#view6): Das Bild füllt den ersten Reiter, Bedienelemente liegen darüber. */
 
 #view6 {
-    --overlay-bg: rgba(8, 12, 20, 0.78);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+    overflow: hidden;
+
+    & h3 {
+        margin: 6px 0 2px;
+        color: var(--panel-link);
+        font-size: 0.78rem;
+        font-weight: 700;
+    }
+}
+
+.fractal-stage {
+    /* Über dem Bild gelten in beiden Themes dieselben Farben. */
+    --overlay-bg: rgba(8, 12, 20, 0.8);
     --overlay-text: #f1f5f9;
 
     position: relative;
-    padding: 0;
+    flex: 1 1 auto;
+    min-height: 0;
     overflow: hidden;
+    border-radius: 8px;
     background: #04060a;
+
+    &:fullscreen {
+        border-radius: 0;
+    }
 }
 
 #fractal-canvas {
@@ -15,7 +37,7 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    cursor: grab;
+    cursor: crosshair;
     /* Die Seite selbst ist nicht scrollbar; alle Fingergesten gelten dem Bild. */
     touch-action: none;
 
@@ -23,14 +45,23 @@
         cursor: grabbing;
     }
 
-    &.is-picking {
-        cursor: crosshair;
-    }
-
     &:focus-visible {
         outline: 2px solid #60a5fa;
         outline-offset: -2px;
     }
+}
+
+.fractal-marker {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    margin: -9px 0 0 -9px;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    box-shadow:
+        0 0 0 1.5px #0b1220,
+        inset 0 0 0 1.5px #0b1220;
+    pointer-events: none;
 }
 
 .fractal-tools {
@@ -50,6 +81,7 @@
         border: 0;
         border-radius: 7px;
         background: transparent;
+        box-shadow: none;
         color: var(--overlay-text);
         font-family: var(--font-sans);
         font-size: 1.05rem;
@@ -63,31 +95,176 @@
     }
 }
 
-.fractal-readout {
+.fractal-captions {
     position: absolute;
     bottom: 8px;
     left: 8px;
+    display: grid;
+    gap: 4px;
+    justify-items: start;
     max-width: calc(100% - 16px);
+    pointer-events: none;
+}
+
+.fractal-readout,
+.fractal-message {
+    margin: 0;
     padding: 3px 8px;
     border-radius: 7px;
     background: var(--overlay-bg);
     color: var(--overlay-text);
     font-family: var(--font-mono);
     font-size: 0.68rem;
+    line-height: 1.4;
     overflow-wrap: anywhere;
-    pointer-events: none;
 }
 
-#view6 > .view-status {
+.fractal-message {
+    font-family: var(--font-sans);
+    font-size: 0.76rem;
+    font-weight: 600;
+}
+
+.fractal-progress {
     position: absolute;
-    inset: auto auto 38px 8px;
-    margin: 0;
-    padding: 3px 8px;
-    font-size: 0.74rem;
-    border-color: transparent;
-    background: var(--overlay-bg);
-    color: var(--overlay-text);
+    inset: auto 0 0;
+    width: 100%;
+    height: 3px;
+    border: 0;
+    background: transparent;
+    appearance: none;
     pointer-events: none;
+
+    &::-webkit-progress-bar {
+        background: transparent;
+    }
+
+    &::-webkit-progress-value {
+        background: var(--lamp);
+    }
+
+    &::-moz-progress-bar {
+        background: var(--lamp);
+    }
+}
+
+/* Reiter „Punkt“ */
+.fractal-point {
+    display: grid;
+    grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+
+    & .report-facts {
+        grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+        overflow-wrap: anywhere;
+    }
+}
+
+.fractal-preview-frame {
+    position: relative;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 8px;
+    background: #04060a;
+}
+
+.fractal-preview,
+.fractal-path {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.fractal-path {
+    & polyline {
+        fill: none;
+        stroke: #ffffff;
+        stroke-linejoin: round;
+        stroke-opacity: 0.6;
+        stroke-width: 1;
+    }
+
+    & circle {
+        fill: #f7c548;
+        stroke: #0b1220;
+        stroke-width: 1;
+    }
+}
+
+.fractal-orbit {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+
+    & dt {
+        color: var(--panel-quiet);
+        font-weight: 700;
+    }
+
+    & dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+
+        &:nth-of-type(even) {
+            text-align: right;
+        }
+    }
+}
+
+.fractal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin: 6px 0;
+
+    & button {
+        padding: 5px 12px;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+}
+
+/* Reiter „Daten“ */
+.fractal-target {
+    display: grid;
+    gap: 5px;
+
+    & label {
+        display: grid;
+        grid-template-columns: 2.6rem minmax(0, 1fr);
+        align-items: center;
+        color: var(--panel-quiet);
+        font-size: 0.76rem;
+        font-weight: 600;
+    }
+
+    & input {
+        height: 28px;
+        padding: 0 8px;
+        border: 1px solid var(--input-border);
+        border-radius: 6px;
+        background: var(--input-bg);
+        color: var(--input-text);
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+
+        &[aria-invalid] {
+            border-color: var(--bad-border);
+        }
+    }
+
+    & button {
+        justify-self: end;
+        padding: 5px 14px;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
 }
 
 /* Untermenü */
@@ -106,11 +283,27 @@
 
 .fractal-seed {
     display: flex;
-    flex-grow: 2;
+    flex: 1 1 100%;
     align-items: center;
     gap: 4px;
     font-family: var(--font-mono);
     font-size: 0.8rem;
     font-weight: 700;
     white-space: nowrap;
+
+    & input {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+}
+
+@media (max-width: 420px) {
+    .fractal-point {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .fractal-preview-frame {
+        width: min(100%, 13rem);
+        margin: 0 auto;
+    }
 }

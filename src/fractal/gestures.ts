@@ -13,6 +13,8 @@ export interface GestureHandlers {
 const TAP_TOLERANCE = 6;
 const LINE_HEIGHT = 16;
 const DOUBLE_CLICK_FACTOR = 2.5;
+/** So lange kann aus einem Tippen noch ein Doppelklick werden. */
+const DOUBLE_CLICK_MS = 260;
 
 function wheelFactor({ deltaY, deltaMode, ctrlKey }: WheelEvent): number {
     const pixels = deltaMode === WheelEvent.DOM_DELTA_PIXEL ? deltaY : deltaY * LINE_HEIGHT;
@@ -34,6 +36,7 @@ function summarize(points: readonly Point[]): Point & { readonly spread: number 
 export function attachGestures(element: HTMLElement, handlers: GestureHandlers): void {
     const pointers = new Map<number, Point>();
     let travelled = 0;
+    let tapTimer: number | undefined;
 
     const locate = ({ clientX, clientY }: MouseEvent): Point => {
         const { left, top } = element.getBoundingClientRect();
@@ -64,7 +67,10 @@ export function attachGestures(element: HTMLElement, handlers: GestureHandlers):
         if (!pointers.delete(event.pointerId) || pointers.size > 0) return;
         if (travelled < TAP_TOLERANCE) {
             const { x, y } = locate(event);
-            handlers.onTap(x, y);
+            clearTimeout(tapTimer);
+            tapTimer = window.setTimeout(() => {
+                handlers.onTap(x, y);
+            }, DOUBLE_CLICK_MS);
         }
     });
     element.addEventListener('pointercancel', (event) => {
@@ -72,6 +78,7 @@ export function attachGestures(element: HTMLElement, handlers: GestureHandlers):
     });
 
     element.addEventListener('dblclick', (event) => {
+        clearTimeout(tapTimer);
         const { x, y } = locate(event);
         handlers.onZoom(x, y, event.shiftKey ? 1 / DOUBLE_CLICK_FACTOR : DOUBLE_CLICK_FACTOR);
     });

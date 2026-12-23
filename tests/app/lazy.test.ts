@@ -53,6 +53,20 @@ describe('createLazyView', () => {
         }
     });
 
+    it('reicht Angaben aus der Adresse weiter, auch wenn sie vor dem Laden eintreffen', async () => {
+        const open = vi.fn();
+        const lazy = createLazyView('view6', 'Test', () =>
+            Promise.resolve({ ...createSpyView(), open }),
+        );
+        lazy.activate();
+        lazy.open?.('a=1');
+        await vi.waitFor(() => {
+            expect(open).toHaveBeenCalledExactlyOnceWith('a=1');
+        });
+        lazy.open?.('b=2');
+        expect(open).toHaveBeenLastCalledWith('b=2');
+    });
+
     it('meldet Ladefehler und erlaubt einen neuen Versuch', async () => {
         const report = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const view = createSpyView();
