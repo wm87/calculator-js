@@ -39,7 +39,7 @@ Jeder Modus hat einen eigenen Direktlink in die Demo.
 | [**BIN**](https://wm87.github.io/calculator-js/#bin)   | Zahlensysteme, Bitlogik, Zweierkomplement und IEEE 754    | `0xF0 OR 0b1010` → `250`                                |
 | [**PLOT**](https://wm87.github.io/calculator-js/#plot) | Funktionen zeichnen, exakte Kurvendiskussion              | `(x²+1)/(x−1)` → Asymptote `y = x + 1`                  |
 | [**ANA**](https://wm87.github.io/calculator-js/#ana)   | Ableiten und Integrieren mit Rechenweg                    | `e^(-x²)` von `-∞` bis `∞` → `√π`                       |
-| [**TRIG**](https://wm87.github.io/calculator-js/#trig) | Winkelfunktionen in Grad und Bogenmaß                     | `sin(30)` → `0.5`                                       |
+| [**TRIG**](https://wm87.github.io/calculator-js/#trig) | Winkel und Dreiecke exakt, mit Einheitskreis              | `tan(x) = 1` → `x = 45° + k·180°`                       |
 | [**CONV**](https://wm87.github.io/calculator-js/#conv) | Einheiten exakt umrechnen, auch zusammengesetzte          | `5 ft 11 in → cm` → `180.34 cm`                         |
 | [**FRAC**](https://wm87.github.io/calculator-js/#frac) | Mandelbrot, Julia und verwandte Mengen stufenlos erkunden | Orte → „Tiefe Spirale“                                  |
 
@@ -59,7 +59,7 @@ Jeder Modus hat einen eigenen Direktlink in die Demo.
   <tr>
     <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#std"><img src="docs/images/fx-007-std.png" alt="STD: 1/3 + 1/4 ist exakt 7/12, die Gleichung x² = 5x − 6 hat die Lösungen 2 und 3"></a><br><b>STD</b></td>
     <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#bin"><img src="docs/images/fx-007-bin.png" alt="BIN: 0xF0 OR 0b1010 ergibt 250, in vier Basen und als Bitfeld"></a><br><b>BIN</b></td>
-    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#trig"><img src="docs/images/fx-007-trig.png" alt="TRIG: sin(30) ergibt im Gradmodus 0,5"></a><br><b>TRIG</b></td>
+    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#trig"><img src="docs/images/fx-007-trig.png" alt="TRIG: Einheitskreis bei 210°, der Kosinus ist exakt −√3/2"></a><br><b>TRIG</b></td>
     <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#conv"><img src="docs/images/fx-007-conv.png" alt="CONV: 5 Fuß 11 Zoll sind genau 180,34 Zentimeter"></a><br><b>CONV</b></td>
   </tr>
 </table>
@@ -116,7 +116,12 @@ Jeder Modus hat einen eigenen Direktlink in die Demo.
 
 #### TRIG – Trigonometrie
 
-Sinus, Kosinus, Tangens sowie ihre Umkehr- und Hyperbelfunktionen. Vielfache von 30° sind exakt, undefinierte Werte werden gemeldet.
+- **Einheitskreis zum Anfassen:** Winkel mit Maus, Finger oder Pfeiltasten drehen und Sinus, Kosinus und Tangens als Strecken sehen. Besondere Winkel rasten ein.
+- **Exakte Werte** aller sechs Funktionen: `cos(210)` ist `−√3/2`, `sin(36)` ist `√(10 − 2√5)/4`. Pole werden gemeldet.
+- **Alle Lösungen** von Gleichungen und Umkehrfunktionen: `tan(x) = 1` ergibt `x = 45° + k·180°`. Die Periode ist bewiesen, nicht geraten.
+- **Winkelmaße** Grad, Bogenmaß und Gon, dazu Grad, Minuten und Sekunden wie `30°15′20″`, mit Quadrant und Bezugswinkel
+- **Dreiecke** aus drei beliebigen Angaben nach SSS, SWS, WSW, SWW und SSW; gibt es zwei Lösungen, erscheinen beide. Maßstäbliche Zeichnung, Fläche, Höhen, In- und Umkreis, so weit möglich exakt.
+- **Rechenweg** über Quadrant und Bezugswinkel, beim Dreieck über Sinussatz, Kosinussatz und Winkelsumme
 
 #### CONV – Einheiten
 
@@ -133,14 +138,15 @@ Mandelbrot, Julia, Burning Ship und Tricorn bis zur etwa billionenfachen Vergrö
 
 ## Bedienung
 
-| Taste                 | Wirkung                                                                        |
-| --------------------- | ------------------------------------------------------------------------------ |
-| `Enter`               | Rechnen; in MAT zur nächsten Zelle, in ANA je nach Feld Tangente oder Integral |
-| `↑` `↓`               | STD: im Verlauf blättern · MAT: Zeile wechseln                                 |
-| `←` `→` `Pos1` `Ende` | Auf der Modusleiste und auf Reitern: wechseln · BIN: durch das Bitfeld gehen   |
-| `Pfeile` `+` `-` `0`  | FRAC: verschieben, zoomen, zur Übersicht                                       |
-| `AC`                  | Eingabe und Ergebnis des Modus löschen                                         |
-| `ANS`                 | Letztes Ergebnis einsetzen, mit voller Genauigkeit                             |
+| Taste                    | Wirkung                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| `Enter`                  | Rechnen; in MAT zur nächsten Zelle, in ANA je nach Feld Tangente oder Integral |
+| `↑` `↓`                  | STD: im Verlauf blättern · MAT: Zeile wechseln                                 |
+| `←` `→` `Pos1` `Ende`    | Auf der Modusleiste und auf Reitern: wechseln · BIN: durch das Bitfeld gehen   |
+| `Pfeile` `+` `-` `0`     | FRAC: verschieben, zoomen, zur Übersicht                                       |
+| `Pfeile` `Bild↑` `Bild↓` | TRIG: Zeiger im Einheitskreis um 1° oder 15° drehen                            |
+| `AC`                     | Eingabe und Ergebnis des Modus löschen                                         |
+| `ANS`                    | Letztes Ergebnis einsetzen, mit voller Genauigkeit                             |
 
 > [!TIP]
 > Das kleine `e` ist die Eulersche Zahl, das große `E` der Zehnerexponent: `2e+3` ≈ 8,44, aber `2E+3` = 2000. In Matrix-Ausdrücken steht `E` für die Einheitsmatrix. In PLOT und ANA zählen Winkel im Bogenmaß. In BIN ist `^` wie in Programmiersprachen das XOR; die Potenz heißt `**`, die Taste `xʸ` setzt sie ein.
@@ -175,27 +181,28 @@ Die Browsertests brauchen einmalig `npx playwright install chromium`. Mit `PLAYW
 ```mermaid
 flowchart LR
     keypad["Tastenfeld und Moduswahl<br>app.ts"] --> view{{"View-Schnittstelle"}}
-    view --> direct["STD · TRIG<br>standard/ views/"]
-    view -. "beim ersten Öffnen geladen" .-> lazy["MAT · BIN · PLOT · ANA · CONV · FRAC<br>matrix/ radix/ plot/ calculus/ units/ fractal/"]
+    view --> direct["STD<br>standard/"]
+    view -. "beim ersten Öffnen geladen" .-> lazy["MAT · BIN · PLOT · ANA · TRIG · CONV · FRAC<br>matrix/ radix/ plot/ calculus/ trigonometry/ units/ fractal/"]
     direct --> core["Rechenkern ohne DOM<br>core/"]
     lazy --> core
     lazy --> worker["Web Worker<br>für Fraktale"]
     worker --> core
 ```
 
-| Verzeichnis                                                    | Inhalt                                                                               |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `src/core/`                                                    | Ausdrücke, Brüche, Matrizen, Fraktale und die exakte Standardrechnung in `standard/` |
-| `src/core/calculus/`                                           | Computeralgebra: Terme, Ableiten, Integrieren, Grenzwerte, Einschließungen           |
-| `src/core/curve/`                                              | Kurvendiskussion, Abtastung und numerische Suche                                     |
-| `src/core/radix/`                                              | Stellenwertsysteme, Maschinenwörter, Bitlogik, IEEE 754                              |
-| `src/core/units/`                                              | Einheitenverzeichnis, Dimensionsanalyse, Umrechnung                                  |
-| `src/standard/` `views/`                                       | STD und TRIG sowie der Stellvertreter für nachgeladene Modi                          |
-| `src/matrix/` `radix/` `plot/` `calculus/` `units/` `fractal/` | Umfangreiche Modi, die erst bei Bedarf geladen werden                                |
-| `src/ui/`                                                      | DOM-Helfer, Reiter, Theme, Formelsatz, Zwischenablage                                |
-| `src/styles/`                                                  | Design-Tokens, Grundgerüst und ein Stylesheet je Modus                               |
-| `tests/` `e2e/`                                                | Vitest für Kern und App, Playwright mit axe für echte Browser                        |
-| `tools/`                                                       | Generator für das berechnete Hintergrundbild                                         |
+| Verzeichnis                                                                    | Inhalt                                                                               |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `src/core/`                                                                    | Ausdrücke, Brüche, Matrizen, Fraktale und die exakte Standardrechnung in `standard/` |
+| `src/core/calculus/`                                                           | Computeralgebra: Terme, Ableiten, Integrieren, Grenzwerte, Einschließungen           |
+| `src/core/curve/`                                                              | Kurvendiskussion, Abtastung und numerische Suche                                     |
+| `src/core/radix/`                                                              | Stellenwertsysteme, Maschinenwörter, Bitlogik, IEEE 754                              |
+| `src/core/units/`                                                              | Einheitenverzeichnis, Dimensionsanalyse, Umrechnung                                  |
+| `src/core/trigonometry/`                                                       | Winkelanalyse und Dreiecksberechnung                                                 |
+| `src/standard/` `views/`                                                       | STD sowie der Stellvertreter für nachgeladene Modi                                   |
+| `src/matrix/` `radix/` `plot/` `calculus/` `trigonometry/` `units/` `fractal/` | Umfangreiche Modi, die erst bei Bedarf geladen werden                                |
+| `src/ui/`                                                                      | DOM-Helfer, Reiter, Theme, Formelsatz, Zwischenablage                                |
+| `src/styles/`                                                                  | Design-Tokens, Grundgerüst und ein Stylesheet je Modus                               |
+| `tests/` `e2e/`                                                                | Vitest für Kern und App, Playwright mit axe für echte Browser                        |
+| `tools/`                                                                       | Generator für das berechnete Hintergrundbild                                         |
 
 **Entscheidungen**
 

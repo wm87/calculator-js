@@ -85,6 +85,13 @@ describe('exakte Standardrechnung', () => {
         ['1E-7×2', '2·10⁻⁷'],
         ['−√2', '−√(2) ≈ −1.41421356237'],
         ['5²+2³', '33'],
+        ['sin(30°15′)', '≈ 0.503773977046'],
+        ['30°15′20″+0°0′40″', '454/15 ≈ 30.2666666667'],
+        ['(45/2)°', '22.5'],
+        ['cot(45)', '1'],
+        ['cot(90)', '0'],
+        ['sec(60)', '2'],
+        ['csc(30)', '2'],
     ])('%s = %s', (source, expected) => {
         expect(result(source)).toBe(expected);
     });
@@ -92,6 +99,21 @@ describe('exakte Standardrechnung', () => {
     it('rechnet im Bogenmaß', () => {
         expect(result('sin(π/6)', { angleUnit: 'RAD' })).toBe('0.5');
         expect(result('asin(1)', { angleUnit: 'RAD' })).toBe('π/2 ≈ 1.57079632679');
+    });
+
+    it('rechnet in Gon und mit Grad in jedem Winkelmaß', () => {
+        expect(result('sin(50)', { angleUnit: 'GON' })).toBe('√(2)/2 ≈ 0.707106781187');
+        expect(result('tan(50)', { angleUnit: 'GON' })).toBe('1');
+        expect(result('acos(0)', { angleUnit: 'GON' })).toBe('100');
+        expect(result('90°', { angleUnit: 'GON' })).toBe('100');
+        expect(result('sin(30°)', { angleUnit: 'RAD' })).toBe('0.5');
+        expect(result('180°', { angleUnit: 'RAD' })).toBe('π ≈ 3.14159265359');
+        expect(
+            result('x°', {
+                angleUnit: 'RAD',
+                variables: new Map([['x', fromTerm(fraction(60, 1))]]),
+            }),
+        ).toBe('π/3 ≈ 1.0471975512');
     });
 
     it('führt ANS und Variablen exakt weiter', () => {
@@ -109,6 +131,9 @@ describe('exakte Standardrechnung', () => {
         ['0^0', '0⁰ ist nicht definiert'],
         ['9^9^9', 'Ergebnis zu groß'],
         ['√(-1)', 'Nicht definiert'],
+        ['cot(180)', 'Kotangens nicht definiert'],
+        ['sec(90)', 'Sekans nicht definiert'],
+        ['csc(0)', 'Kosekans nicht definiert'],
         ['log(5; 1)', 'Logarithmus zur Basis 1 ist nicht definiert'],
         ['2.5 nCr 2', 'nCr nur für ganze Zahlen ≥ 0'],
         ['ggT(1.5; 2)', 'ggT nur für ganze Zahlen'],
@@ -154,6 +179,9 @@ describe('Formelsatz der Eingabe', () => {
         ['2E-3', '2·10^(−3)'],
         ['ans+1', 'Ans + 1'],
         ['.5', '0.5'],
+        ['30°15′', '30° 15′'],
+        ['30°0′5"', '30° 0′ 5″'],
+        ['-12,5°', '−12.5°'],
     ])('%s → %s', (source, expected) => {
         expect(toText(writeExpression(parseExpression(source)))).toBe(expected);
     });
@@ -268,14 +296,22 @@ describe('Gleichungen und Zuweisungen', () => {
         expect(valuesOf(source)).toEqual(expected);
     });
 
-    it('zeigt bei periodischen Gleichungen eine Umdrehung', () => {
-        const { interval } = solutionsOf('sin(x)=0.5');
-        expect(interval).toEqual({ from: 0, to: 360 });
+    it('gibt bei periodischen Gleichungen die bewiesene Periode an', () => {
+        const periodOf = (source: string, changes?: Partial<Environment>): string | null => {
+            const { period } = solutionsOf(source, changes);
+            return period === null ? null : presentationText(present(period));
+        };
+        expect(periodOf('sin(x)=0.5')).toBe('360');
         expect(valuesOf('sin(x)=0.5')).toEqual(['30', '150']);
+        expect(periodOf('tan(x)=1')).toBe('180');
+        expect(valuesOf('tan(x)=1')).toEqual(['45']);
+        expect(valuesOf('sin(900x)=0')).toEqual(['0', '0.2']);
+        expect(valuesOf('sin(x)=cos(x)', { angleUnit: 'GON' })).toEqual(['50', '250']);
         expect(valuesOf('cos(x)=0', { angleUnit: 'RAD' })).toEqual([
             'π/2 ≈ 1.57079632679',
             '(3·π)/2 ≈ 4.71238898038',
         ]);
+        expect(periodOf('x²=4')).toBeNull();
     });
 
     it('erkennt Identitäten und Widersprüche', () => {
@@ -308,7 +344,7 @@ describe('Gleichungen und Zuweisungen', () => {
             'Diese Gleichung lässt sich hier nicht auflösen',
         );
         expect(messageOf(() => valuesOf('sin(90x)=0'))).toBe('');
-        expect(messageOf(() => valuesOf('sin(900x)=0'))).toContain('Zu viele Lösungen');
+        expect(messageOf(() => valuesOf('sin(x²)=0'))).toContain('Zu viele Lösungen');
         expect(messageOf(() => valuesOf('x=y·2', { variables: new Map() }))).toContain(
             'Unbekannte',
         );

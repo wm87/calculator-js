@@ -13,8 +13,9 @@ import type { Value } from '../core/calculus/value.ts';
 import { CalculatorError, toUserMessage } from '../core/errors.ts';
 import { fromDecimal, rational } from '../core/exact/rational.ts';
 import { continueFromAns, describeWithAns } from '../core/expression/ans.ts';
+import { ANGLE_UNITS } from '../core/expression/evaluator.ts';
 import { evaluateExactly, type Environment } from '../core/standard/exact.ts';
-import { describe, present, type Presentation } from '../core/standard/result.ts';
+import { chain, describe, present, type Presentation } from '../core/standard/result.ts';
 import { parseStatement, solve, type Statement } from '../core/standard/solve.ts';
 import { explain } from '../core/standard/steps.ts';
 import { writeExpression } from '../core/standard/write.ts';
@@ -288,7 +289,7 @@ export function createStandardView({ display, submenu, session }: ViewContext): 
         const formula = writeStatement(readStatement(described));
         const base = { source: described, statement, environment, formula };
         if (statement.type === 'equation') {
-            const { values, unknown, interval, isIdentity } = solve(statement, environment);
+            const { values, unknown, period, isIdentity } = solve(statement, environment);
             const solutions = values.map((value) => present(value));
             const parts = solutions.flatMap(({ main, approximation }, index): Notation[] => {
                 const name =
@@ -303,9 +304,9 @@ export function createStandardView({ display, submenu, session }: ViewContext): 
                     ...(approximation === null ? [] : [operator(' ≈ '), approximation]),
                 ];
             });
-            if (interval !== null && values.length > 0) {
-                const turn = session.angleUnit === 'DEG' ? '0° bis 360°' : '0 bis 2π';
-                parts.push(text(` (von ${turn}, danach wiederholt es sich)`));
+            if (period !== null && values.length > 0) {
+                const multiple = row(symbol('k'), operator('·'), present(period).main);
+                parts.push(text(', jeweils '), operator('+ '), multiple);
             }
             const none = isIdentity ? 'gilt für jede Zahl' : 'keine reelle Lösung';
             const [only] = values.length === 1 ? values : [];
@@ -502,7 +503,7 @@ export function createStandardView({ display, submenu, session }: ViewContext): 
                 'ol',
                 { class: 'report-steps' },
                 ...steps.map(({ rule, formula }) =>
-                    h('li', {}, h('p', {}, rule), renderFormula(row(operator('= '), formula))),
+                    h('li', {}, h('p', {}, rule), renderFormula(chain(row(), formula))),
                 ),
             ),
         );
@@ -587,11 +588,12 @@ export function createStandardView({ display, submenu, session }: ViewContext): 
     const unitKey = button(
         'DEG',
         () => {
-            session.angleUnit = session.angleUnit === 'DEG' ? 'RAD' : 'DEG';
+            const next = ANGLE_UNITS.indexOf(session.angleUnit) + 1;
+            session.angleUnit = ANGLE_UNITS[next % ANGLE_UNITS.length] ?? 'DEG';
             renderStore();
             renderPreview();
         },
-        { title: 'Zwischen Grad und Bogenmaß umschalten', 'data-std-angle': true },
+        { title: 'Zwischen Grad, Bogenmaß und Gon umschalten', 'data-std-angle': true },
     );
     const shiftKey = button(
         '2nd',

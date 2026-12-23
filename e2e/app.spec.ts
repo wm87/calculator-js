@@ -271,7 +271,10 @@ const populate: Readonly<Record<string, (page: Page) => Promise<void>>> = {
         await page.getByRole('tab', { name: 'Diskussion' }).click();
         await page.locator('.plot-discussion').first().waitFor();
     },
-    TRIG: (page) => page.locator('#display').fill('tan(90)'),
+    TRIG: async (page) => {
+        await page.locator('[data-trig-input]').fill('2·sin(x)² = 1');
+        await page.locator('#execute').click();
+    },
     CONV: async (page) => {
         await page.locator('[data-conv-input]').fill('7 l/100 km → mi/gal');
         await page.locator('#execute').click();

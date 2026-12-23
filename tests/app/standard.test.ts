@@ -107,7 +107,7 @@ describe('STD', () => {
         calculate('2x=7');
         expect(results().at(-1)).toBe('x=3.5');
         calculate('sin(x)=0.5');
-        expect(results().at(-1)).toContain('0° bis 360°');
+        expect(results().at(-1)).toBe('x1=30,x2=150, jeweils +k·360');
         calculate('x²=−1');
         expect(results().at(-1)).toBe('keine reelle Lösung');
         calculate('x=x');
@@ -172,8 +172,6 @@ describe('STD', () => {
         expect(text('[data-std-unit]')).toBe('RAD');
         calculate('sin(π/2)');
         expect(display().value).toBe('1');
-        openTab('TRIG');
-        expect(text('[data-trig-unit-badge]')).toBe('RAD');
     });
 
     it('zeigt Details und Rechenweg der gewählten Rechnung', () => {

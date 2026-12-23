@@ -5,7 +5,6 @@ import { enableTabKeys, markSelectedTab } from './ui/tabs.ts';
 import { setupTheme } from './ui/theme.ts';
 import { createLazyView } from './views/lazy.ts';
 import { createStandardView } from './standard/standard-view.ts';
-import { createTrigonometryView } from './views/trigonometry.ts';
 import type { Session, View, ViewContext, ViewId } from './views/view.ts';
 
 const HOME = 'view0';
@@ -15,7 +14,7 @@ const VIEW_LAYOUTS: Readonly<Record<Exclude<ViewId, typeof HOME>, 'display' | 'p
     view1: 'panel',
     view2: 'display',
     view3: 'panel',
-    view4: 'display',
+    view4: 'panel',
     view5: 'panel',
     view6: 'panel',
     view7: 'panel',
@@ -49,7 +48,9 @@ export function startApp(): void {
         view3: createLazyView('view3', 'Plot', async () =>
             (await import('./plot/plot-view.ts')).createPlotView(context),
         ),
-        view4: createTrigonometryView(context),
+        view4: createLazyView('view4', 'Trigonometrie', async () =>
+            (await import('./trigonometry/trigonometry-view.ts')).createTrigonometryView(context),
+        ),
         view5: createLazyView('view5', 'Konverter', async () =>
             (await import('./units/converter-view.ts')).createConverterView(context),
         ),

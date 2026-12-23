@@ -47,9 +47,9 @@ function isShortFraction({ n, d }: Rational): boolean {
 const isAlgebraic = ({ type }: Term): boolean => type !== 'function';
 
 /** Wurzeln, π, e und ln(5) sind lesbar, sin(0.3) bleibt besser eine Dezimalzahl. */
-function isClosedForm(term: Term): boolean {
+function isClosedForm(term: Term, maximum: number): boolean {
     return (
-        costOf(term) <= MAX_EXACT_COST &&
+        costOf(term) <= maximum &&
         subtermsOf(term).every((part) => {
             if (part.type === 'power') {
                 return isNumber(part.exponent) && subtermsOf(part.base).every(isAlgebraic);
@@ -84,14 +84,35 @@ const writeTermOf = (value: Rational): Notation => {
 };
 
 /** Wie das Ergebnis gezeigt wird: endliche Dezimalzahl, sonst Bruch oder Wurzel mit Näherung */
-export function present({ value, exact }: Value): Presentation {
+export function present({ value, exact }: Value, maximumCost = MAX_EXACT_COST): Presentation {
     if (exact !== null && isNumber(exact)) return presentRational(exact.value);
     const plain = formatNumber(value);
     const decimal = writeDecimal(value);
-    if (exact !== null && isClosedForm(exact)) {
+    if (exact !== null && isClosedForm(exact, maximumCost)) {
         return { main: writeTerm(exact), approximation: decimal, plain };
     }
     return { main: row(operator('≈ '), decimal), approximation: null, plain };
+}
+
+/** Entfernt ein führendes ≈, wenn das Zeichen schon als Verknüpfung dasteht. */
+function splitApproximation(part: Notation): readonly [isRounded: boolean, content: Notation] {
+    if (part.type !== 'row') return [false, part];
+    const [first, ...rest] = part.items;
+    if (first === undefined) return [false, part];
+    if (first.type === 'operator' && first.symbol === '≈ ') return [true, row(...rest)];
+    const [isRounded, content] = splitApproximation(first);
+    return [isRounded, isRounded ? row(content, ...rest) : part];
+}
+
+/** Gleichungskette; gerundete Glieder stehen hinter ≈ statt hinter =. */
+export function chain(...parts: readonly Notation[]): Notation {
+    return row(
+        ...parts.flatMap((part, index) => {
+            if (index === 0) return [part];
+            const [isRounded, content] = splitApproximation(part);
+            return [operator(isRounded ? ' ≈ ' : ' = '), content];
+        }),
+    );
 }
 
 /** Ergebnis in einer Zeile: `1/3 ≈ 0.333333333333` */
@@ -136,8 +157,7 @@ function engineering(value: Rational): Notation | null {
 }
 
 /** Winkel in Grad, Minuten und Sekunden, zugleich Stunden, Minuten und Sekunden */
-function sexagesimal(value: Rational): Notation | null {
-    if (value.d === 1n || Math.abs(Number(value.n / value.d)) > 1e6) return null;
+export function writeSexagesimal(value: Rational): Notation {
     const magnitude = { n: absolute(value.n), d: value.d };
     // Auf Tausendstelsekunden runden, damit 59.9999 nicht als 60 erscheint.
     const thousandths = floorOf(add(multiply(magnitude, rational(3_600_000n)), rational(1n, 2n)));
@@ -146,6 +166,11 @@ function sexagesimal(value: Rational): Notation | null {
     const degrees = thousandths / 3_600_000n;
     const sign = value.n < 0n ? '−' : '';
     return numeral(`${sign}${degrees}° ${minutes}′ ${formatRational(seconds)}″`);
+}
+
+function sexagesimal(value: Rational): Notation | null {
+    const isUseful = value.d !== 1n && Math.abs(Number(value.n / value.d)) <= 1e6;
+    return isUseful ? writeSexagesimal(value) : null;
 }
 
 /** Bester Näherungsbruch mit kleinem Nenner aus der Kettenbruchentwicklung */

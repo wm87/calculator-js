@@ -9,6 +9,8 @@
 - Neues Hintergrundbild, vollständig berechnet: Differentialquotient, Gauß-Integral, Richtungsfeld einer Differentialgleichung und Höhenlinien der Mandelbrot-Menge.
 - Neuer Startbildschirm.
 - BIN ist komplett neu: Ausdrücke mit gemischten Basen und Bitoperationen, Wortbreiten von 8 bis 128 Bit mit Überlaufmeldung, umschaltbares Bitfeld, IEEE 754 in fünf Formaten, periodische Brüche, Rechenweg und Verlauf.
+- TRIG ist komplett neu: Einheitskreis zum Drehen, exakte Werte aller sechs Winkelfunktionen, alle Lösungen von Gleichungen und Umkehrfunktionen mit bewiesener Periode, Dreiecke aus drei beliebigen Angaben mit Zeichnung, Rechenweg und Verlauf.
+- Winkel in Gon und in Grad, Minuten und Sekunden wie `30°15′20″` sowie `cot`, `sec` und `csc`, auch in STD.
 - CONV ist komplett neu: exakte Brüche und π statt gerundeter Faktoren, ganze Anfragen wie `5 ft 11 in → cm`, frei zusammengesetzte Einheiten mit Dimensionsanalyse, 22 Größen, Vergleichstabelle, Rechenweg und wählbare Genauigkeit.
 - PLOT ist komplett neu: exakte Kurvendiskussion mit Symmetrie, Periode, Vielfachheiten, Asymptoten, Wendepunkten, Monotonie und Wertebereich, Schnittpunkte, Tangente und Ableitungen im Graphen, Zoom mit neu berechneter Kurve, Wertetabelle und PNG-Export.
 - Modus ANA für Differential- und Integralrechnung: exakte Ableitungen, Tangenten und Stammfunktionen mit Rechenweg, bestimmte und uneigentliche Integrale mit bewiesener Einschließung oder begründeter Divergenz, Formelsatz, Graph und LaTeX.
@@ -34,6 +36,7 @@
 
 ### Geändert
 
+- STD nennt bei periodischen Gleichungen alle Lösungen mit ihrer Periode statt nur die einer Umdrehung.
 - `mod` hat in STD und TRIG das Vorzeichen des Teilers: `−7 mod 3` ist 2 wie in PLOT, nicht −1. `0^0` ist nicht definiert statt 1.
 - Das Tastenfeld öffnet auf Telefonen nicht mehr die Bildschirmtastatur.
 - PLOT kommt ohne mathjs aus; der Modus lädt dadurch deutlich weniger Code. `1e2` heißt dort nun wie überall 1·e·2, der Zehnerexponent ist das große `E`.

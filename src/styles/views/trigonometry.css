@@ -1,66 +1,328 @@
-/* TRIG (#view4) */
+/* TRIG (#view4): Einheitskreis, Werte, Dreieck und Rechenweg; Reiter und Rahmen in report.css */
 
 #view4 {
     display: flex;
     flex-direction: column;
-    height: 100%;
-}
+    gap: 6px;
+    padding: 6px;
+    overflow: hidden;
 
-.trig-panel {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 10px;
-    min-height: 0;
-    padding: 14px;
-    border: 1px solid var(--panel-border);
-    border-radius: 11px;
-    background: var(--panel-surface);
-}
-
-.trig-panel-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    color: var(--panel-quiet);
-    font-size: 0.78rem;
-    font-weight: 700;
-
-    & strong {
-        padding: 3px 8px;
-        border-radius: 999px;
-        background: var(--panel-accent-soft);
+    & h3 {
+        margin: 2px 0 0;
         color: var(--panel-link);
-        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        font-weight: 700;
     }
 }
 
-.trig-expression {
-    display: flex;
-    flex: 1 1 auto;
-    align-items: center;
-    min-height: 44px;
-    overflow: hidden;
-    color: var(--panel-quiet);
-    font-family: var(--font-mono);
-    font-size: clamp(0.88rem, 3vw, 1.08rem);
-    word-break: break-word;
+/* „Rechenweg“ ist das längste Wort und braucht auf schmalen Telefonen den Platz. */
+#trig-tab-steps {
+    flex-grow: 1.4;
 }
 
-.trig-result {
-    padding: 10px 12px;
-    border: 1px solid var(--panel-accent-edge);
-    border-radius: 9px;
+.trig-headline {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    align-items: center;
+    min-height: 3.4rem;
+    padding: 4px 10px;
+    overflow: auto;
+    border-left: 3px solid var(--panel-accent);
+    border-radius: 4px;
     background: var(--panel-highlight);
-    color: var(--panel-text);
-    font-family: var(--font-mono);
-    font-size: clamp(1.05rem, 4vw, 1.28rem);
-    font-weight: 800;
+    font-size: 1.02rem;
 
-    &.is-error {
-        border-color: var(--bad-border);
-        background: var(--bad-bg);
-        color: var(--bad-text);
+    &:empty {
+        display: none;
+    }
+}
+
+/* Feste Breite der Werte und Höhe der Ergebniszeile: Beim Drehen darf der Kreis nicht springen. */
+.trig-circle {
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-columns: minmax(0, 1fr) 8.2rem;
+    gap: 10px;
+    align-items: center;
+    min-height: 0;
+}
+
+.unit-circle {
+    display: block;
+    width: 100%;
+    max-height: min(100%, 21rem);
+    margin: auto;
+    cursor: pointer;
+}
+
+/* Sonst zeigte das erste Bild nach einer Eingabe noch Teile des alten Winkels. */
+.unit-circle * {
+    transition: none;
+}
+
+.circle-axis {
+    stroke: var(--chart-axis);
+    stroke-width: 0.8;
+}
+
+.circle-outline {
+    fill: none;
+    stroke: var(--panel-control);
+    stroke-width: 1.4;
+}
+
+.circle-mark {
+    fill: var(--panel-control);
+}
+
+.circle-tick {
+    fill: var(--panel-quiet);
+    font-size: 12px;
+}
+
+.circle-solution {
+    fill: var(--chart-paper);
+    stroke: var(--lamp);
+    stroke-width: 2.4;
+}
+
+.circle-arc {
+    fill: none;
+    stroke: var(--lamp);
+    stroke-width: 2.4;
+}
+
+.circle-radius {
+    stroke: var(--panel-text);
+    stroke-width: 1.8;
+}
+
+.circle-secant {
+    stroke: var(--panel-control);
+    stroke-dasharray: 3 3;
+}
+
+.circle-sin,
+.circle-cos,
+.circle-tan {
+    stroke-linecap: round;
+    stroke-width: 3.4;
+}
+
+.circle-sin {
+    stroke: var(--chart-1);
+}
+
+.circle-cos {
+    stroke: var(--chart-2);
+}
+
+.circle-tan {
+    stroke: var(--chart-3);
+}
+
+/* Der Saum hält die Schrift auch über Linien lesbar. */
+.circle-label {
+    stroke: var(--panel-surface);
+    stroke-linejoin: round;
+    stroke-width: 4;
+    font-size: 13px;
+    font-weight: 700;
+    paint-order: stroke;
+
+    &.is-hidden {
+        display: none;
+    }
+
+    &.is-sin {
+        fill: var(--chart-1);
+    }
+
+    &.is-cos {
+        fill: var(--chart-2);
+    }
+
+    &.is-tan {
+        fill: var(--chart-3);
+    }
+}
+
+.circle-handle {
+    cursor: grab;
+    outline: none;
+    touch-action: none;
+
+    &:active {
+        cursor: grabbing;
+    }
+
+    & .circle-hit {
+        fill: transparent;
+    }
+
+    & .circle-point {
+        fill: var(--lamp);
+        stroke: var(--panel-surface);
+        stroke-width: 2;
+    }
+
+    &:focus-visible .circle-point {
+        stroke: var(--focus-ring);
+        stroke-width: 4;
+    }
+}
+
+.trig-values {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 10px;
+    align-items: baseline;
+    margin: 0;
+
+    & dt {
+        color: var(--panel-quiet);
+        font-size: 0.8rem;
+        font-weight: 700;
+
+        &.is-angle {
+            color: var(--lamp);
+        }
+
+        &.is-sin {
+            color: var(--chart-1);
+        }
+
+        &.is-cos {
+            color: var(--chart-2);
+        }
+
+        &.is-tan {
+            color: var(--chart-3);
+        }
+    }
+
+    & dd {
+        margin: 0;
+    }
+
+    & small {
+        display: block;
+        color: var(--panel-quiet);
+        font-size: 0.74rem;
+        line-height: 1.3;
+    }
+}
+
+/* Dreieck */
+.triangle-frame {
+    border: 1px solid var(--panel-line);
+    border-radius: 8px;
+    background: var(--chart-paper);
+}
+
+.triangle-figure {
+    display: block;
+    width: 100%;
+    max-height: 10rem;
+}
+
+.triangle-shape {
+    fill: var(--chart-area);
+    stroke: var(--chart-1);
+    stroke-linejoin: round;
+    stroke-width: 2;
+}
+
+.triangle-angle {
+    fill: none;
+    stroke: var(--lamp);
+    stroke-width: 1.8;
+}
+
+.triangle-vertex {
+    fill: var(--panel-quiet);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.triangle-side {
+    fill: var(--chart-text);
+    font-size: 13px;
+    font-style: italic;
+    font-weight: 700;
+}
+
+.triangle-parts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8.8rem, 1fr));
+    gap: 12px;
+
+    & .report-facts {
+        grid-template-columns: auto minmax(0, 1fr);
+        align-content: start;
+    }
+}
+
+/* Untermenü */
+.trig-controls {
+    display: grid;
+    gap: inherit;
+    min-width: 0;
+
+    & > input {
+        height: 34px;
+        padding: 0 10px;
+        font-size: 0.94rem;
+    }
+}
+
+.trig-parts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 10px;
+
+    & label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-family: var(--font-mono);
+        font-size: 0.9rem;
+        font-weight: 700;
+    }
+}
+
+.trig-units {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr);
+    gap: 6px;
+
+    & button {
+        padding: 0 4px;
+    }
+}
+
+@media (max-width: 520px) and (max-height: 700px) {
+    .trig-headline {
+        min-height: 0;
+        padding: 2px 8px;
+        font-size: 0.9rem;
+    }
+
+    .unit-circle {
+        max-height: 11.5rem;
+    }
+
+    .triangle-figure {
+        max-height: 7.5rem;
+    }
+}
+
+@media (max-width: 420px) {
+    .trig-circle {
+        grid-template-columns: minmax(0, 1fr) 7.2rem;
+        gap: 6px;
+        font-size: 0.86rem;
     }
 }

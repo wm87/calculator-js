@@ -1,7 +1,7 @@
 import { CalculatorError } from '../errors.ts';
 
 export type BinaryOperator = '+' | '-' | '×' | '÷' | '^' | 'mod' | 'nCr' | 'nPr';
-export type PostfixOperator = '!' | '%' | '²' | '³';
+export type PostfixOperator = '!' | '%' | '°' | '²' | '³';
 
 /** Funktionen mit einem Argument */
 export const UNARY_FUNCTIONS = [
@@ -15,11 +15,14 @@ export const UNARY_FUNCTIONS = [
     'ceil',
     'cos',
     'cosh',
+    'cot',
+    'csc',
     'exp',
     'floor',
     'ln',
     'log2',
     'round',
+    'sec',
     'sin',
     'sinh',
     'tan',
@@ -31,7 +34,16 @@ export type UnaryFunctionName = (typeof UNARY_FUNCTIONS)[number];
 /** `log` nimmt wahlweise eine Basis, `ggT` und `kgV` zwei ganze Zahlen. */
 export type FunctionName = UnaryFunctionName | 'ggT' | 'kgV' | 'log';
 
+/** Winkel in Grad, Minuten und Sekunden: 30° 15′ 20″ */
+export interface AngleLiteral {
+    readonly type: 'angle';
+    readonly degrees: string;
+    readonly minutes: string;
+    readonly seconds: string;
+}
+
 export type Token =
+    | AngleLiteral
     | { readonly type: 'ans' }
     | { readonly type: 'bar' }
     | { readonly type: 'constant'; readonly name: 'e' | 'π' }
@@ -73,6 +85,7 @@ const SYMBOLS: ReadonlyMap<string, Token> = new Map<string, Token>([
     ['npr', operator('nPr')],
     ['!', { type: 'postfix', operator: '!' }],
     ['%', { type: 'postfix', operator: '%' }],
+    ['°', { type: 'postfix', operator: '°' }],
     ['²', { type: 'postfix', operator: '²' }],
     ['³', { type: 'postfix', operator: '³' }],
     ...UNARY_FUNCTIONS.map((name): [string, Token] => [name, named(name)]),
@@ -96,7 +109,10 @@ const SYMBOLS: ReadonlyMap<string, Token> = new Map<string, Token>([
 const NUMBER_PATTERN = /(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:E[+-]?\d+)?/y;
 // `log10(` nennt die Basis; `log 10` ist dagegen der Logarithmus von 10.
 const SYMBOL_PATTERN =
-    /(?:sin|cos|tan)⁻¹|a(?:rc)?(?:sin|cos|tan)h?|(?:sin|cos|tan)h?|log(?:10|2)(?=\s*\()|log|ln|sqrt|cbrt|abs|exp|floor|ceil|round|ggt|kgv|gcd|lcm|ncr|npr|mod|ans|pi|[√∛πe+\-−×·÷*/^%()²³!|;]/iy;
+    /(?:sin|cos|tan)⁻¹|a(?:rc)?(?:sin|cos|tan)h?|(?:sin|cos|tan)h?|log(?:10|2)(?=\s*\()|log|ln|cot|sec|csc|sqrt|cbrt|abs|exp|floor|ceil|round|ggt|kgv|gcd|lcm|ncr|npr|mod|ans|pi|[√∛πe+\-−×·÷*/^%()°²³!|;]/iy;
+/** Teile eines Winkels gehören zusammen: 30°15′ ist eine Summe und kein Produkt. */
+const ANGLE_PATTERN =
+    /(\d+(?:[.,]\d+)?)\s*°(?:\s*(\d+(?:[.,]\d+)?)\s*[′'’](?!['’′]))?(?:\s*(\d+(?:[.,]\d+)?)\s*(?:[″"”]|['’′]{2}))?/y;
 /** Einzelne Buchstaben sind Variablen; `e` ist die Eulersche Zahl. */
 const VARIABLE_PATTERN = /[a-z]/iy;
 const WHITESPACE_PATTERN = /\s+/y;
@@ -107,6 +123,12 @@ function matchAt(pattern: RegExp, source: string, index: number): string | null 
 }
 
 function readToken(source: string, index: number): readonly [Token, length: number] {
+    ANGLE_PATTERN.lastIndex = index;
+    const angle = ANGLE_PATTERN.exec(source);
+    if (angle !== null) {
+        const [text, degrees = '0', minutes = '0', seconds = '0'] = angle;
+        return [{ type: 'angle', degrees, minutes, seconds }, text.length];
+    }
     const number = matchAt(NUMBER_PATTERN, source, index);
     if (number !== null) return [{ type: 'number', text: number }, number.length];
 

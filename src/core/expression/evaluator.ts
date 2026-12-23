@@ -1,8 +1,14 @@
 import { CalculatorError } from '../errors.ts';
-import { applyBinary, applyFunction, applyPostfix, type AngleUnit } from './math-functions.ts';
+import {
+    applyBinary,
+    applyFunction,
+    applyPostfix,
+    fromDegrees,
+    type AngleUnit,
+} from './math-functions.ts';
 import { parseExpression, type Expression } from './parser.ts';
 
-export type { AngleUnit } from './math-functions.ts';
+export { ANGLE_UNITS, FULL_TURN, type AngleUnit } from './math-functions.ts';
 
 export interface EvaluationOptions {
     readonly angleUnit?: AngleUnit;
@@ -30,6 +36,14 @@ function compute(expression: Expression, options: EvaluationOptions): number {
             }
             return value;
         }
+        case 'angle': {
+            const [degrees = 0, minutes = 0, seconds = 0] = [
+                expression.degrees,
+                expression.minutes,
+                expression.seconds,
+            ].map((part) => Number(part.replace(',', '.')));
+            return fromDegrees(degrees + minutes / 60 + seconds / 3600, angleUnit);
+        }
         case 'constant':
             return expression.name === 'e' ? Math.E : Math.PI;
         case 'ans':
@@ -51,7 +65,11 @@ function compute(expression: Expression, options: EvaluationOptions): number {
                 compute(expression.right, options),
             );
         case 'postfix':
-            return applyPostfix(expression.operator, compute(expression.operand, options));
+            return applyPostfix(
+                expression.operator,
+                compute(expression.operand, options),
+                angleUnit,
+            );
         case 'call':
             return applyFunction(
                 expression.name,

@@ -1,6 +1,7 @@
 import { CalculatorError } from '../errors.ts';
 import {
     tokenize,
+    type AngleLiteral,
     type BinaryOperator,
     type FunctionName,
     type PostfixOperator,
@@ -12,6 +13,7 @@ import {
  * können, was wirklich eingegeben wurde.
  */
 export type Expression =
+    | AngleLiteral
     | { readonly type: 'number'; readonly text: string }
     | { readonly type: 'constant'; readonly name: 'e' | 'π' }
     | { readonly type: 'ans' }
@@ -137,6 +139,7 @@ class Parser {
                 return token.value === '(';
             case 'bar':
                 return this.#openBars === 0;
+            case 'angle':
             case 'ans':
             case 'constant':
             case 'function':
@@ -187,6 +190,7 @@ class Parser {
         if (token === undefined) throw incomplete();
         this.#position += 1;
         switch (token.type) {
+            case 'angle':
             case 'number':
             case 'constant':
             case 'ans':
@@ -270,34 +274,33 @@ export function parseExpression(source: string): Expression {
     return new Parser(tokens).parse();
 }
 
-/** Namen der Variablen in der Reihenfolge ihres Auftretens */
-export function variablesOf(expression: Expression): string[] {
-    const names = new Set<string>();
-    const visit = (part: Expression): void => {
-        switch (part.type) {
-            case 'variable':
-                names.add(part.name);
-                break;
-            case 'group':
-                visit(part.body);
-                break;
-            case 'negate':
-            case 'postfix':
-                visit(part.operand);
-                break;
-            case 'binary':
-                visit(part.left);
-                visit(part.right);
-                break;
-            case 'call':
-                part.values.forEach(visit);
-                break;
-            case 'ans':
-            case 'constant':
-            case 'number':
-                break;
-        }
-    };
-    visit(expression);
-    return [...names];
+function childrenOf(expression: Expression): readonly Expression[] {
+    switch (expression.type) {
+        case 'group':
+            return [expression.body];
+        case 'negate':
+        case 'postfix':
+            return [expression.operand];
+        case 'binary':
+            return [expression.left, expression.right];
+        case 'call':
+            return expression.values;
+        case 'angle':
+        case 'ans':
+        case 'constant':
+        case 'number':
+        case 'variable':
+            return [];
+    }
 }
+
+/** Der Ausdruck und alle Teile darin, von außen nach innen und von links nach rechts */
+export const partsOf = (expression: Expression): readonly Expression[] => [
+    expression,
+    ...childrenOf(expression).flatMap(partsOf),
+];
+
+/** Namen der Variablen in der Reihenfolge ihres Auftretens */
+export const variablesOf = (expression: Expression): string[] => [
+    ...new Set(partsOf(expression).flatMap((part) => (part.type === 'variable' ? part.name : []))),
+];

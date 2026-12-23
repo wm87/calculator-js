@@ -6,7 +6,10 @@ import type {
     UnaryFunctionName,
 } from './tokenizer.ts';
 
-export type AngleUnit = 'DEG' | 'RAD';
+/** Grad, Bogenmaß und Gon (Neugrad), mit dem Maß einer vollen Umdrehung */
+export const FULL_TURN = { DEG: 360, RAD: 2 * Math.PI, GON: 400 } as const;
+export type AngleUnit = keyof typeof FULL_TURN;
+export const ANGLE_UNITS = Object.keys(FULL_TURN) as readonly AngleUnit[];
 
 const DEGREES_PER_RADIAN = 180 / Math.PI;
 const MAX_FACTORIAL = 170;
@@ -49,27 +52,55 @@ function snapToZero(value: number, argument: number): number {
     return Math.abs(value) <= Math.abs(argument) * Number.EPSILON ? 0 : value;
 }
 
+/** Grad und Gon werden als Grad gerechnet, damit besondere Winkel exakt bleiben. */
+function toDegrees(value: number, unit: 'DEG' | 'GON'): number {
+    return unit === 'DEG' ? value : (value * 9) / 10;
+}
+
 function sine(value: number, unit: AngleUnit): number {
-    if (unit === 'DEG') return sinDegrees(value);
+    if (unit !== 'RAD') return sinDegrees(toDegrees(value, unit));
     // Für kleine Argumente gilt sin(x) ≈ x; dort gibt es keinen Rundungsrest.
     return Math.abs(value) < 1 ? Math.sin(value) : snapToZero(Math.sin(value), value);
 }
 
 function cosine(value: number, unit: AngleUnit): number {
-    return unit === 'DEG' ? cosDegrees(value) : snapToZero(Math.cos(value), value);
+    if (unit !== 'RAD') return cosDegrees(toDegrees(value, unit));
+    return snapToZero(Math.cos(value), value);
 }
 
 function tangent(value: number, unit: AngleUnit): number {
     const denominator = cosine(value, unit);
     if (denominator === 0) throw undefinedResult('Tangens nicht definiert');
-    if (unit === 'DEG' && value % 45 === 0) {
-        return Math.round(sinDegrees(value) / denominator);
+    if (unit !== 'RAD' && toDegrees(value, unit) % 45 === 0) {
+        return Math.round(sine(value, unit) / denominator);
     }
     return sine(value, unit) / denominator;
 }
 
-function fromRadians(value: number, unit: AngleUnit): number {
-    return unit === 'DEG' ? value * DEGREES_PER_RADIAN : value;
+/** Kehrwert einer Winkelfunktion; an ihren Nullstellen gibt es ihn nicht. */
+function reciprocalOf(name: string, value: number): number {
+    if (value === 0) throw undefinedResult(`${name} nicht definiert`);
+    return 1 / value;
+}
+
+function cotangent(value: number, unit: AngleUnit): number {
+    const denominator = sine(value, unit);
+    if (denominator === 0) throw undefinedResult('Kotangens nicht definiert');
+    const cos = cosine(value, unit);
+    return cos === 0 ? 0 : 1 / tangent(value, unit);
+}
+
+export function fromRadians(value: number, unit: AngleUnit): number {
+    return unit === 'RAD' ? value : (value / (2 * Math.PI)) * FULL_TURN[unit];
+}
+
+export function toRadians(value: number, unit: AngleUnit): number {
+    return unit === 'RAD' ? value : (value / FULL_TURN[unit]) * 2 * Math.PI;
+}
+
+/** Winkel in Grad in das gewählte Maß umrechnen */
+export function fromDegrees(value: number, unit: AngleUnit): number {
+    return unit === 'DEG' ? value : (value / 360) * FULL_TURN[unit];
 }
 
 function requirePositive(value: number): number {
@@ -97,6 +128,12 @@ function applyUnary(name: UnaryFunctionName, value: number, unit: AngleUnit): nu
             return cosine(value, unit);
         case 'tan':
             return tangent(value, unit);
+        case 'cot':
+            return cotangent(value, unit);
+        case 'sec':
+            return reciprocalOf('Sekans', cosine(value, unit));
+        case 'csc':
+            return reciprocalOf('Kosekans', sine(value, unit));
         case 'asin':
             return fromRadians(Math.asin(value), unit);
         case 'acos':
@@ -179,8 +216,14 @@ function arrangements(operator: 'nCr' | 'nPr', n: number, k: number): number {
     return operator === 'nCr' ? Math.round(result) : result;
 }
 
-export function applyPostfix(operator: PostfixOperator, value: number): number {
+export function applyPostfix(
+    operator: PostfixOperator,
+    value: number,
+    unit: AngleUnit = 'DEG',
+): number {
     switch (operator) {
+        case '°':
+            return fromDegrees(value, unit);
         case '!':
             return factorial(value);
         case '%':

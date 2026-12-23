@@ -4,7 +4,7 @@
  * Beispiele, Weitergabe und aufklappbare Abschnitte
  */
 
-:where(.std-shell, #view1, #view2, #view3, #view5, #view7) button {
+:where(.std-shell, #view1, #view2, #view3, #view4, #view5, #view7) button {
     min-height: 26px;
     padding: 3px 9px;
     border: 1px solid var(--panel-control);
@@ -253,7 +253,7 @@
     }
 
     & p {
-        margin: 0;
+        margin: 0 0 3px;
         color: var(--panel-link);
         font-size: 0.76rem;
         font-weight: 700;

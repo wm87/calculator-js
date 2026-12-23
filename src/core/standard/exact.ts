@@ -18,6 +18,7 @@ import {
     power,
     product,
     quotient,
+    reciprocal,
     squareRoot,
     subtract,
     sum,
@@ -59,7 +60,16 @@ const MAX_CHOICE = 2000n;
 /** Logarithmen werden bis zu diesem Nenner als Bruch erkannt: log(√1000) = 3/2 */
 const MAX_LOGARITHM_DENOMINATOR = 6;
 const MAX_TIDY_COST = 24;
-const DEGREE = product(fraction(1, 180), PI);
+/** Eine Einheit des Winkelmaßes im Bogenmaß */
+const UNIT_ANGLE: Readonly<Record<AngleUnit, Term>> = {
+    DEG: product(fraction(1, 180), PI),
+    RAD: integer(1),
+    GON: product(fraction(1, 200), PI),
+};
+
+export const toRadianTerm = (term: Term, unit: AngleUnit): Term => product(term, UNIT_ANGLE[unit]);
+export const fromRadianTerm = (term: Term, unit: AngleUnit): Term =>
+    quotient(term, UNIT_ANGLE[unit]);
 
 /** Rundung nach unten für Brüche */
 export function floorOf({ n, d }: Rational): bigint {
@@ -144,17 +154,23 @@ function cubeRoot(term: Term): Term {
 function applyFunction(name: FunctionName, values: readonly Term[], unit: AngleUnit): Term {
     const [value, second] = values;
     if (value === undefined) throw new NotExact();
-    const toAngle = (term: Term): Term => (unit === 'DEG' ? product(term, DEGREE) : term);
-    const fromAngle = (term: Term): Term => (unit === 'DEG' ? quotient(term, DEGREE) : term);
     switch (name) {
         case 'sin':
         case 'cos':
         case 'tan':
-            return call(name, toAngle(value));
+            return call(name, toRadianTerm(value, unit));
+        case 'cot': {
+            const angle = toRadianTerm(value, unit);
+            return quotient(call('cos', angle), call('sin', angle));
+        }
+        case 'sec':
+            return reciprocal(call('cos', toRadianTerm(value, unit)));
+        case 'csc':
+            return reciprocal(call('sin', toRadianTerm(value, unit)));
         case 'asin':
         case 'acos':
         case 'atan':
-            return fromAngle(call(name, value));
+            return fromRadianTerm(call(name, value), unit);
         case 'sinh':
         case 'cosh':
         case 'tanh':
@@ -213,8 +229,13 @@ function applyBinary(operator: BinaryOperator, left: Term, right: Term): Term {
     }
 }
 
-function applyPostfix(operator: PostfixOperator, operand: Term): Term {
+const degreesIn = (degrees: Term, unit: AngleUnit): Term =>
+    fromRadianTerm(toRadianTerm(degrees, 'DEG'), unit);
+
+function applyPostfix(operator: PostfixOperator, operand: Term, unit: AngleUnit): Term {
     switch (operator) {
+        case '°':
+            return degreesIn(operand, unit);
         case '!':
             return integer(factorial(requireInteger(operand)));
         case '%':
@@ -246,6 +267,15 @@ export function toTerm(
             if (value === null) throw new NotExact();
             return number(value);
         }
+        case 'angle': {
+            const parts = [expression.degrees, expression.minutes, expression.seconds];
+            const degrees = parts.map((part, index) => {
+                const value = parseRational(part);
+                if (value === null) throw new NotExact();
+                return number(rational(value.n, value.d * 60n ** BigInt(index)));
+            });
+            return degreesIn(sum(...degrees), environment.angleUnit);
+        }
         case 'constant':
             return expression.name === 'e' ? E : PI;
         case 'ans':
@@ -267,7 +297,11 @@ export function toTerm(
                 convert(expression.right),
             );
         case 'postfix':
-            return applyPostfix(expression.operator, convert(expression.operand));
+            return applyPostfix(
+                expression.operator,
+                convert(expression.operand),
+                environment.angleUnit,
+            );
         case 'call':
             return applyFunction(
                 expression.name,
@@ -323,6 +357,14 @@ function agrees(exact: number, numeric: number): boolean {
 }
 
 const isRational = (term: Term | null): term is NumberTerm => term !== null && isNumber(term);
+
+/** Exakter Wert zu einem bekannten Zahlenwert, sofern er sich bilden lässt und dazu passt */
+export function withExact(value: number, build: () => Term): Value {
+    const exact = exactOrNull(() => tidy(build()));
+    if (exact?.isConstant !== true) return { value, exact: null };
+    const precise = valueOf(exact);
+    return agrees(precise, value) ? { value: precise, exact } : { value, exact: null };
+}
 
 /**
  * Rechnet exakt und zur Kontrolle mit Gleitkommazahlen. Ein exaktes Ergebnis, das nicht zur

@@ -58,6 +58,15 @@ export function writeExpression(
     switch (expression.type) {
         case 'number':
             return writeNumber(expression.text);
+        case 'angle': {
+            const { degrees, minutes, seconds } = expression;
+            const parts = [
+                `${degrees}°`,
+                ...(minutes === '0' && seconds === '0' ? [] : [`${minutes}′`]),
+                ...(seconds === '0' ? [] : [`${seconds}″`]),
+            ];
+            return { type: 'number', text: parts.join(' ').replaceAll(',', '.') };
+        }
         case 'constant':
         case 'variable':
             return symbol(expression.name);

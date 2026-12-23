@@ -8,7 +8,8 @@ import {
     type Term,
 } from '../calculus/term.ts';
 import { simplify } from '../calculus/simplify.ts';
-import { recognize, type Value } from '../calculus/value.ts';
+import { periodOf } from '../calculus/period.ts';
+import { fromTerm, recognize, type Value } from '../calculus/value.ts';
 import { TooManyZeros, zerosIn, type Interval } from '../calculus/zeros.ts';
 import { CalculatorError } from '../errors.ts';
 import { evaluateExpression } from '../expression/evaluator.ts';
@@ -35,8 +36,8 @@ export type Statement = Assignment | Calculation | Equation;
 export interface Solution {
     readonly unknown: string;
     readonly values: readonly Value[];
-    /** Gesuchter Bereich, wenn es darüber hinaus weitere Lösungen gibt */
-    readonly interval: Interval | null;
+    /** Bewiesene Periode: Zu jeder Lösung gehören alle um Vielfache davon verschobenen. */
+    readonly period: Value | null;
     /** Die Gleichung gilt für jede Zahl, für die beide Seiten definiert sind. */
     readonly isIdentity: boolean;
 }
@@ -77,7 +78,7 @@ export function parseStatement(source: string, known: ReadonlySet<string>): Stat
     return { type: 'equation', unknown, left, right };
 }
 
-function findZeros(term: Term, environment: Environment): readonly [Value[], Interval | null] {
+function findZeros(term: Term): readonly [Value[], Value | null] {
     const search = (interval: Interval): Value[] =>
         zerosIn(term, interval).map((zero) => recognize(term, zero));
     try {
@@ -85,10 +86,15 @@ function findZeros(term: Term, environment: Environment): readonly [Value[], Int
     } catch (error) {
         if (!(error instanceof TooManyZeros)) throw error;
     }
-    // Periodische Gleichungen haben unendlich viele Lösungen; eine Umdrehung zeigt sie alle.
-    const turn = { from: 0, to: environment.angleUnit === 'DEG' ? 360 : 2 * Math.PI };
+    const exact = periodOf(term);
+    if (exact === null) throw inputError('Zu viele Lösungen, um sie zu zeigen');
+    const period = fromTerm(exact);
     try {
-        return [search(turn), turn];
+        // Eine Periode genügt; ihr Ende gehört schon zur nächsten.
+        const zeros = search({ from: 0, to: period.value });
+        const isStart = ({ value }: Value): boolean =>
+            Math.abs(value - period.value) > 1e-9 * Math.max(1, period.value);
+        return [zeros.filter(isStart), period];
     } catch (error) {
         if (error instanceof TooManyZeros) throw inputError('Zu viele Lösungen, um sie zu zeigen');
         throw error;
@@ -124,10 +130,10 @@ export function solve(equation: Equation, environment: Environment): Solution {
             throw error;
         }
     };
-    if (isZero(term)) return { unknown, values: [], interval: null, isIdentity: true };
-    if (term.isConstant) return { unknown, values: [], interval: null, isIdentity: false };
+    if (isZero(term)) return { unknown, values: [], period: null, isIdentity: true };
+    if (term.isConstant) return { unknown, values: [], period: null, isIdentity: false };
 
-    const [zeros, interval] = findZeros(term, environment);
+    const [zeros, period] = findZeros(term);
     const values = zeros.filter(({ value }) => {
         const [a, b] = [sideAt(left, value), sideAt(right, value)];
         return Math.abs(a - b) <= SAME_SIDE * Math.max(1, Math.abs(a), Math.abs(b));
@@ -138,5 +144,5 @@ export function solve(equation: Equation, environment: Environment): Solution {
             values.findIndex((other) => other.exact !== null && isSameTerm(other.exact, exact)) ===
                 index,
     );
-    return { unknown, values: unique, interval, isIdentity: false };
+    return { unknown, values: unique, period, isIdentity: false };
 }

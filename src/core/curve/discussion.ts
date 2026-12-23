@@ -2,37 +2,25 @@ import { limitOf, type Location, type Side } from '../calculus/asymptotics.ts';
 import { compareTerms, isProvablyZero } from '../calculus/identity.ts';
 import { toFunction, valueOf } from '../calculus/numeric.ts';
 import type { Condition } from '../calculus/parse.ts';
-import { linearCoefficients } from '../calculus/polynomials.ts';
+import { periodOf } from '../calculus/period.ts';
 import { costOf, simplify } from '../calculus/simplify.ts';
 import {
-    fraction,
     integer,
-    isFunction,
-    isNumber,
     isZero,
     negate,
     number,
-    PI,
     power,
     product,
-    quotient,
     replace,
-    subtermsOf,
     subtract,
     sum,
-    TWO,
     X,
     ZERO,
     type Term,
 } from '../calculus/term.ts';
 import { fromTerm, insert, recognize, type Value } from '../calculus/value.ts';
 import { singularPointsIn, TooManyZeros, zerosIn, type Interval } from '../calculus/zeros.ts';
-import {
-    absolute,
-    fromDecimal,
-    greatestCommonDivisor,
-    leastCommonMultiple,
-} from '../exact/rational.ts';
+import { fromDecimal } from '../exact/rational.ts';
 import { meetsConditions, type ExactFunction, type PlotFunction } from './plot-function.ts';
 import { scanBreaks, scanZeros } from './scan.ts';
 
@@ -396,37 +384,6 @@ function symmetryOf({ term, conditions }: ExactFunction): Discussion['symmetry']
     return compareTerms(mirrored, negate(term)) === 'proven' ? 'odd' : null;
 }
 
-/** Kleinste gefundene Periode, durch Einsetzen von x + p bewiesen */
-function periodOf({ term }: ExactFunction): Term | null {
-    const rates = subtermsOf(term).flatMap((part) => {
-        if (!isFunction(part, 'sin', 'cos', 'tan') || part.isConstant) return [];
-        return [linearCoefficients(part.argument)?.slope ?? null];
-    });
-    const [reference] = rates;
-    if (reference === undefined || reference === null) return null;
-    let numerator = 0n;
-    let denominator = 1n;
-    for (const rate of rates) {
-        const ratio = rate === null ? null : simplify(quotient(rate, reference));
-        // Schwingungen mit irrationalem Frequenzverhältnis haben keine gemeinsame Periode.
-        if (ratio === null || !isNumber(ratio)) return null;
-        numerator = greatestCommonDivisor(numerator, ratio.value.n);
-        denominator = leastCommonMultiple(denominator, ratio.value.d);
-    }
-    const isBackwards = valueOf(reference) < 0;
-    const whole = product(
-        TWO,
-        PI,
-        fraction(absolute(denominator), absolute(numerator)),
-        power(isBackwards ? negate(reference) : reference, integer(-1)),
-    );
-    const isPeriod = (candidate: Term): boolean =>
-        compareTerms(simplify(replace(term, X, sum(X, candidate))), term) === 'proven';
-    if (!isPeriod(whole)) return null;
-    const part = [4, 3, 2].map((count) => product(whole, fraction(1, count))).find(isPeriod);
-    return simplify(part ?? whole);
-}
-
 const infinity = (sign: -1 | 1): Location => ({ type: 'infinity', sign });
 
 /** Näherungskurve im Unendlichen: Potenzen werden nacheinander abgezogen. */
@@ -588,7 +545,7 @@ export function discuss(plot: PlotFunction, interval: Interval): Discussion {
         isIncomplete: candidates === null,
         conditions: exact?.conditions ?? [],
         symmetry: exact === null ? null : symmetryOf(exact),
-        period: exact === null ? null : periodOf(exact),
+        period: exact === null ? null : periodOf(exact.term),
         intercept: isDefined(numeric(0))
             ? height(exact === null ? numeric(0) : fromTerm(ZERO))
             : null,

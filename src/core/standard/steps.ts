@@ -28,6 +28,7 @@ const RULES: Readonly<Record<BinaryOperator, string>> = {
 const POSTFIX_RULES = {
     '!': 'Fakultät',
     '%': 'Prozent: durch 100',
+    '°': 'Grad umrechnen',
     '²': 'Quadrieren',
     '³': 'Hoch drei',
 } as const;
@@ -35,6 +36,7 @@ const POSTFIX_RULES = {
 /** Rechenoperationen in der Reihenfolge, in der sie nach den Vorrangregeln an die Reihe kommen */
 function operationsOf(expression: Expression): Expression[] {
     switch (expression.type) {
+        case 'angle':
         case 'number':
         case 'constant':
             return [];
@@ -71,6 +73,7 @@ function ruleOf(expression: Expression): string {
         case 'ans':
         case 'variable':
             return 'Wert einsetzen';
+        case 'angle':
         case 'constant':
         case 'group':
         case 'negate':

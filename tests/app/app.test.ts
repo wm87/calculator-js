@@ -12,10 +12,6 @@ import {
     unmountApp,
 } from './harness.ts';
 
-const calculate = (expression: string): void => {
-    type(expression);
-    click('#execute');
-};
 beforeEach(() => {
     mountApp();
 });
@@ -37,7 +33,8 @@ describe('Start und Gerät', () => {
     });
 
     it('sperrt im ausgeschalteten Zustand alles außer dem Einschalter und vergisst die Sitzung', () => {
-        calculate('2+3');
+        type('2+3');
+        click('#execute');
         click('#power');
         const enabled = [...document.querySelectorAll<HTMLButtonElement>('.keypad button')].filter(
             (key) => !key.disabled,
@@ -121,27 +118,5 @@ describe('Eingabezeile', () => {
         display().setSelectionRange(1, 4);
         click('#backspace');
         expect(display().value).toBe('15');
-    });
-});
-
-describe('TRIG', () => {
-    it('rechnet live in DEG und RAD', () => {
-        openTab('TRIG');
-        click('#submenu [data-value="sin("]');
-        expect(text('[data-trig-result]')).toBe('Ausdruck unvollständig');
-        expect(query('[data-trig-result]').classList).not.toContain('is-error');
-        type('sin(30)');
-        expect(text('[data-trig-result]')).toBe('= 0.5');
-        click('[data-trig-unit=RAD]');
-        expect(text('[data-trig-result]')).toBe('= -0.988031624093');
-        click('[data-trig-unit=DEG]');
-        click('#execute');
-        expect(display().value).toBe('0.5');
-        expect(text('[data-trig-expr]')).toBe('sin(30) (DEG)');
-        calculate('tan(90)');
-        expect(text('[data-trig-result]')).toBe('Tangens nicht definiert');
-        expect(query('[data-trig-result]').classList).toContain('is-error');
-        calculate('');
-        expect(text('[data-trig-result]')).toBe('Bereit für Eingabe');
     });
 });
