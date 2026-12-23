@@ -124,7 +124,6 @@
     & input {
         display: block;
         width: 100%;
-        min-width: 44px;
         max-width: 84px;
         height: 30px;
         padding: 0 4px;

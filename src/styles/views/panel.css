@@ -19,10 +19,11 @@
     max-height: 100%;
     background-color: #f8fafc;
     color: var(--rh-text);
+}
 
-    & * {
-        min-width: 0;
-    }
+/* Ohne Spezifität, damit Klassen eine eigene Mindestbreite setzen können. */
+:where(#view1, #view3, #view5) * {
+    min-width: 0;
 }
 
 /* Umschalter zwischen zwei Darstellungen in PLOT und MAT */
@@ -38,6 +39,7 @@
     border: 0;
     background: transparent;
     color: inherit;
+    min-height: 26px;
     padding: 3px 9px;
     border-radius: 5px;
     font-size: 11px;

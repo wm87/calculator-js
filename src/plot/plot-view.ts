@@ -49,7 +49,11 @@ export function createPlotView({ submenu, session }: ViewContext): View {
         value: 0,
         'data-plot-inspect-x': true,
     });
-    const inspection = h('output', { 'data-plot-inspect-out': true }, '–');
+    const inspection = h(
+        'output',
+        { class: 'plot-inspect-values', 'data-plot-inspect-out': true },
+        '–',
+    );
 
     const expression = h('input', {
         type: 'text',
@@ -228,7 +232,7 @@ export function createPlotView({ submenu, session }: ViewContext): View {
         h(
             'div',
             { class: 'plot-top-bar' },
-            h('div', { class: 'plot-inspect-inline' }, h('label', {}, 'x=', inspected), inspection),
+            h('label', { class: 'plot-inspect-x' }, 'x=', inspected),
             h(
                 'div',
                 { class: 'plot-top-right' },
@@ -244,6 +248,7 @@ export function createPlotView({ submenu, session }: ViewContext): View {
                 }),
             ),
         ),
+        inspection,
         graph,
         table,
     );

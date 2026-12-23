@@ -21,7 +21,10 @@ export const openTab = (page: Page, name: string) => page.getByRole('tab', { nam
 export const settle = (page: Page) =>
     page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));
 
-/** Prüft WCAG 2.2 AA und dass nichts seitlich aus dem Fenster ragt. */
+/** Kleinste Kantenlänge eines Bedienelements in Pixeln (WCAG 2.2, 2.5.8, ohne Ausnahmen). */
+const MIN_TARGET_SIZE = 24;
+
+/** Prüft WCAG 2.2 AA, die Größe der Bedienelemente und dass nichts seitlich herausragt. */
 export async function expectAccessible(page: Page): Promise<void> {
     await settle(page);
     const { violations } = await new AxeBuilder({ page })
@@ -36,4 +39,18 @@ export async function expectAccessible(page: Page): Promise<void> {
         () => document.documentElement.scrollWidth - window.innerWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
+
+    const tooSmall = await page.locator('main').evaluate(
+        (main, size) =>
+            [...main.querySelectorAll('button, input, select, textarea, summary')]
+                .filter((control) => control.checkVisibility())
+                .map((control) => ({ control, box: control.getBoundingClientRect() }))
+                .filter(({ box }) => Math.min(box.width, box.height) < size)
+                .map(({ control, box }) => {
+                    const name = control.getAttribute('aria-label') ?? control.textContent;
+                    return `${name || control.id} ${box.width} × ${box.height}`;
+                }),
+        MIN_TARGET_SIZE,
+    );
+    expect(tooSmall).toEqual([]);
 }

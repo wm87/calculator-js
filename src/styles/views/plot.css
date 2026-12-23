@@ -77,21 +77,30 @@
     flex: 0 0 auto;
 }
 
-.plot-inspect-inline {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+.plot-inspect-x,
+.plot-inspect-values {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 11px;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
-.plot-inspect-inline input {
-    width: 64px;
-    padding: 2px 5px;
+.plot-inspect-x {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* Eigene Zeile, die bei vielen Funktionen umbricht statt Werte abzuschneiden. */
+.plot-inspect-values {
+    flex: 0 0 auto;
+    padding-inline: 2px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.plot-inspect-x input {
+    width: 72px;
+    height: 28px;
+    padding: 2px 6px;
     border-radius: 5px;
     border: 1px solid rgba(148, 163, 184, 0.45);
     background: rgba(255, 255, 255, 0.94);
@@ -111,7 +120,8 @@
     border: 1px solid rgba(148, 163, 184, 0.4);
     background: rgba(255, 255, 255, 0.9);
     color: #0f172a;
-    padding: 3px 7px;
+    min-height: 28px;
+    padding: 3px 9px;
     border-radius: 6px;
     font-size: 10.5px;
     font-weight: 700;

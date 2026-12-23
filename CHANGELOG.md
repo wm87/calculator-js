@@ -19,6 +19,8 @@
 - Die Modus-Kürzel auf dem Startbildschirm sind auch im hellen Theme lesbar.
 - MAT zeigt Ergebnisse sofort sichtbar statt außerhalb des Bildausschnitts, nennt den Grund eines Fehlers und deutet ungültige Zellen nicht mehr als 0.
 - TRIG zeigt auf dem Handy alle Tasten; `sinh`, `cosh` und `tanh` waren abgeschnitten.
+- PLOT schneidet die Funktionswerte an der Stelle x nicht mehr ab; die Tasten darüber sind auch mit dem Finger gut zu treffen.
+- Im dunklen Theme ist der aktive Modus auf dem Handy wie überall sonst gelb statt blau markiert.
 - Das Tastenfeld schreibt in PLOT, MAT und CONV in das sichtbare Feld statt in ein verborgenes.
 
 ### Geändert

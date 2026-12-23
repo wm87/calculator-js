@@ -59,6 +59,30 @@ test('zoomt den Graphen mit dem Mausrad und setzt per Doppelklick zurück', asyn
     await expect.poll(image).toBe(initial);
 });
 
+test('zeigt die Funktionswerte an der Stelle x vollständig', async ({ page, isMobile }) => {
+    await page.setViewportSize(
+        isMobile ? { width: 320, height: 568 } : { width: 768, height: 1024 },
+    );
+    await plot(page, 'sin(x); x^2/20; cos(x)');
+    await page.getByLabel('x=').fill('-3.27');
+    const values = page.locator('[data-plot-inspect-out]');
+    await expect(values).toContainText('f3(-3.27)=');
+
+    const { cut, graph } = await values.evaluate((output) => {
+        const range = document.createRange();
+        range.selectNodeContents(output);
+        const text = range.getBoundingClientRect();
+        const frame = output.parentElement?.getBoundingClientRect();
+        const canvas = document.querySelector('#plot-canvas')?.getBoundingClientRect();
+        return {
+            cut: frame === undefined || text.right > frame.right || text.bottom > frame.bottom,
+            graph: canvas?.height ?? 0,
+        };
+    });
+    expect(cut).toBe(false);
+    expect(graph).toBeGreaterThan(80);
+});
+
 test('zeigt die Kurvendiskussion und exportiert CSV', async ({ page }) => {
     await plot(page, 'x^2-4');
     await page.locator('[data-plot-analyse]').click();
