@@ -100,6 +100,20 @@ test('behandelt eingegebenes Markup als Text', async ({ page }) => {
     await expect(page.locator('img')).toHaveCount(0);
 });
 
+test('öffnet jeden Modus über seinen Direktlink', async ({ page }) => {
+    for (const [address, tab] of [
+        ['#mat', 'MAT'],
+        ['#plot', 'PLOT'],
+        ['#frac', 'FRAC'],
+    ] as const) {
+        await page.goto(`/${address}`);
+        await page.reload();
+        await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true');
+        await expect(page.locator('#submenu')).toBeVisible();
+        expect(new URL(page.url()).hash).toBe(address);
+    }
+});
+
 test('passt bei jeder Fensterhöhe vollständig ins Fenster', async ({ page, isMobile }) => {
     test.skip(isMobile, 'Fenstergrößen am Desktop');
     for (const height of [600, 720, 820, 821, 860, 900, 1000]) {

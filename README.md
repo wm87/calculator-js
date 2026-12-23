@@ -1,196 +1,208 @@
-# FX-007 · Scientific Calculator
+<div align="center">
 
-Ein wissenschaftlicher Taschenrechner für den Browser – entwickelt als kompaktes, responsives Instrument für numerische Berechnungen, lineare Algebra, Zahlensysteme, Funktionsanalyse und Einheitenumrechnung.
+<img src="public/favicon.svg" width="72" height="72" alt="">
 
-Die Oberfläche bündelt sieben Arbeitsmodi in einem konsistenten Bedienkonzept. Berechnungen laufen clientseitig; es ist kein Backend erforderlich.
+# FX-007
 
-<p align="center">
-  <img src="docs/images/fx-007-calculator.png" alt="FX-007 Taschenrechner mit der Beispielrechnung 2 + 3 × 4 = 14" width="100%">
-</p>
+**Wissenschaftlicher Taschenrechner im Browser – exakt, schnell und ohne Anmeldung.**
 
-_Screenshot der laufenden Anwendung im STD-Modus._
+[![CI](https://github.com/wm87/calculator-js/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wm87/calculator-js/actions/workflows/ci.yml)
+[![Demo](https://img.shields.io/website?url=https%3A%2F%2Fwm87.github.io%2Fcalculator-js%2F&label=Demo&up_message=online&down_message=offline)](https://wm87.github.io/calculator-js/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)](./tsconfig.json)
+[![Barrierefreiheit](https://img.shields.io/badge/WCAG_2.2_AA-automatisch_gepr%C3%BCft-15803d)](#qualität)
+[![Lizenz](https://img.shields.io/badge/Lizenz-Apache_2.0-475569)](./LICENSE)
 
-## Showcase
+<a href="https://wm87.github.io/calculator-js/"><img src="docs/images/live-demo.svg" width="248" height="52" alt="Live-Demo öffnen"></a>
 
-| Modus    | Im Alltag                                                                | Beispiel                                                |
-| -------- | ------------------------------------------------------------------------ | ------------------------------------------------------- |
-| **STD**  | Ausdruck eingeben, Ergebnis übernehmen und mit ANS weiterrechnen         | `2 + 3 × 4` → `14`; anschließend `+ 5` → `19`           |
-| **MAT**  | Exakt mit Matrizen rechnen, zerlegen und Gleichungssysteme lösen         | `A = [[1, 2], [3, 4]]` → `A⁻¹ = [[−2, 1], [3/2, −1/2]]` |
-| **BIN**  | Dezimal-, Binär-, Oktal- und Hexadezimalwerte direkt vergleichen         | `182₁₀` → `10110110₂` · `266₈` · `B6₁₆`                 |
-| **PLOT** | Funktionen plotten, untersuchen, Werte inspizieren und Daten exportieren | `x^2` im Intervall `[-10, 10]`                          |
-| **TRIG** | Trigonometrische Funktionen im DEG- oder RAD-Modus berechnen             | `sin(30)` im DEG-Modus → `0.5`                          |
-| **CONV** | Werte zwischen Einheiten umrechnen – live bei jeder Eingabe              | `1 km` → `1000 m`                                       |
-| **FRAC** | Mandelbrot-, Julia- und verwandte Mengen erkunden                        | „Tiefe Spirale“ bei 650-millionenfacher Vergrößerung    |
+[Modi](#die-sieben-modi) · [Bedienung](#bedienung) · [Schnellstart](#schnellstart) · [Architektur](#architektur) · [Qualität](#qualität) · [Mitwirken](#mitwirken)
 
-### Die sieben Modi im Rechner
+<a href="https://wm87.github.io/calculator-js/"><img src="public/social-preview.png" width="100%" alt="FX-007 mit Funktionsplotter, Matrizenrechner und Fractal-Viewer nebeneinander"></a>
 
-Jeder Screenshot zeigt den ausgewählten Modus, das zugehörige Rechnerdisplay und eine aussagekräftige Beispielrechnung.
+</div>
+
+## Warum FX-007?
+
+- **Exakt statt gerundet.** Matrizen rechnen mit Brüchen beliebiger Größe: `3/2` bleibt `3/2`, und Eigenwerte erscheinen als `(5 + √33)/2`.
+- **Nachvollziehbar.** Der Rechenweg zeigt jede Zeilenumformung, die Kurvendiskussion jede Nullstelle und jedes Extremum.
+- **Privat.** Alles läuft lokal im Browser. Es gibt keinen Server, keine Konten und kein Tracking.
+- **Für alle bedienbar.** Tastatur, Maus und Touch, helles und dunkles Theme, vom Handy bis zum großen Bildschirm.
+
+## Die sieben Modi
+
+Jeder Modus hat einen eigenen Direktlink in die Demo.
+
+| Modus                                                  | Wofür                                                     | Zum Ausprobieren                                        |
+| ------------------------------------------------------ | --------------------------------------------------------- | ------------------------------------------------------- |
+| [**STD**](https://wm87.github.io/calculator-js/#std)   | Rechnen mit Verlauf und ANS                               | `2 + 3 × 4` → `14`, danach `+ 5` → `19`                 |
+| [**MAT**](https://wm87.github.io/calculator-js/#mat)   | Matrizen, Zerlegungen, Eigenwerte und Gleichungssysteme   | `A = [[1, 2], [3, 4]]` → `A⁻¹ = [[−2, 1], [3/2, −1/2]]` |
+| [**BIN**](https://wm87.github.io/calculator-js/#bin)   | Dezimal, binär, oktal und hexadezimal nebeneinander       | `182` → `10110110` · `266` · `B6`                       |
+| [**PLOT**](https://wm87.github.io/calculator-js/#plot) | Funktionen zeichnen und untersuchen                       | `sin(x); x^2/20`                                        |
+| [**TRIG**](https://wm87.github.io/calculator-js/#trig) | Winkelfunktionen in Grad und Bogenmaß                     | `sin(30)` → `0.5`                                       |
+| [**CONV**](https://wm87.github.io/calculator-js/#conv) | Zwölf Einheitenkategorien, live umgerechnet               | `0 °C` → `32 °F`                                        |
+| [**FRAC**](https://wm87.github.io/calculator-js/#frac) | Mandelbrot, Julia und verwandte Mengen stufenlos erkunden | Orte → „Tiefe Spirale“                                  |
 
 <table>
-  <tbody>
-    <tr>
-      <td align="center" width="50%">
-        <h4>STD · Standardrechnung</h4>
-        <img src="docs/images/fx-007-std.png" alt="STD-Modus: 2 + 3 × 4 ergibt 14; das Ergebnis steht im Verlauf und als ANS bereit" width="100%">
-        <p>Operatorrangfolge, Verlauf und ANS für direkte Folgerechnungen: <code>2 + 3 × 4 = 14</code>.</p>
-      </td>
-      <td align="center" width="50%">
-        <h4>MAT · Matrizen</h4>
-        <img src="docs/images/fx-007-mat.png" alt="MAT-Modus: Die Inverse einer Matrix als exakte Brüche, dazu Determinante und aufgeklappter Rechenweg" width="100%">
-        <p>Exakte Brüche statt Rundung, auf Wunsch mit Rechenweg: <code>A⁻¹</code> für <code>A = [[1, 2], [3, 4]]</code>.</p>
-      </td>
-    </tr>
-    <tr>
-      <td align="center" width="50%">
-        <h4>BIN · Zahlensysteme</h4>
-        <img src="docs/images/fx-007-bin.png" alt="BIN-Modus: 182 dezimal wird als 10110110 binär, 266 oktal und B6 hexadezimal angezeigt" width="100%">
-        <p>Vier Zahlensysteme gleichzeitig im Blick: <code>182₁₀ = 10110110₂ = 266₈ = B6₁₆</code>.</p>
-      </td>
-      <td align="center" width="50%">
-        <h4>PLOT · Funktionsplotter</h4>
-        <img src="docs/images/fx-007-plot.png" alt="PLOT-Modus mit dem Graphen der Parabel x zum Quadrat im Intervall von minus zehn bis zehn" width="100%">
-        <p>Graph und Intervall interaktiv untersuchen; hier die Parabel <code>f(x) = x²</code> auf <code>[−10, 10]</code>.</p>
-      </td>
-    </tr>
-    <tr>
-      <td align="center" width="50%">
-        <h4>TRIG · Trigonometrie</h4>
-        <img src="docs/images/fx-007-trig.png" alt="TRIG-Modus in DEG: sin(30) ergibt 0,5" width="100%">
-        <p>Winkelmodus DEG ist aktiv: <code>sin(30°) = 0.5</code>. RAD sowie inverse und hyperbolische Funktionen sind ebenfalls verfügbar.</p>
-      </td>
-      <td align="center" width="50%">
-        <h4>CONV · Einheitenkonverter</h4>
-        <img src="docs/images/fx-007-conv.png" alt="CONV-Modus: null Grad Celsius werden in 32 Grad Fahrenheit umgerechnet" width="100%">
-        <p>Live-Umrechnung zwischen Einheiten: <code>0 °C = 32 °F</code>. Kategorien und Einheiten lassen sich direkt wechseln.</p>
-      </td>
-    </tr>
-    <tr>
-      <td align="center" colspan="2">
-        <h4>FRAC · Fraktale</h4>
-        <img src="docs/images/fx-007-frac.png" alt="FRAC-Modus mit einer Spirale aus der Mandelbrot-Menge in 1040-facher Vergrößerung" width="50%">
-        <p>Stufenlos in Fraktale hineinzoomen; hier die „Dreifachspirale“ in der Mandelbrot-Menge.</p>
-      </td>
-    </tr>
-  </tbody>
+  <tr>
+    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#std"><img src="docs/images/fx-007-std.png" alt="STD: 2 + 3 × 4 ergibt 14, das Ergebnis steht im Verlauf und als ANS bereit"></a><br><b>STD</b></td>
+    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#mat"><img src="docs/images/fx-007-mat.png" alt="MAT: Inverse einer Matrix als exakte Brüche mit Determinante und Rechenweg"></a><br><b>MAT</b></td>
+    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#plot"><img src="docs/images/fx-007-plot.png" alt="PLOT: Graph der Parabel x² mit markiertem Tiefpunkt"></a><br><b>PLOT</b></td>
+    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#frac"><img src="docs/images/fx-007-frac.png" alt="FRAC: Spirale in der Mandelbrot-Menge, 1040-fach vergrößert"></a><br><b>FRAC</b></td>
+  </tr>
 </table>
 
-### Ein Instrument, sieben Arbeitsmodi
+<details>
+<summary><b>Weitere Ansichten:</b> BIN, TRIG und CONV</summary>
+<br>
+<table>
+  <tr>
+    <td align="center" width="33%"><a href="https://wm87.github.io/calculator-js/#bin"><img src="docs/images/fx-007-bin.png" alt="BIN: 182 dezimal als 10110110 binär, 266 oktal und B6 hexadezimal"></a><br><b>BIN</b></td>
+    <td align="center" width="33%"><a href="https://wm87.github.io/calculator-js/#trig"><img src="docs/images/fx-007-trig.png" alt="TRIG: sin(30) ergibt im Gradmodus 0,5"></a><br><b>TRIG</b></td>
+    <td align="center" width="33%"><a href="https://wm87.github.io/calculator-js/#conv"><img src="docs/images/fx-007-conv.png" alt="CONV: 0 Grad Celsius sind 32 Grad Fahrenheit"></a><br><b>CONV</b></td>
+  </tr>
+</table>
+</details>
 
-- **STD – Standardrechnung:** Klammern, Punkt-vor-Strich, implizite Multiplikation, Vorzeichen, Potenzen, Wurzeln, Logarithmen, Konstanten `π` und `e` sowie Prozent-, Quadrat-, Kubik- und Fakultätsoperatoren im Ausdruckskern. Verlauf und ANS unterstützen Folgerechnungen.
-- **MAT – Matrizen:** Bis zu vier Matrizen (1×1 bis 8×8) in Ausdrücken wie `2A·B⁻¹ − 3E` verknüpfen. Gerechnet wird exakt mit Brüchen, umschaltbar auf Dezimalzahlen.
-    - **Funktionen:** Determinante, Inverse, Transponierte, Rang, Spur, Zeilenstufenform, Kern, LU- und QR-Zerlegung, Eigenwerte mit Eigenvektoren (irrationale mit Wurzel, etwa `(5 + √33)/2`), Norm, Kondition und Gleichungssysteme `A·x = B` samt Lösungsraum.
-    - **Rechenweg:** Zeilenumformungen Schritt für Schritt für Determinante, Inverse, Rang, Zeilenstufenform, LU und Gleichungssysteme.
-    - **Eingabe:** Zellen nehmen auch `1/3`, `√2` oder `sin(30)` an. Pfeiltasten und `=` führen durch die Zellen, Tabellen lassen sich aus Tabellenkalkulationen einfügen.
-    - **Ausgabe:** Ergebnisse in einer Matrix speichern, als Tabelle oder LaTeX kopieren oder als CSV sichern.
-- **BIN – Zahlensysteme:** Ganze Zahlen zwischen Dezimal, Binär, Oktal und Hexadezimal umrechnen. Die vier Darstellungen werden gleichzeitig angezeigt; ein Wechsel der aktiven Basis rechnet die Eingabe um. Beliebig große Ganzzahlen bleiben exakt.
-- **PLOT – Funktionsanalyse:** Bis zu fünf Funktionen mit Semikolon oder Zeilenumbruch trennen. Graphen per Mausrad oder Fingergeste zoomen und verschieben (Doppelklick setzt zurück), einen x-Wert inspizieren, Ableitungen und Analysewerte anzeigen sowie die berechneten Reihen als CSV exportieren.
-- **TRIG – Trigonometrie:** Sinus, Kosinus und Tangens, inverse und hyperbolische Funktionen. Der Winkelmodus DEG/RAD wird berücksichtigt; undefinierte Tangenswerte werden gemeldet.
-- **CONV – Einheiten:** Länge, Masse, Temperatur, Geschwindigkeit, Datenmengen, Fläche, Volumen, Zeit, Druck, Energie, Leistung und Drehmoment. Der Konverter aktualisiert das Ergebnis live, unterstützt Einheitenwechsel und ANS-Übernahme und protokolliert Umrechnungen.
-- **FRAC – Fraktale:** Mandelbrot, Julia, Burning Ship und Tricorn mit Mausrad, Ziehen, Fingergesten oder Tastatur erkunden (Pfeiltasten, `+`, `−`, `0`). „Julia wählen“ macht einen Punkt der Mandelbrot-Menge zur Konstante der Julia-Menge. Dazu Farbpaletten, Detailgrad, ausgewählte Orte, Vollbild und PNG-Export.
+<details>
+<summary><b>Alle Funktionen im Detail</b></summary>
 
-### Bedienung und Gestaltung
+#### STD – Standardrechnung
 
-- Dunkles und helles Theme mit aufeinander abgestimmten Rechner-, Display- und Tastenfarben.
-- Responsives Layout für Desktop- und schmale Viewports.
-- Das Tastenfeld schreibt in das aktive Feld des Modus, auch in PLOT, MAT, CONV und FRAC. Die Modi lassen sich mit den Pfeiltasten wechseln.
-- Tastatureingabe im Display; `Enter` löst die Rechnung aus. `AC` löscht die Eingabe, `⌫` entfernt Zeichen.
-- Im STD-Modus lässt sich mit den Pfeiltasten durch den Verlauf navigieren.
-- `e` ist die Eulersche Zahl, ein großes `E` der Zehnerexponent: `2e+3` ≈ 8,44, `2E+3` = 2000.
-- ANS steht nach einer erfolgreichen Standardrechnung auch in TRIG und CONV zur Verfügung.
-- Rechenfehler und ungültige Eingaben werden sichtbar gemeldet, statt als scheinbar gültige Ergebnisse ausgegeben zu werden.
+Klammern, Punkt vor Strich, implizite Multiplikation (`2(3+4)`), Potenzen, Wurzeln, Logarithmen, `π`, `e`, `mod`, Prozent und Fakultät. Fehler nennen den Grund, die Eingabe bleibt zur Korrektur stehen.
+
+#### MAT – Matrizen
+
+- Vier Matrizen von 1×1 bis 8×8, frei verknüpfbar in Ausdrücken wie `2A·B⁻¹ − 3E`
+- Determinante, Inverse, Transponierte, Rang, Spur, Zeilenstufenform, Kern, LU- und QR-Zerlegung, Norm und Kondition
+- Eigenwerte mit Vielfachheit und Eigenvektoren, irrationale auf Wunsch mit Wurzel
+- Gleichungssysteme `A·x = B` mit vollständigem Lösungsraum
+- Rechenweg Schritt für Schritt
+- Einfügen aus Tabellenkalkulationen, Ausgabe als Tabelle, LaTeX oder CSV
+
+#### BIN – Zahlensysteme
+
+Ganze Zahlen beliebiger Größe in vier Basen zugleich. Ein Wechsel der Eingabebasis rechnet den Wert um.
+
+#### PLOT – Funktionsanalyse
+
+Bis zu fünf Funktionen, getrennt durch Semikolon. Nullstellen, Extrema, Sattelpunkte, Pole und Sprünge werden markiert und tabellarisch aufgelistet. Dazu Ableitungen, Zoom, x-Inspektor und CSV-Export.
+
+#### TRIG – Trigonometrie
+
+Sinus, Kosinus, Tangens sowie ihre Umkehr- und Hyperbelfunktionen. Vielfache von 30° sind exakt, undefinierte Werte werden gemeldet.
+
+#### CONV – Einheiten
+
+Länge, Masse, Temperatur, Geschwindigkeit, Daten, Fläche, Volumen, Zeit, Druck, Energie, Leistung und Drehmoment.
+
+#### FRAC – Fraktale
+
+Mandelbrot, Julia, Burning Ship und Tricorn bis zur etwa billionenfachen Vergrößerung. Ein Punkt der Mandelbrot-Menge lässt sich als Konstante der Julia-Menge wählen. Dazu Farbpaletten, Detailstufen, Vollbild und PNG-Export.
+
+</details>
+
+## Bedienung
+
+| Taste                 | Wirkung                                            |
+| --------------------- | -------------------------------------------------- |
+| `Enter`               | Rechnen; in MAT zur nächsten Zelle                 |
+| `↑` `↓`               | STD: im Verlauf blättern · MAT: Zeile wechseln     |
+| `←` `→` `Pos1` `Ende` | Auf der Modusleiste: Modus wechseln                |
+| `Pfeile` `+` `-` `0`  | FRAC: verschieben, zoomen, zur Übersicht           |
+| `AC`                  | Eingabe und Ergebnis des Modus löschen             |
+| `ANS`                 | Letztes Ergebnis einsetzen, mit voller Genauigkeit |
+
+> [!TIP]
+> Das kleine `e` ist die Eulersche Zahl, das große `E` der Zehnerexponent: `2e+3` ≈ 8,44, aber `2E+3` = 2000. In Matrix-Ausdrücken steht `E` für die Einheitsmatrix.
 
 ## Schnellstart
 
-### Voraussetzungen
-
-- Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`
-- npm `>=10.8.2`
-
-Die empfohlene Node-Version ist in [`.nvmrc`](./.nvmrc) festgelegt. Abhängigkeiten werden über [`package-lock.json`](./package-lock.json) reproduzierbar aufgelöst.
-
-### Installieren und lokal starten
+Voraussetzung ist Node.js 22, 24 oder 26 in einer aktuellen Version, empfohlen ist die aus [`.nvmrc`](./.nvmrc).
 
 ```sh
+git clone https://github.com/wm87/calculator-js.git
+cd calculator-js
 npm ci
 npm run dev
 ```
 
-Vite zeigt die lokale URL im Terminal an (standardmäßig `http://localhost:5173`). Der Entwicklungsserver unterstützt Hot Module Replacement.
+Der Entwicklungsserver läuft unter <http://localhost:5173>.
 
-### Produktionsbuild erstellen und lokal ansehen
+| Befehl             | Zweck                                                                  |
+| ------------------ | ---------------------------------------------------------------------- |
+| `npm run check`    | Alles vor einem Commit: Format, Typen, Lint, Tests mit Coverage, Build |
+| `npm test`         | Unit- und Integrationstests                                            |
+| `npm run test:e2e` | Browser- und Barrierefreiheitstests gegen den Produktionsbuild         |
+| `npm run build`    | Produktionsbuild nach `dist/`                                          |
+| `npm run preview`  | Produktionsbuild lokal ansehen                                         |
+| `npm run format`   | Dateien formatieren                                                    |
 
-```sh
-npm run build
-npm run preview
+Die Browsertests brauchen einmalig `npx playwright install chromium`. Mit `PLAYWRIGHT_CHANNEL=msedge` oder `chrome` nutzen sie stattdessen einen installierten Browser.
+
+## Architektur
+
+```mermaid
+flowchart LR
+    keypad["Tastenfeld und Moduswahl<br>app.ts"] --> view{{"View-Schnittstelle"}}
+    view --> direct["STD · BIN · TRIG · CONV<br>views/"]
+    view -. "beim ersten Öffnen geladen" .-> lazy["MAT · PLOT · FRAC<br>matrix/ plot/ fractal/"]
+    direct --> core["Rechenkern ohne DOM<br>core/"]
+    lazy --> core
+    lazy --> worker["Web Worker<br>für Fraktale"]
+    worker --> core
 ```
 
-Der optimierte Build wird nach `dist/` geschrieben. `npm run preview` startet einen lokalen Server für genau diesen Build; die URL wird im Terminal ausgegeben.
+| Verzeichnis                      | Inhalt                                                             |
+| -------------------------------- | ------------------------------------------------------------------ |
+| `src/core/`                      | Ausdrücke, Brüche, Matrizen, Einheiten, Kurvendiskussion, Fraktale |
+| `src/views/`                     | Ein Modul je Modus und der Stellvertreter für nachgeladene Modi    |
+| `src/matrix/` `plot/` `fractal/` | Umfangreiche Modi, die erst bei Bedarf geladen werden              |
+| `src/ui/`                        | DOM-Helfer, Reiter, Theme, Zwischenablage                          |
+| `src/styles/`                    | Design-Tokens, Grundgerüst und ein Stylesheet je Modus             |
+| `tests/` `e2e/`                  | Vitest für Kern und App, Playwright mit axe für echte Browser      |
 
-### Einzeiler inklusive Checks
+**Entscheidungen**
 
-```sh
-npm ci && npm run check && npm run preview
-```
+- **Der Kern kennt keine Oberfläche.** ESLint verhindert, dass `core/` auf DOM oder Ansichten zugreift.
+- **Ein Verfahren, zwei Zahlbereiche.** Matrixalgorithmen laufen exakt mit Brüchen und nur bei irrationalen Einträgen mit Gleitkommazahlen.
+- **Eigene Parser statt `eval`.** Ausdrücke werden durch rekursiven Abstieg ausgewertet.
+- **Kein HTML aus Zeichenketten.** Eingaben landen ausschließlich als Text im Dokument.
+- **Fehler nennen ihren Grund.** Erwartete Fehler tragen eine verständliche Meldung, alles andere gilt als Programmfehler und wird nicht verschluckt.
 
-Jeder Schritt läuft nur, wenn der vorherige erfolgreich war. `npm run check` führt Formatprüfung, ESLint, Tests inklusive Coverage-Schwellen und den Produktionsbuild aus. Bei Erfolg startet anschließend die Build-Vorschau.
+## Qualität
 
-## Qualitätssicherung
+Jeder Push auf `main` durchläuft dieselben Prüfungen. Erst wenn alle bestehen, wird die Demo veröffentlicht.
 
-| Befehl                  | Zweck                                                    |
-| ----------------------- | -------------------------------------------------------- |
-| `npm run format`        | Projektdateien mit Prettier formatieren                  |
-| `npm run format:check`  | Formatierung ohne Änderungen prüfen                      |
-| `npm run typecheck`     | Strikte TypeScript-Prüfung                               |
-| `npm run lint`          | ESLint mit typbasierten Regeln ausführen                 |
-| `npm test`              | Unit- und Integrationstests einmalig ausführen           |
-| `npm run test:watch`    | Tests im Watch-Modus starten                             |
-| `npm run test:coverage` | Tests mit V8-Coverage ausführen                          |
-| `npm run test:e2e`      | Browser- und Barrierefreiheitstests gegen den Build      |
-| `npm run build`         | Produktionsbuild erstellen                               |
-| `npm run check`         | Format, Typen, Lint, Coverage-Tests und Build kombiniert |
+- **Statisch:** TypeScript im strengsten Modus, typbasierte ESLint-Regeln und Prettier
+- **Unit- und Integrationstests:** auf Node 22, 24 und 26 mit verbindlichen Coverage-Grenzen
+- **Zufallstests:** prüfen mathematische Gesetze wie `A·A⁻¹ = E`, `det(A·B) = det A · det B` und `A·v = λ·v`
+- **Browsertests:** Desktop und Mobilgerät gegen den Produktionsbuild; Fehler in der Konsole lassen sie scheitern
+- **Barrierefreiheit:** jeder Modus in beiden Themes automatisch gegen WCAG 2.2 AA (axe)
+- **Lieferkette:** GitHub Actions auf Commits festgelegt, Dependabot und `npm audit`
 
-Die Browsertests benötigen einmalig `npx playwright install chromium`. Alternativ nutzt `PLAYWRIGHT_CHANNEL=msedge` oder `chrome` einen bereits installierten Browser.
+### Sicherheit und Datenschutz
 
-Die Coverage-Grenzwerte stehen in [`vite.config.ts`](./vite.config.ts). GitHub Actions führt `npm run check` und `npm audit` auf allen unterstützten Node-Versionen sowie die Browsertests aus, siehe [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
+Der Build enthält eine strikte Content-Security-Policy mit Trusted Types und verbietet damit fremde Skripte und Verbindungen zu anderen Servern. Gespeichert wird nur die Theme-Auswahl, und zwar lokal im Browser.
 
-## Technischer Aufbau
+### Unterstützte Browser
 
-```text
-index.html                 App-Shell und Tastenfeld
-src/
-  main.ts                  Einstieg
-  app.ts                   Verbindet Tastenfeld, Moduswahl und Ein/Aus-Zustand
-  core/                    Reine Rechenlogik ohne DOM-Zugriff
-    expression/            Tokenizer, Parser und mathematische Funktionen
-    matrix/                Brüche, Elimination, Eigenwerte und Matrix-Ausdrücke
-  views/                   Ein Modul je Modus, alle mit derselben View-Schnittstelle
-  matrix/                  Matrizenrechner: Eingabeblätter und Ergebnisse (nachgeladen)
-  plot/                    Plot-Ansicht, Chart.js-Anbindung und Analysetabellen (nachgeladen)
-  fractal/                 Fraktal-Ansicht, Renderer, Worker und Gesten (nachgeladen)
-  ui/                      DOM-Helfer, Theme, Intro und Textfelder
-  styles/                  Design-Tokens, Grundgerüst und ein Stylesheet je Modus
-tests/                     Unit-, Property- und Integrationstests (Vitest)
-e2e/                       Browser- und Barrierefreiheitstests (Playwright, axe)
-```
+Chrome und Edge ab 110, Firefox ab 115, Safari ab 16. Diese Grenzen folgen aus den verwendeten Webfunktionen; automatisch getestet wird mit Chromium.
 
-- **Schichten:** `core/` kennt weder DOM noch Oberfläche; ESLint erzwingt diese Grenze.
-- **Ausdrucksauswertung:** Ein Parser mit rekursivem Abstieg wertet Tokens direkt aus, ohne `eval`.
-- **Fehler:** Erwartete Fehler sind `CalculatorError` mit deutscher Meldung. Alles andere gilt als Programmfehler und wird nicht verschluckt.
-- **Styles:** Themeabhängige Farben stehen nur in `styles/tokens.css`. Cascade Layers (`base`, `components`, `views`) legen den Vorrang fest, siehe `styles/index.css`.
-- **Sicherheit:** Die Oberfläche entsteht ohne HTML-Strings. Der Build trägt eine strikte Content-Security-Policy mit Trusted Types.
-- **Matrizen:** Alle Verfahren sind über einem Zahlbereich formuliert und laufen exakt mit Brüchen oder, sobald irrationale Zahlen vorkommen, mit Gleitkommazahlen. Eigenwerte sind Nullstellen des exakten charakteristischen Polynoms. Zufallstests prüfen Gesetze wie `A·A⁻¹ = E` und `A·v = λ·v`.
-- **Nachladen:** MAT, PLOT mit Chart.js und mathjs sowie FRAC werden erst beim ersten Öffnen geladen.
-- **Fraktale:** Web Worker berechnen das Bild blockweise mit 64-Bit-Zahlen. Bis es scharf ist, zeigt der Renderer das mitbewegte letzte Bild, deshalb bleibt die Bedienung flüssig.
-- **Datenhaltung:** Kein Server und keine Konten. Nur die Theme-Einstellung wird lokal gespeichert.
+### Bekannte Grenzen
 
-## Grenzen und Hinweise
+- QR-Zerlegung, Norm und Kondition sind immer gerundet, ebenso Matrizen mit irrationalen Einträgen wie `√2`.
+- Die Kurvendiskussion arbeitet numerisch im gewählten Intervall und ersetzt keinen Beweis.
 
-- Für den Produktionsbuild werden moderne Browser mit ES2022-Unterstützung vorausgesetzt.
-- Plot-Analysen sind numerische Näherungen innerhalb des gewählten Intervalls; sie ersetzen keinen symbolischen Beweis.
-- MAT rechnet mit irrationalen Einträgen wie `√2` gerundet. QR-Zerlegung, Norm und Kondition sind immer gerundet.
-- FRAC vergrößert bis etwa zum Billionenfachen; tiefer reicht die Genauigkeit von 64-Bit-Zahlen nicht.
-- Temperaturwerte unterhalb des absoluten Nullpunkts werden abgewiesen.
+## Mitwirken
+
+Fehlerberichte und Ideen sind als [Issue](https://github.com/wm87/calculator-js/issues/new/choose) willkommen. Für Codebeiträge:
+
+1. Repository forken und einen Branch anlegen
+2. Änderung samt Test umsetzen
+3. `npm run check` und `npm run test:e2e` ausführen
+4. Pull Request öffnen
+
+Änderungen stehen im [Changelog](./CHANGELOG.md).
 
 ## Lizenz
 
-[Apache License 2.0](./LICENSE)
+Veröffentlicht unter der [Apache License 2.0](./LICENSE).

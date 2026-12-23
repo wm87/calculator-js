@@ -68,8 +68,7 @@ function paste(input: HTMLInputElement, content: string): boolean {
 }
 
 beforeEach(async () => {
-    mountApp();
-    openTab('MAT');
+    mountApp('#mat');
     await vi.waitFor(() => query('#matrix-tab-A'), { timeout: 10_000 });
     fill('A', ['1', '2', '3', '4']);
 });

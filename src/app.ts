@@ -22,6 +22,10 @@ const VIEW_LAYOUTS: Readonly<Record<Exclude<ViewId, typeof HOME>, 'display' | 'p
     view6: 'panel',
 };
 
+function addressOf(tab: HTMLElement): string {
+    return `#${tab.textContent.trim().toLowerCase()}`;
+}
+
 /** Verbindet Tastenfeld, Moduswahl und Ein/Aus-Zustand mit den einzelnen Modi. */
 export function startApp(): void {
     const wrapper = requireElement('#content-wrapper', HTMLElement);
@@ -73,6 +77,9 @@ export function startApp(): void {
         if (tab !== undefined) {
             markSelectedTab(tabs, tab);
             wrapper.setAttribute('aria-labelledby', tab.id);
+            // Die Adresse zeigt immer auf den offenen Modus und lässt sich so weitergeben.
+            const { pathname, search } = location;
+            history.replaceState(null, '', id === HOME ? pathname + search : addressOf(tab));
         }
 
         submenu.hidden = true;
@@ -80,6 +87,14 @@ export function startApp(): void {
         submenu.replaceChildren();
         syncLayout();
         views[id].activate();
+    };
+
+    /** Öffnet den Modus zu einer Adresse wie `#frac`; Unbekanntes bleibt ohne Wirkung. */
+    const openAddress = (address: string): void => {
+        const tab = tabs.find((candidate) => addressOf(candidate) === address.toLowerCase());
+        if (tab === undefined || !isOn) return;
+        intro.dismiss();
+        tab.click();
     };
 
     const setPower = (next: boolean): void => {
@@ -152,6 +167,12 @@ export function startApp(): void {
         execute();
     });
 
+    window.addEventListener('hashchange', () => {
+        openAddress(location.hash);
+    });
+
     setupTheme();
+    const requested = location.hash;
     setPower(true);
+    openAddress(requested);
 }

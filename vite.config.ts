@@ -31,6 +31,8 @@ function contentSecurityPolicy(): Plugin {
 }
 
 export default defineConfig({
+    // Relative Pfade: Der Build läuft an jeder Adresse, auch im Unterordner von GitHub Pages.
+    base: './',
     plugins: [contentSecurityPolicy()],
     test: {
         environment: 'jsdom',

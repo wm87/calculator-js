@@ -47,9 +47,10 @@ export function pressKeys(...values: readonly string[]): void {
 }
 
 /** Lädt die echte Seite in jsdom und startet die App mit nachgebildeter Browserumgebung. */
-export function mountApp(): void {
+export function mountApp(address = ''): void {
     vi.useFakeTimers();
     localStorage.clear();
+    history.replaceState(null, '', '/');
     environment.prefersReducedMotion = false;
     environment.downloads.length = 0;
     vi.stubGlobal('matchMedia', () => ({
@@ -76,6 +77,7 @@ export function mountApp(): void {
     });
     document.head.replaceChildren(...parsed.head.childNodes);
     document.body.replaceChildren(...parsed.body.childNodes);
+    if (address !== '') history.replaceState(null, '', address);
     startApp();
 }
 

@@ -19,7 +19,9 @@ const calculate = (expression: string): void => {
 const results = (): string[] =>
     [...document.querySelectorAll('.std-tape-res > span:first-child')].map((el) => el.textContent);
 
-beforeEach(mountApp);
+beforeEach(() => {
+    mountApp();
+});
 afterEach(unmountApp);
 
 describe('Start und Gerät', () => {
@@ -68,6 +70,38 @@ describe('Start und Gerät', () => {
         });
         click('#theme-toggle');
         expect(document.documentElement.dataset['theme']).toBe('light');
+    });
+
+    it('führt die Adresse mit und öffnet Modi per Direktlink', () => {
+        openTab('BIN');
+        expect(location.hash).toBe('#bin');
+        openTab('STD');
+        expect(location.hash).toBe('');
+
+        location.hash = '#conv';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        expect(query('#view5').hidden).toBe(false);
+        click('#power');
+        location.hash = '#trig';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        expect(query('#view4').hidden).toBe(true);
+    });
+
+    it.each([
+        ['#TRIG', '#view4'],
+        ['#std', '#display'],
+    ])('startet mit %s ohne Intro direkt im Modus', (address, selector) => {
+        unmountApp();
+        mountApp(address);
+        expect(query('#view0').hidden).toBe(true);
+        expect(query(selector).hidden).toBe(false);
+    });
+
+    it('ignoriert unbekannte Adressen', () => {
+        unmountApp();
+        mountApp('#unbekannt');
+        expect(query('#view0').hidden).toBe(false);
+        expect(location.hash).toBe('');
     });
 
     it('bedient die Modi mit den Pfeiltasten', () => {
