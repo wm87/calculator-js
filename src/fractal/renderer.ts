@@ -69,6 +69,8 @@ export class FractalRenderer {
     #job: Job | null = null;
     #snapshot: Snapshot | null = null;
     #waiting: (() => void)[] = [];
+    /** Eine Änderung ist angekündigt, ihre Berechnung beginnt aber erst mit dem nächsten Bild. */
+    #isOutdated = false;
 
     constructor(
         canvas: HTMLCanvasElement,
@@ -85,6 +87,12 @@ export class FractalRenderer {
         }, onError);
     }
 
+    /** Kündigt eine Änderung an; bis zum fertigen neuen Bild gilt die Zeichenfläche als beschäftigt. */
+    invalidate(): void {
+        this.#isOutdated = true;
+        this.#setBusy(true);
+    }
+
     render(scene: Scene): void {
         const size = this.#fitCanvas();
         if (size === null) return;
@@ -99,6 +107,7 @@ export class FractalRenderer {
             ...createImage(size),
             pendingRows: size.height,
         };
+        this.#isOutdated = false;
         this.#setBusy(true);
         this.#pool.run(createTasks(id, scene, size));
     }
@@ -120,7 +129,7 @@ export class FractalRenderer {
 
     /** Liefert das fertig berechnete Bild. */
     async toPng(): Promise<Blob> {
-        while (this.#job !== null && this.#job.pendingRows > 0) {
+        while (this.#isOutdated || (this.#job !== null && this.#job.pendingRows > 0)) {
             await new Promise<void>((resolve) => this.#waiting.push(resolve));
         }
         return new Promise((resolve, reject) => {
@@ -212,6 +221,7 @@ export class FractalRenderer {
         job.pendingRows -= rows;
         if (job.pendingRows > 0) return;
         this.#takeSnapshot(job);
+        if (this.#isOutdated) return;
         this.#setBusy(false);
         for (const resolve of this.#waiting.splice(0)) resolve();
     }

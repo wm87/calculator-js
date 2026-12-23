@@ -209,6 +209,7 @@ export function createFractalView({ submenu }: ViewContext): View {
         const iterations = iterationsFor(fractal, region, Number(detailSelect.value));
         const zoom = ZOOM_FORMAT.format(magnification(fractal, region)).replace(',', '.');
         readout.textContent = `${describe(region)} · ${zoom}× · ${iterations} It.`;
+        renderer.invalidate();
         frame ??= requestAnimationFrame(() => {
             frame = null;
             renderer.render({

@@ -24,6 +24,29 @@ const pixelAt = (page: Page, x: number, y: number) =>
         [x, y] as const,
     );
 
+/** Zahl abweichender Farbwerte. Gleiche Bilder können als PNG verschieden kodiert sein. */
+const countDifferences = (page: Page, first: string, second: string) =>
+    page.evaluate(
+        async (sources) => {
+            const [a, b] = await Promise.all(
+                sources.map(async (source) => {
+                    const picture = new Image();
+                    picture.src = source;
+                    await picture.decode();
+                    const canvas = document.createElement('canvas');
+                    canvas.width = picture.width;
+                    canvas.height = picture.height;
+                    const context = canvas.getContext('2d');
+                    context?.drawImage(picture, 0, 0);
+                    return context?.getImageData(0, 0, canvas.width, canvas.height).data;
+                }),
+            );
+            if (a === undefined || a.length !== b?.length) return Infinity;
+            return a.reduce((count, value, index) => count + Number(value !== b[index]), 0);
+        },
+        [first, second],
+    );
+
 test.beforeEach(async ({ page }) => {
     await openTab(page, 'FRAC');
     await ready(page);
@@ -59,6 +82,29 @@ test('zoomt und verschiebt mit Maus und Tastatur', async ({ page, isMobile }) =>
 
     await page.getByRole('button', { name: 'Übersicht' }).click();
     expect(await image(page)).toBe(home);
+});
+
+test('gilt ab der Eingabe als beschäftigt und exportiert das neue Bild', async ({ page }) => {
+    // Ohne Pause zwischen Klick und Abfrage, also noch vor dem nächsten Bildaufbau.
+    const state = await page.evaluate(() => {
+        const click = (name: string) => {
+            document.querySelector<HTMLElement>(`[data-fractal-${name}]`)?.click();
+        };
+        click('zoom-in');
+        return document.querySelector('#fractal-canvas')?.getAttribute('aria-busy');
+    });
+    expect(state).toBe('true');
+
+    const zoomed = await image(page);
+    const download = page.waitForEvent('download');
+    await page.evaluate(() => {
+        document.querySelector<HTMLElement>('[data-fractal-home]')?.click();
+        document.querySelector<HTMLElement>('[data-fractal-export]')?.click();
+    });
+    const file = await readFile(await (await download).path());
+    const exported = `data:image/png;base64,${file.toString('base64')}`;
+    expect(await countDifferences(page, exported, zoomed)).toBeGreaterThan(1000);
+    expect(await countDifferences(page, exported, await image(page))).toBe(0);
 });
 
 test('folgt beim Ziehen dem Zeiger', async ({ page, isMobile }) => {
