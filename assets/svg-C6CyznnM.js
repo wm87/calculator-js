@@ -1,0 +1,1 @@
+function e(e,n={},...r){let i=document.createElementNS(`http://www.w3.org/2000/svg`,e);return t(i,n),i.append(...r),i}function t(e,t){for(let[n,r]of Object.entries(t)){let t=typeof r==`number`?String(Number(r.toFixed(2))):r;e.setAttribute(n,t)}}export{e as n,t};

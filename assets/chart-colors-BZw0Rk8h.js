@@ -1,0 +1,1 @@
+function e(){let e=getComputedStyle(document.documentElement),t=t=>e.getPropertyValue(`--chart-${t}`).trim();return{paper:t(`paper`),text:t(`text`),axis:t(`axis`),grid:t(`grid`),series:[`1`,`2`,`3`,`4`,`5`].map(t),zero:t(`zero`),high:t(`high`),low:t(`low`),turn:t(`turn`),pole:t(`pole`),area:t(`area`)}}export{e as t};

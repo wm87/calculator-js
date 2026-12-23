@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="de" data-theme="dark">
+    <head>
+      <meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;self&#39;; style-src &#39;self&#39;; img-src &#39;self&#39; data:; base-uri &#39;none&#39;; form-action &#39;none&#39;; require-trusted-types-for &#39;script&#39;; trusted-types fx-007-worker">
+
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="theme-color" content="#1d232d" />
+        <meta
+            name="description"
+            content="Wissenschaftlicher Taschenrechner im Browser: Ableitungen und Integrale mit Rechenweg, exakte Matrizen, Funktionsplotter, Zahlensysteme, Trigonometrie, Einheiten und Fraktale."
+        />
+        <link rel="canonical" href="https://wm87.github.io/calculator-js/" />
+        <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+        <meta property="og:type" content="website" />
+        <meta property="og:locale" content="de_DE" />
+        <meta property="og:url" content="https://wm87.github.io/calculator-js/" />
+        <meta property="og:title" content="FX-007 · Wissenschaftlicher Taschenrechner" />
+        <meta
+            property="og:description"
+            content="Ableitungen, Integrale und Matrizen exakt mit Rechenweg, dazu Funktionsplotter, Zahlensysteme, Einheiten und Fraktale. Direkt im Browser, ohne Anmeldung."
+        />
+        <meta
+            property="og:image"
+            content="https://wm87.github.io/calculator-js/social-preview.png"
+        />
+        <meta property="og:image:width" content="1280" />
+        <meta property="og:image:height" content="640" />
+        <meta
+            property="og:image:alt"
+            content="FX-007 mit Integralrechner, Funktionsplotter und Fractal-Viewer"
+        />
+        <meta name="twitter:card" content="summary_large_image" />
+        <title>FX-007 · Scientific Calculator</title>
+      <script type="module" crossorigin src="./assets/index-CwbzBTkr.js"></script>
+      <link rel="modulepreload" crossorigin href="./assets/tabs-RysZot5d.js">
+      <link rel="modulepreload" crossorigin href="./assets/errors-BmrPGeNp.js">
+      <link rel="modulepreload" crossorigin href="./assets/polynomial-DVvyuumc.js">
+      <link rel="modulepreload" crossorigin href="./assets/term-COojSYz3.js">
+      <link rel="modulepreload" crossorigin href="./assets/mathml-Duz4KNrS.js">
+      <link rel="modulepreload" crossorigin href="./assets/numeric-DMGmQ9OD.js">
+      <link rel="stylesheet" crossorigin href="./assets/index-CkrtXgM5.css">
+    </head>
+
+    <body>
+        <main id="calculator" aria-label="Wissenschaftlicher Taschenrechner">
+            <header class="led-container">
+                <span
+                    id="status-led"
+                    class="led off"
+                    role="img"
+                    aria-label="Gerätestatus: Aus"
+                ></span>
+                <div class="brand">
+                    <span class="brand-name">FX-007</span>
+                    <span class="brand-model">Scientific</span>
+                </div>
+                <div class="solar-cell" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span>
+                </div>
+                <button
+                    id="theme-toggle"
+                    type="button"
+                    aria-pressed="false"
+                    aria-label="Helles Theme"
+                    title="Theme wechseln"
+                >
+                    <span class="theme-icon" aria-hidden="true"></span>
+                    <span class="theme-label">Theme</span>
+                </button>
+            </header>
+
+            <div id="content-wrapper" role="tabpanel" data-layout="intro">
+                <div id="off" class="off-content" hidden></div>
+
+                <section id="view0" class="view-content boot-screen" aria-label="Systemstart">
+                    <svg class="boot-curve" viewBox="0 0 240 90" aria-hidden="true">
+                        <path
+                            pathLength="1"
+                            d="M0 45C6 5 14 5 22 45S38 78 46 45 60 18 68 45 82 65 90 45 104 32 112 45 126 54 134 45 148 40 156 45 170 48 178 45H240"
+                        />
+                    </svg>
+                    <div class="boot-header">
+                        <span class="boot-badge">SYS BOOT</span>
+                        <span class="boot-meta">FX-007 // REV 3.0</span>
+                    </div>
+                    <h1 class="boot-title">Scientific Instrument</h1>
+                    <ul class="boot-modules">
+                        <li>
+                            <span><b>M</b>atrizen &amp; Eigenwerte</span><code>MAT</code>
+                        </li>
+                        <li>
+                            <span><b>A</b>bleiten mit Rechenweg</span><code>ANA</code>
+                        </li>
+                        <li>
+                            <span><b>T</b>rigonometrie</span><code>TRIG</code>
+                        </li>
+                        <li>
+                            <span><b>T</b>erme &amp; Gleichungen</span><code>STD</code>
+                        </li>
+                        <li>
+                            <span><b>H</b>ex, Bits &amp; IEEE 754</span><code>BIN</code>
+                        </li>
+                        <li>
+                            <span><b>I</b>ntegrale mit Beweis</span><code>ANA</code>
+                        </li>
+                        <li>
+                            <span><b>A</b>symptoten &amp; Graphen</span><code>PLOT</code>
+                        </li>
+                        <li>
+                            <span><b>S</b>elbstähnliche Mengen</span><code>FRAC</code>
+                        </li>
+                        <li>
+                            <span><b>W</b>andeln von Einheiten</span><code>CONV</code>
+                        </li>
+                    </ul>
+                    <div class="boot-progress" aria-hidden="true">
+                        <div class="boot-progress-bar"></div>
+                    </div>
+                </section>
+
+                <section id="view1" class="view-content" hidden>
+                    <p class="view-status" role="status" hidden></p>
+                </section>
+                <section id="view2" class="view-content" hidden>
+                    <p class="view-status" role="status" hidden></p>
+                </section>
+                <section id="view3" class="view-content" hidden>
+                    <p class="view-status" data-plot-status role="status" hidden></p>
+                </section>
+                <section id="view4" class="view-content" hidden>
+                    <p class="view-status" role="status" hidden></p>
+                </section>
+                <section id="view5" class="view-content" hidden>
+                    <p class="view-status" role="status" hidden></p>
+                </section>
+                <section id="view6" class="view-content" hidden>
+                    <p class="view-status" role="status" hidden></p>
+                </section>
+                <section id="view7" class="view-content" hidden>
+                    <p class="view-status" role="status" hidden></p>
+                </section>
+
+                <div class="textarea-wrapper">
+                    <label for="display" class="sr-only">Eingabe und Ergebnis</label>
+                    <textarea
+                        id="display"
+                        rows="2"
+                        spellcheck="false"
+                        autocomplete="off"
+                    ></textarea>
+                </div>
+            </div>
+
+            <div id="submenu" hidden></div>
+
+            <nav class="keypad" aria-label="Tastenfeld">
+                <div class="row" role="tablist" aria-label="Modi">
+                    <button
+                        type="button"
+                        class="switchView"
+                        id="tab-view0"
+                        data-target="view0"
+                        aria-controls="content-wrapper"
+                        role="tab"
+                        aria-selected="true"
+                    >
+                        STD
+                    </button>
+                    <button
+                        type="button"
+                        class="switchView"
+                        id="tab-view1"
+                        data-target="view1"
+                        aria-controls="content-wrapper"
+                        role="tab"
+                        aria-selected="false"
+                    >
+                        MAT
+                    </button>
+                    <button
+                        type="button"
+                        class="switchView"
+                        id="tab-view2"
+                        data-target="view2"
+                        aria-controls="content-wrapper"
+                        role="tab"
+                        aria-selected="false"
+                    >
+                        BIN
+                    </button>
+                    <button
+                        type="button"
+                        class="switchView"
+                        id="tab-view3"
+                        data-target="view3"
+                        aria-controls="content-wrapper"
+                        role="tab"
+                        aria-selected="false"
+                    >
+                        PLOT
+                    </button>
+                    <button
+                        type="button"
+                        class="switchView"
+                        id="tab-view7"
+                        data-target="view7"
+                        aria-controls="content-wrapper"
+                        role="tab"
+                        aria-selected="false"
+                    >
+                        ANA
+                    </button>
+                    <button
+                        type="button"
+                        class="switchView"
+                        id="tab-view4"
+                        data-target="view4"
+                        aria-controls="content-wrapper"
+                        role="tab"
+                        aria-selected="false"
+                    >
+                        TRIG
+                    </button>
+                    <button
+                        type="button"
+                        class="switchView"
+                        id="tab-view5"
+                        data-target="view5"
+                        aria-controls="content-wrapper"
+                        role="tab"
+                        aria-selected="false"
+                    >
+                        CONV
+                    </button>
+                    <button
+                        type="button"
+                        class="switchView"
+                        id="tab-view6"
+                        data-target="view6"
+                        aria-controls="content-wrapper"
+                        role="tab"
+                        aria-selected="false"
+                    >
+                        FRAC
+                    </button>
+                </div>
+
+                <div class="row">
+                    <button type="button" id="power" class="btn special">OFF</button>
+                    <button
+                        type="button"
+                        id="clear"
+                        class="btn special"
+                        aria-label="AC – alles löschen"
+                    >
+                        AC
+                    </button>
+                    <button
+                        type="button"
+                        id="backspace"
+                        class="btn special"
+                        aria-label="Zeichen löschen"
+                    >
+                        ⌫
+                    </button>
+                    <button type="button" class="btn func" data-value="(">(</button>
+                    <button type="button" class="btn func" data-value=")">)</button>
+                    <button type="button" class="btn operator" data-value="÷">÷</button>
+                </div>
+
+                <div class="row">
+                    <button type="button" class="btn func" data-value="√(">√</button>
+                    <button type="button" class="btn func" data-value="^">xʸ</button>
+                    <button type="button" class="btn" data-value="7">7</button>
+                    <button type="button" class="btn" data-value="8">8</button>
+                    <button type="button" class="btn" data-value="9">9</button>
+                    <button type="button" class="btn operator" data-value="×">×</button>
+                </div>
+
+                <div class="row">
+                    <button type="button" class="btn func" data-value="log(">log</button>
+                    <button type="button" class="btn func" data-value="ln(">ln</button>
+                    <button type="button" class="btn" data-value="4">4</button>
+                    <button type="button" class="btn" data-value="5">5</button>
+                    <button type="button" class="btn" data-value="6">6</button>
+                    <button type="button" class="btn operator" data-value="−">−</button>
+                </div>
+
+                <div class="row">
+                    <button type="button" class="btn func" data-value="π">π</button>
+                    <button type="button" class="btn func" data-value="e">e</button>
+                    <button type="button" class="btn" data-value="1">1</button>
+                    <button type="button" class="btn" data-value="2">2</button>
+                    <button type="button" class="btn" data-value="3">3</button>
+                    <button type="button" class="btn operator" data-value="+">+</button>
+                </div>
+
+                <div class="row">
+                    <button type="button" class="btn func" data-value="Ans">ANS</button>
+                    <button type="button" class="btn func" data-value="x">x</button>
+                    <button type="button" class="btn" data-value="0">0</button>
+                    <button type="button" class="btn" data-value=".">.</button>
+                    <button type="button" class="btn func" data-value="%">%</button>
+                    <button type="button" id="execute" class="btn equal" aria-label="Berechnen">
+                        =
+                    </button>
+                </div>
+            </nav>
+        </main>
+
+    </body>
+</html>
