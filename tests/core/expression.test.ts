@@ -1,0 +1,185 @@
+import * as fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { CalculatorError } from '../../src/core/errors.ts';
+import { continueFromAns, describeWithAns } from '../../src/core/expression/ans.ts';
+import { evaluate } from '../../src/core/expression/evaluator.ts';
+import { formatNumber } from '../../src/core/number-format.ts';
+
+const RAD = { angleUnit: 'RAD' } as const;
+
+describe('evaluate', () => {
+    it.each([
+        ['2+3×4', 14],
+        ['10-3-2', 5],
+        ['55−6', 49],
+        ['8÷4÷2', 1],
+        ['17 mod 5', 2],
+        ['2*3/4', 1.5],
+        ['1,25+0.5', 1.75],
+        ['.5+1', 1.5],
+        ['5.', 5],
+        ['50%', 0.5],
+        ['5!', 120],
+        ['0!', 1],
+        ['3²+2³', 17],
+        ['√16', 4],
+        ['√(9)+1', 4],
+        ['log(1000)', 3],
+        ['ln(e)', 1],
+    ])('%s = %d', (source, expected) => {
+        expect(evaluate(source)).toBeCloseTo(expected, 12);
+    });
+
+    it.each([
+        ['2(3+4)', 14],
+        ['(1+1)(2+2)', 8],
+        ['2π', 2 * Math.PI],
+        ['2sin(30)', 1],
+        ['1÷2(4)', 2],
+        ['2e+3', 2 * Math.E + 3],
+    ])('multipliziert implizit: %s', (source, expected) => {
+        expect(evaluate(source)).toBeCloseTo(expected, 12);
+    });
+
+    it.each([
+        ['2^3^2', 512],
+        ['2^-2', 0.25],
+        ['-2^2', -4],
+        ['(-2)^2', 4],
+        ['--5', 5],
+        ['3×--2', 6],
+        ['5---2', 3],
+        ['4×-2', -8],
+        ['√-(-9)', 3],
+        ['0×-1', 0],
+    ])('behandelt Potenzen und Vorzeichen: %s', (source, expected) => {
+        expect(evaluate(source)).toBe(expected);
+    });
+
+    it('unterscheidet den Exponenten E von der Eulerschen Zahl e', () => {
+        expect(evaluate('2E+3')).toBe(2000);
+        expect(evaluate('1E-7×2')).toBe(2e-7);
+    });
+
+    it.each([
+        ['sin(30)', 0.5],
+        ['sin(210)', -0.5],
+        ['sin(-90)', -1],
+        ['sin(1800)', 0],
+        ['cos(60)', 0.5],
+        ['cos(120)', -0.5],
+        ['cos(3690)', 0],
+        ['tan(45)', 1],
+        ['tan(135)', -1],
+        ['tan(180)', 0],
+        ['cos(0)', 1],
+    ])('ist in DEG exakt: %s', (source, expected) => {
+        expect(evaluate(source)).toBe(expected);
+    });
+
+    it('rechnet in RAD und mit Umkehr- und Hyperbelfunktionen', () => {
+        expect(evaluate('sin(π÷2)', RAD)).toBe(1);
+        expect(evaluate('sin(10π)', RAD)).toBe(0);
+        expect(evaluate('cos(π÷2)', RAD)).toBe(0);
+        expect(evaluate('sin(1E-16)', RAD)).toBe(1e-16);
+        expect(evaluate('tan(1)', RAD)).toBeCloseTo(Math.tan(1), 14);
+        expect(evaluate('sin⁻¹(0.5)', RAD)).toBeCloseTo(Math.PI / 6, 14);
+        expect(evaluate('asin(0.5)')).toBeCloseTo(30, 12);
+        expect(evaluate('acos(0)+atan(1)')).toBeCloseTo(135, 12);
+        expect(evaluate('sinh(1)')).toBeCloseTo(Math.sinh(1), 14);
+        expect(evaluate('cosh(1)-tanh(1)')).toBeCloseTo(Math.cosh(1) - Math.tanh(1), 14);
+    });
+
+    it.each([
+        ['tan(90)', 'domain'],
+        ['tan(36090)', 'domain'],
+        ['asin(2)', 'domain'],
+        ['√-1', 'domain'],
+        ['log(0)', 'domain'],
+        ['ln(-1)', 'domain'],
+        ['5÷0', 'domain'],
+        ['5 mod 0', 'domain'],
+        ['0^-1', 'domain'],
+        ['2.5!', 'domain'],
+        ['171!', 'overflow'],
+        ['10^400', 'overflow'],
+        ['1E999', 'overflow'],
+        ['', 'incomplete'],
+        ['1+', 'incomplete'],
+        ['(1+2', 'incomplete'],
+        ['sin(', 'incomplete'],
+        ['()', 'syntax'],
+        ['1)', 'syntax'],
+        ['×2', 'syntax'],
+        ['2+!', 'syntax'],
+        ['1 000', 'syntax'],
+        ['(1 000)', 'syntax'],
+        ['1.2.3', 'syntax'],
+        ['1+@2', 'syntax'],
+        ['2abc', 'syntax'],
+        ['Ans+1', 'ans-unavailable'],
+        ['('.repeat(10_000), 'syntax'],
+        ['-'.repeat(10_000), 'syntax'],
+    ])('meldet %s als %s', (source, code) => {
+        expect(() => evaluate(source)).toThrow(expect.objectContaining({ code }) as Error);
+    });
+
+    it('stimmt für zufällige Rechnungen mit JavaScript überein', async () => {
+        const operand = fc.integer({ min: -999, max: 999 });
+        await fc.assert(
+            fc.property(operand, operand, operand, (a, b, c) => {
+                expect(evaluate(`${a}+${b}×${c}`)).toBe(a + b * c || 0);
+                expect(evaluate(`(${a}-${b})×${c}`)).toBe((a - b) * c || 0);
+            }),
+        );
+    });
+
+    it('wirft für beliebige Eingaben höchstens erwartete Fehler', async () => {
+        const fragment = fc.constantFrom(
+            ...'0123456789.,+-−×÷^%!²³()√πeEx '.split(''),
+            'sin',
+            'Ans',
+        );
+        await fc.assert(
+            fc.property(fc.array(fragment, { maxLength: 30 }), (fragments) => {
+                try {
+                    expect(evaluate(fragments.join(''), { ans: 2 })).not.toBeNaN();
+                } catch (error) {
+                    expect(error).toBeInstanceOf(CalculatorError);
+                }
+            }),
+            { numRuns: 1000 },
+        );
+    });
+});
+
+describe('ANS', () => {
+    it('rechnet mit sehr großen und sehr kleinen Ergebnissen weiter', () => {
+        expect(evaluate('Ans+1', { ans: 1e21 })).toBe(1e21);
+        expect(evaluate('ans×2', { ans: 1e-7 })).toBe(2e-7);
+    });
+
+    it('knüpft nur bei führendem Operator an das letzte Ergebnis an', () => {
+        expect(continueFromAns('×6', -3)).toBe('Ans×6');
+        expect(continueFromAns(' mod 4', 7)).toBe('Ansmod 4');
+        expect(continueFromAns('×6', null)).toBe('×6');
+        expect(continueFromAns('−3×6', -3)).toBe('−3×6');
+        expect(continueFromAns('5 mod 3', 2)).toBe('5 mod 3');
+    });
+
+    it('macht Verlaufseinträge selbsterklärend und erneut berechenbar', () => {
+        expect(describeWithAns('Ans+ANS', 2)).toBe('(2)+(2)');
+        expect(evaluate(describeWithAns('Ans×2', 1e21))).toBe(2e21);
+        expect(describeWithAns('1+2', null)).toBe('1+2');
+    });
+
+    it('liest jedes formatierte Ergebnis unverändert wieder ein', async () => {
+        await fc.assert(
+            fc.property(fc.double({ noNaN: true, noDefaultInfinity: true }), (value) => {
+                const text = formatNumber(value);
+                fc.pre(Number.isFinite(Number(text)));
+                expect(evaluate(text)).toBe(Number(text));
+            }),
+        );
+    });
+});

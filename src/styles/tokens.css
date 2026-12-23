@@ -1,0 +1,247 @@
+/*
+ * Design-Tokens. Reihenfolge: dunkel, dunkel auf schmalen Bildschirmen, hell, hell auf schmalen
+ * Bildschirmen. Das helle Theme überschreibt damit auch die Anpassungen für schmale Bildschirme.
+ */
+
+:root {
+    --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+    --font-mono: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace;
+
+    /* Allgemein */
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.16);
+    --focus-ring: #60a5fa;
+    --line: rgba(148, 163, 184, 0.22);
+    --line-subtle: rgba(148, 163, 184, 0.18);
+
+    /* Seite */
+    --page-bg: #0a0f18;
+    --page-glow:
+        radial-gradient(ellipse at 12% 52%, rgba(39, 78, 126, 0.24), transparent 34rem),
+        linear-gradient(115deg, rgba(5, 9, 15, 0.12), rgba(8, 14, 23, 0.2));
+    --page-art-filter: brightness(1.5);
+    --page-art-opacity: 0.84;
+
+    /* Gehäuse */
+    --chassis-bg:
+        linear-gradient(145deg, rgba(255, 255, 255, 0.025), transparent 28%),
+        linear-gradient(180deg, #1a1e27 0%, #11141a 100%);
+    --chassis-shadow:
+        0 32px 80px rgba(0, 0, 0, 0.48), 0 8px 22px rgba(0, 0, 0, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    --header-bg: rgba(7, 10, 14, 0.62);
+    --header-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    --toggle-bg: #262e3a;
+    --toggle-bg-hover: #323d4d;
+    --toggle-border: #3d495c;
+    --toggle-text: #f8fafc;
+    --toggle-icon-fill: var(--toggle-bg);
+
+    /* Anzeige */
+    --screen-bg:
+        radial-gradient(circle at 100% 0%, rgba(59, 130, 246, 0.08), transparent 16rem),
+        linear-gradient(180deg, #111827, #0b1220);
+    --screen-border: rgba(148, 163, 184, 0.26);
+    --display-bg: #111827;
+    --display-text: #f8fafc;
+    --entry-bg: #151c28;
+    --input-bg: #0b1220;
+    --input-text: #e8eef7;
+    --error-bg: #3b1820;
+    --error-text: #fecaca;
+
+    /* Startbildschirm */
+    --intro-bg:
+        radial-gradient(circle at 100% 0%, rgba(59, 130, 246, 0.15), transparent 14rem),
+        linear-gradient(180deg, #172235, #111827);
+    --intro-text: #e5edf7;
+    --intro-meta: #9dc1ff;
+    --intro-code: #9dc1ff;
+    --intro-card-bg: rgba(255, 255, 255, 0.055);
+    --intro-track: rgba(148, 163, 184, 0.22);
+
+    /* Rechenverlauf */
+    --tape-bg: #111827;
+    --tape-header-bg: #1b2638;
+    --tape-header-text: #dbe7f7;
+    --tape-hint: #94a3b8;
+    --tape-item-bg: #172235;
+    --tape-item-bg-hover: #1d3152;
+    --tape-item-text: #f8fafc;
+    --tape-latest-border: #1d4ed8;
+    --tape-expression: #e5edf7;
+    --tape-result: #e5edf7;
+
+    /* Trigonometrie */
+    --trig-bg:
+        radial-gradient(circle at 100% 0%, rgba(96, 165, 250, 0.12), transparent 13rem),
+        linear-gradient(180deg, #172235, #111827);
+    --trig-label: #aebbd0;
+    --trig-expression: #cbd5e1;
+    --trig-result-bg: rgba(37, 99, 235, 0.14);
+    --trig-result-border: rgba(96, 165, 250, 0.42);
+    --trig-result-text: #f8fafc;
+    --trig-error-bg: rgba(185, 28, 28, 0.16);
+    --trig-error-border: rgba(248, 113, 113, 0.55);
+
+    /* Zahlensysteme */
+    --base-status: #94a3b8;
+
+    /* Untermenü */
+    --submenu-bg: #18202a;
+    --submenu-border: rgba(234, 179, 8, 0.5);
+    --submenu-text: #cbd5e1;
+    --submenu-key-bg: #262f3b;
+    --submenu-key-bg-hover: #334155;
+    --submenu-key-text: #f8fafc;
+    --submenu-key-pressed-border: var(--line-subtle);
+
+    /* Tastenfeld */
+    --keypad-line: rgba(148, 163, 184, 0.1);
+    --key-bg: #262e3a;
+    --key-bg-hover: #323d4d;
+    --key-border: rgba(148, 163, 184, 0.16);
+    --key-border-hover: var(--accent);
+    --key-text: #f8fafc;
+    --key-special-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 3px 8px rgba(0, 0, 0, 0.12);
+    --key-shadow: var(--key-special-shadow);
+    --key-function-bg: #1e2530;
+    --key-operator-bg: linear-gradient(145deg, #243550, #17253a);
+    --key-operator-bg-hover: #1e3a69;
+    --key-operator-border: #2b4c85;
+    --key-equal-bg-hover: #1d4ed8;
+    --key-equal-border: #3b82f6;
+    --tab-active-bg: #f8c84a;
+    --tab-active-border: #e5a90b;
+    --tab-active-text: #0f172a;
+    --tab-active-shadow: 0 4px 12px rgba(248, 200, 74, 0.16);
+}
+
+@media (max-width: 520px) {
+    :root {
+        --chassis-bg: linear-gradient(180deg, #111827 0, #090d14 100%);
+        --key-bg: #171f2c;
+        --key-special-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 2px 5px rgba(0, 0, 0, 0.22);
+        --key-function-bg: #202939;
+        --tab-active-bg: #2563eb;
+        --tab-active-border: #74a7fa;
+        --tab-active-text: #ffffff;
+    }
+}
+
+[data-theme='light'] {
+    /* Allgemein */
+    --text: #0f172a;
+    --text-muted: #475569;
+    --accent: #1d4ed8;
+    --accent-soft: rgba(29, 78, 216, 0.12);
+    --focus-ring: #1d4ed8;
+    --line: #cbd5e1;
+    --line-subtle: #cbd5e1;
+
+    /* Seite */
+    --page-bg: #e8edf4;
+    --page-glow:
+        radial-gradient(ellipse at 12% 52%, rgba(59, 96, 151, 0.08), transparent 34rem),
+        linear-gradient(115deg, rgba(246, 249, 253, 0.08), rgba(232, 237, 244, 0.16));
+    --page-art-filter: none;
+    --page-art-opacity: 0.9;
+
+    /* Gehäuse */
+    --chassis-bg: linear-gradient(180deg, #f8fafc, #e5ebf3);
+    --chassis-shadow:
+        0 24px 60px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    --header-bg: #f8fafc;
+    --header-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    --toggle-bg: #ffffff;
+    --toggle-bg-hover: #f8fafc;
+    --toggle-border: #94a3b8;
+    --toggle-text: #0f172a;
+    --toggle-icon-fill: transparent;
+
+    /* Anzeige */
+    --screen-bg: linear-gradient(180deg, #f8fafc, #e8eef6);
+    --screen-border: #c5d0df;
+    --display-bg: #edf3fa;
+    --display-text: #0f172a;
+    --entry-bg: #dce5ef;
+    --input-bg: #ffffff;
+    --input-text: #0f172a;
+    --error-bg: #fef2f2;
+    --error-text: #991b1b;
+
+    /* Startbildschirm */
+    --intro-bg:
+        radial-gradient(circle at 100% 0%, rgba(59, 130, 246, 0.12), transparent 14rem),
+        linear-gradient(180deg, #f8fafc, #e8eef6);
+    --intro-text: #334155;
+    --intro-meta: #475569;
+    --intro-code: #1d4ed8;
+    --intro-card-bg: #ffffff;
+    --intro-track: #cbd5e1;
+
+    /* Rechenverlauf */
+    --tape-bg: #f8fafc;
+    --tape-header-bg: #e2e8f0;
+    --tape-header-text: #334155;
+    --tape-hint: #64748b;
+    --tape-item-bg: #ffffff;
+    --tape-item-bg-hover: #eff6ff;
+    --tape-item-text: #0f172a;
+    --tape-latest-border: #cbd5e1;
+    --tape-expression: #475569;
+    --tape-result: #0f172a;
+
+    /* Trigonometrie */
+    --trig-bg:
+        radial-gradient(circle at 100% 0%, rgba(37, 99, 235, 0.07), transparent 13rem),
+        linear-gradient(180deg, #ffffff, #f1f5f9);
+    --trig-label: #475569;
+    --trig-expression: #475569;
+    --trig-result-bg: #eff6ff;
+    --trig-result-border: #bfdbfe;
+    --trig-result-text: #0f172a;
+    --trig-error-bg: #fef2f2;
+    --trig-error-border: #fecaca;
+
+    /* Zahlensysteme */
+    --base-status: #334155;
+
+    /* Untermenü */
+    --submenu-bg: #e8eef6;
+    --submenu-border: #cbd5e1;
+    --submenu-text: #1e293b;
+    --submenu-key-bg: #ffffff;
+    --submenu-key-bg-hover: #ffffff;
+    --submenu-key-text: #1e293b;
+    --submenu-key-pressed-border: #2563eb;
+
+    /* Tastenfeld */
+    --keypad-line: #d6deea;
+    --key-bg: #ffffff;
+    --key-bg-hover: #ffffff;
+    --key-border: #cbd5e1;
+    --key-border-hover: #cbd5e1;
+    --key-text: #1e293b;
+    --key-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 5px rgba(15, 23, 42, 0.08);
+    --key-function-bg: #ffffff;
+    --key-operator-bg: #ffffff;
+    --key-operator-bg-hover: #ffffff;
+    --key-operator-border: #cbd5e1;
+    --key-equal-bg-hover: #1e40af;
+    --key-equal-border: #1e40af;
+    --tab-active-bg: #facc15;
+    --tab-active-border: #ca8a04;
+    --tab-active-text: #0f172a;
+    --tab-active-shadow: var(--key-shadow);
+}
+
+@media (max-width: 520px) {
+    [data-theme='light'] {
+        --chassis-bg: linear-gradient(180deg, #f1f5f9, #dce5ef);
+    }
+}

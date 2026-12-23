@@ -1,0 +1,2 @@
+# Einheitliche Zeilenenden auf allen Systemen; Prettier und .editorconfig verlangen LF.
+* text=auto eol=lf

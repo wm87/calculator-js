@@ -1,0 +1,23 @@
+# Changelog
+
+## Unveröffentlicht
+
+### Behoben
+
+- ANS und weiterverwendete Ergebnisse mit Exponent wurden falsch gelesen: `Ans+1` ergab nach `1e+21` rund 24,7.
+- `mod` an beliebiger Stelle stellte der Rechnung ungefragt ANS voran.
+- `--5`, `3×--2` und `.5` wurden abgelehnt; `1 000` ergab still 0 und wird nun gemeldet.
+- Trigonometrie in DEG ist für Vielfache von 30° exakt; `tan(3690)` ist undefiniert statt 1,3·10¹⁴.
+- PLOT: `log` ist wie auf dem Tastenfeld dekadisch, `ln` funktioniert, Kurven behalten ihre Farbe, Nullstellen sind sichtbar, Polstellen sitzen an der richtigen Stelle, Zoomen und Verschieben funktionieren.
+- Die Modus-Kürzel auf dem Startbildschirm sind auch im hellen Theme lesbar.
+- MAT nennt den Grund eines Fehlers und deutet ungültige Zellen nicht mehr als 0.
+- Das Tastenfeld schreibt in PLOT, MAT und CONV in das sichtbare Feld statt in ein verborgenes.
+
+### Geändert
+
+- Codebasis auf striktes TypeScript umgestellt und nach Rechenlogik, Modi und Oberfläche getrennt.
+- `main.css` in Design-Tokens, Komponenten und Ansichten zerlegt; Cascade Layers ersetzen `!important` und Selektorketten.
+- STD zeigt Fehler unter dem Verlauf an und behält die Eingabe zur Korrektur.
+- BIN rechnet mit beliebig großen Ganzzahlen; CONV kennt sieben weitere Kategorien.
+- Ausgeschaltet reagiert nur noch der Einschalter.
+- Ergebnisse schreiben den Zehnerexponenten als großes `E`.

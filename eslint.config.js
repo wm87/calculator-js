@@ -1,25 +1,48 @@
 import js from '@eslint/js';
+import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
+import tseslint from 'typescript-eslint';
 
-export default [
-    {
-        ignores: ['dist/**', 'node_modules/**', '.vite/**', 'coverage/**'],
-    },
+const HTML_STRING_SINKS = ['innerHTML', 'outerHTML', 'insertAdjacentHTML'];
+
+export default defineConfig(
+    globalIgnores(['dist/', 'coverage/', 'playwright-report/', 'test-results/']),
     js.configs.recommended,
     {
-        files: ['src/**/*.js', 'tests/**/*.js', '*.config.js'],
+        files: ['**/*.ts'],
+        extends: [tseslint.configs.strictTypeChecked, tseslint.configs.stylisticTypeChecked],
         languageOptions: {
-            ecmaVersion: 'latest',
-            sourceType: 'module',
-            globals: {
-                ...globals.browser,
-                ...globals.node,
-            },
+            globals: globals.browser,
+            parserOptions: { projectService: true },
         },
         rules: {
-            'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
-            'no-new-func': 'error',
-            'no-constant-binary-expression': 'error',
+            '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
+            '@typescript-eslint/switch-exhaustiveness-check': 'error',
+            // tsconfig verlangt die Klammerschreibweise für Indexsignaturen.
+            '@typescript-eslint/dot-notation': 'off',
+            eqeqeq: ['error', 'always', { null: 'ignore' }],
         },
     },
-];
+    {
+        files: ['src/**/*.ts'],
+        rules: {
+            'no-restricted-properties': [
+                'error',
+                ...HTML_STRING_SINKS.map((property) => ({
+                    property,
+                    message: 'Elemente über h() aus src/ui/dom.ts erzeugen.',
+                })),
+            ],
+        },
+    },
+    {
+        files: ['src/core/**/*.ts'],
+        rules: {
+            'no-restricted-globals': ['error', 'document', 'window', 'localStorage'],
+            'no-restricted-imports': [
+                'error',
+                { patterns: [{ group: ['**/ui/**', '**/views/**', '**/plot/**'] }] },
+            ],
+        },
+    },
+);

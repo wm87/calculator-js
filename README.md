@@ -70,17 +70,19 @@ Jeder Screenshot zeigt den ausgewählten Modus, das zugehörige Rechnerdisplay u
 
 - **STD – Standardrechnung:** Klammern, Punkt-vor-Strich, implizite Multiplikation, Vorzeichen, Potenzen, Wurzeln, Logarithmen, Konstanten `π` und `e` sowie Prozent-, Quadrat-, Kubik- und Fakultätsoperatoren im Ausdruckskern. Verlauf und ANS unterstützen Folgerechnungen.
 - **MAT – Matrizen:** Matrizen von 1×1 bis 8×8 dimensionieren, addieren, subtrahieren, multiplizieren, transponieren, Determinanten berechnen und Inversen bilden. Einheitsmatrix, Zufallswerte, Verlauf und CSV-Export sind integriert.
-- **BIN – Zahlensysteme:** Ganze Zahlen zwischen Dezimal, Binär, Oktal und Hexadezimal umrechnen. Die vier Darstellungen werden gleichzeitig angezeigt; ein Wechsel der aktiven Basis interpretiert die Eingabe neu.
-- **PLOT – Funktionsanalyse:** Bis zu fünf Funktionen mit Semikolon oder Zeilenumbruch trennen. Graphen zoomen und verschieben, einen x-Wert inspizieren, Ableitungen und Analysewerte anzeigen sowie die berechneten Reihen als CSV exportieren.
+- **BIN – Zahlensysteme:** Ganze Zahlen zwischen Dezimal, Binär, Oktal und Hexadezimal umrechnen. Die vier Darstellungen werden gleichzeitig angezeigt; ein Wechsel der aktiven Basis rechnet die Eingabe um. Beliebig große Ganzzahlen bleiben exakt.
+- **PLOT – Funktionsanalyse:** Bis zu fünf Funktionen mit Semikolon oder Zeilenumbruch trennen. Graphen per Mausrad oder Fingergeste zoomen und verschieben (Doppelklick setzt zurück), einen x-Wert inspizieren, Ableitungen und Analysewerte anzeigen sowie die berechneten Reihen als CSV exportieren.
 - **TRIG – Trigonometrie:** Sinus, Kosinus und Tangens, inverse und hyperbolische Funktionen. Der Winkelmodus DEG/RAD wird berücksichtigt; undefinierte Tangenswerte werden gemeldet.
-- **CONV – Einheiten:** Länge, Masse, Temperatur, Geschwindigkeit und Datenmengen. Der Konverter aktualisiert das Ergebnis live, unterstützt Einheitenwechsel und ANS-Übernahme und protokolliert Umrechnungen.
+- **CONV – Einheiten:** Länge, Masse, Temperatur, Geschwindigkeit, Datenmengen, Fläche, Volumen, Zeit, Druck, Energie, Leistung und Drehmoment. Der Konverter aktualisiert das Ergebnis live, unterstützt Einheitenwechsel und ANS-Übernahme und protokolliert Umrechnungen.
 
 ### Bedienung und Gestaltung
 
 - Dunkles und helles Theme mit aufeinander abgestimmten Rechner-, Display- und Tastenfarben.
 - Responsives Layout für Desktop- und schmale Viewports.
+- Das Tastenfeld schreibt in das aktive Feld des Modus, auch in PLOT, MAT und CONV. Die Modi lassen sich mit den Pfeiltasten wechseln.
 - Tastatureingabe im Display; `Enter` löst die Rechnung aus. `AC` löscht die Eingabe, `⌫` entfernt Zeichen.
 - Im STD-Modus lässt sich mit den Pfeiltasten durch den Verlauf navigieren.
+- `e` ist die Eulersche Zahl, ein großes `E` der Zehnerexponent: `2e+3` ≈ 8,44, `2E+3` = 2000.
 - ANS steht nach einer erfolgreichen Standardrechnung auch in TRIG und CONV zur Verfügung.
 - Rechenfehler und ungültige Eingaben werden sichtbar gemeldet, statt als scheinbar gültige Ergebnisse ausgegeben zu werden.
 
@@ -88,7 +90,7 @@ Jeder Screenshot zeigt den ausgewählten Modus, das zugehörige Rechnerdisplay u
 
 ### Voraussetzungen
 
-- Node.js `>=22.12.0`
+- Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`
 - npm `>=10.8.2`
 
 Die empfohlene Node-Version ist in [`.nvmrc`](./.nvmrc) festgelegt. Abhängigkeiten werden über [`package-lock.json`](./package-lock.json) reproduzierbar aufgelöst.
@@ -123,47 +125,52 @@ Jeder Schritt läuft nur, wenn der vorherige erfolgreich war. `npm run check` f�
 
 | Befehl                  | Zweck                                                    |
 | ----------------------- | -------------------------------------------------------- |
-| `npm run format`        | Unterstützte Projektdateien mit Prettier formatieren     |
+| `npm run format`        | Projektdateien mit Prettier formatieren                  |
 | `npm run format:check`  | Formatierung ohne Änderungen prüfen                      |
-| `npm run lint`          | ESLint für `src/` und `tests/` ausführen                 |
-| `npm test`              | Vitest-Tests einmalig ausführen                          |
+| `npm run typecheck`     | Strikte TypeScript-Prüfung                               |
+| `npm run lint`          | ESLint mit typbasierten Regeln ausführen                 |
+| `npm test`              | Unit- und Integrationstests einmalig ausführen           |
 | `npm run test:watch`    | Tests im Watch-Modus starten                             |
 | `npm run test:coverage` | Tests mit V8-Coverage ausführen                          |
+| `npm run test:e2e`      | Browser- und Barrierefreiheitstests gegen den Build      |
 | `npm run build`         | Produktionsbuild erstellen                               |
-| `npm run audit`         | npm-Abhängigkeiten auf bekannte Advisories prüfen        |
-| `npm run check`         | Format, Lint, Coverage-Tests und Build kombiniert prüfen |
+| `npm run check`         | Format, Typen, Lint, Coverage-Tests und Build kombiniert |
 
-Die Coverage-Grenzwerte stehen in [`vite.config.js`](./vite.config.js): 75 % Statements, 68 % Branches, 80 % Funktionen und 82 % Zeilen. Tests liegen in `tests/` und verwenden Vitest mit jsdom für DOM-nahe Funktionen.
+Die Browsertests benötigen einmalig `npx playwright install chromium`. Alternativ nutzt `PLAYWRIGHT_CHANNEL=msedge` oder `chrome` einen bereits installierten Browser.
 
-GitHub Actions führt auf Pushes und Pull Requests `npm ci`, `npm run check` und `npm audit` aus. Die Workflow-Definition liegt unter [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
+Die Coverage-Grenzwerte stehen in [`vite.config.ts`](./vite.config.ts). GitHub Actions führt `npm run check` und `npm audit` auf allen unterstützten Node-Versionen sowie die Browsertests aus, siehe [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
 
 ## Technischer Aufbau
 
 ```text
 index.html                 App-Shell und Tastenfeld
 src/
-  main.js                  App-Einstieg, Ansichten und Interaktionen
-  core/                    Ausdrucksauswertung, Matrizen, Basen, Einheiten, Analyse
-  features/                UI-Features und Untermenüs
-  plot/                    Plot-Controller und Chart-Integration
-  state/                   UI-Zustand
-  styles/                  Themes und Ansichts-Styles
-  assets/                  Technische SVG-Illustration
-tests/                     Vitest-Regressionstests
+  main.ts                  Einstieg
+  app.ts                   Verbindet Tastenfeld, Moduswahl und Ein/Aus-Zustand
+  core/                    Reine Rechenlogik ohne DOM-Zugriff
+    expression/            Tokenizer, Parser und mathematische Funktionen
+  views/                   Ein Modul je Modus, alle mit derselben View-Schnittstelle
+  plot/                    Plot-Ansicht, Chart.js-Anbindung und Analysetabellen (nachgeladen)
+  ui/                      DOM-Helfer, Theme, Intro und Textfelder
+  styles/                  Design-Tokens, Grundgerüst und ein Stylesheet je Modus
+tests/                     Unit-, Property- und Integrationstests (Vitest)
+e2e/                       Browser- und Barrierefreiheitstests (Playwright, axe)
 ```
 
-- **Ausdrucksauswertung:** Tokenizer und Stack-basierter Evaluator sind getrennt und ohne `eval` implementiert.
-- **Plot-Modul:** Plot- und Analysecode wird erst bei Bedarf geladen, wenn der PLOT-Modus geöffnet wird.
-- **Build:** Vite erzeugt einen Build für moderne Browser (`es2022`) und teilt Chart- und Math-Abhängigkeiten in separate Chunks auf.
-- **Datenhaltung:** Kein Server und keine Konten. Theme-Einstellung wird lokal gespeichert; Berechnungsverlauf und ANS gehören zur laufenden Sitzung.
+- **Schichten:** `core/` kennt weder DOM noch Oberfläche; ESLint erzwingt diese Grenze.
+- **Ausdrucksauswertung:** Ein Parser mit rekursivem Abstieg wertet Tokens direkt aus, ohne `eval`.
+- **Fehler:** Erwartete Fehler sind `CalculatorError` mit deutscher Meldung. Alles andere gilt als Programmfehler und wird nicht verschluckt.
+- **Styles:** Themeabhängige Farben stehen nur in `styles/tokens.css`. Cascade Layers (`base`, `components`, `views`) legen den Vorrang fest, siehe `styles/index.css`.
+- **Sicherheit:** Die Oberfläche entsteht ohne HTML-Strings. Der Build trägt eine strikte Content-Security-Policy mit Trusted Types.
+- **Plot-Modul:** Chart.js und mathjs werden erst geladen, wenn der PLOT-Modus geöffnet wird.
+- **Datenhaltung:** Kein Server und keine Konten. Nur die Theme-Einstellung wird lokal gespeichert.
 
 ## Grenzen und Hinweise
 
 - Für den Produktionsbuild werden moderne Browser mit ES2022-Unterstützung vorausgesetzt.
-- BIN verarbeitet in der interaktiven Ansicht sichere JavaScript-Ganzzahlen. Werte außerhalb des sicheren Ganzzahlbereichs werden nicht als exakte Werte unterstützt.
 - Plot-Analysen sind numerische Näherungen innerhalb des gewählten Intervalls; sie ersetzen keinen symbolischen Beweis.
 - Temperaturwerte unterhalb des absoluten Nullpunkts werden abgewiesen.
 
 ## Lizenz
 
-Im Repository ist derzeit keine Lizenzdatei hinterlegt. Eine Nutzung oder Weiterverteilung sollte daher nicht als durch eine Open-Source-Lizenz freigegeben angenommen werden.
+[Apache License 2.0](./LICENSE)

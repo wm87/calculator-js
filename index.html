@@ -4,25 +4,41 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta name="theme-color" content="#10131a" />
+        <meta
+            name="description"
+            content="Wissenschaftlicher Taschenrechner im Browser: Standardrechnung, Matrizen, Zahlensysteme, Funktionsplotter, Trigonometrie und Einheiten."
+        />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <title>FX-007 · Scientific Calculator</title>
     </head>
 
     <body>
         <main id="calculator" aria-label="Wissenschaftlicher Taschenrechner">
             <header class="led-container">
-                <span id="status-led" class="led off" aria-label="Gerätestatus: Aus"></span>
+                <span
+                    id="status-led"
+                    class="led off"
+                    role="img"
+                    aria-label="Gerätestatus: Aus"
+                ></span>
                 <div class="brand">
                     <span class="brand-name">FX-007</span>
                     <span class="brand-model">Scientific</span>
                 </div>
-                <button id="theme-toggle" type="button" aria-pressed="false" title="Theme wechseln">
+                <button
+                    id="theme-toggle"
+                    type="button"
+                    aria-pressed="false"
+                    aria-label="Helles Theme"
+                    title="Theme wechseln"
+                >
                     <span class="theme-icon" aria-hidden="true"></span>
                     <span class="theme-label">Theme</span>
                 </button>
             </header>
 
-            <div id="content-wrapper" data-intro-state="showing">
-                <div id="off" class="off-content" hidden aria-hidden="true"></div>
+            <div id="content-wrapper" role="tabpanel" data-layout="intro">
+                <div id="off" class="off-content" hidden></div>
 
                 <section id="view0" class="view-content boot-screen" aria-label="Systemstart">
                     <div class="boot-header">
@@ -61,7 +77,6 @@
                 <section id="view1" class="view-content" hidden></section>
                 <section id="view2" class="view-content" hidden></section>
                 <section id="view3" class="view-content" hidden>
-                    <canvas id="plot-canvas"></canvas>
                     <p data-plot-status role="status" hidden></p>
                 </section>
                 <section id="view4" class="view-content" hidden></section>
@@ -84,8 +99,10 @@
                 <div class="row" role="tablist" aria-label="Modi">
                     <button
                         type="button"
-                        class="switchView active"
+                        class="switchView"
+                        id="tab-view0"
                         data-target="view0"
+                        aria-controls="content-wrapper"
                         role="tab"
                         aria-selected="true"
                     >
@@ -94,7 +111,9 @@
                     <button
                         type="button"
                         class="switchView"
+                        id="tab-view1"
                         data-target="view1"
+                        aria-controls="content-wrapper"
                         role="tab"
                         aria-selected="false"
                     >
@@ -103,7 +122,9 @@
                     <button
                         type="button"
                         class="switchView"
+                        id="tab-view2"
                         data-target="view2"
+                        aria-controls="content-wrapper"
                         role="tab"
                         aria-selected="false"
                     >
@@ -112,7 +133,9 @@
                     <button
                         type="button"
                         class="switchView"
+                        id="tab-view3"
                         data-target="view3"
+                        aria-controls="content-wrapper"
                         role="tab"
                         aria-selected="false"
                     >
@@ -121,7 +144,9 @@
                     <button
                         type="button"
                         class="switchView"
+                        id="tab-view4"
                         data-target="view4"
+                        aria-controls="content-wrapper"
                         role="tab"
                         aria-selected="false"
                     >
@@ -130,7 +155,9 @@
                     <button
                         type="button"
                         class="switchView"
+                        id="tab-view5"
                         data-target="view5"
+                        aria-controls="content-wrapper"
                         role="tab"
                         aria-selected="false"
                     >
@@ -139,11 +166,23 @@
                 </div>
 
                 <div class="row">
-                    <button type="button" id="power" class="btn special" aria-pressed="true">
-                        OFF
+                    <button type="button" id="power" class="btn special">OFF</button>
+                    <button
+                        type="button"
+                        id="clear"
+                        class="btn special"
+                        aria-label="AC – alles löschen"
+                    >
+                        AC
                     </button>
-                    <button type="button" id="clear" class="btn special">AC</button>
-                    <button type="button" id="backspace" class="btn special">⌫</button>
+                    <button
+                        type="button"
+                        id="backspace"
+                        class="btn special"
+                        aria-label="Zeichen löschen"
+                    >
+                        ⌫
+                    </button>
                     <button type="button" class="btn func" data-value="(">(</button>
                     <button type="button" class="btn func" data-value=")">)</button>
                     <button type="button" class="btn operator" data-value="÷">÷</button>
@@ -182,11 +221,13 @@
                     <button type="button" class="btn" data-value="0">0</button>
                     <button type="button" class="btn" data-value=".">.</button>
                     <button type="button" class="btn func" data-value="%">%</button>
-                    <button type="button" id="execute" class="btn equal">=</button>
+                    <button type="button" id="execute" class="btn equal" aria-label="Berechnen">
+                        =
+                    </button>
                 </div>
             </nav>
         </main>
 
-        <script type="module" src="/src/main.js"></script>
+        <script type="module" src="/src/main.ts"></script>
     </body>
 </html>

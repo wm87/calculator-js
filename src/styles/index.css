@@ -1,0 +1,27 @@
+/*
+ * Einstieg für alle Styles. Spätere Ebenen gewinnen unabhängig von der Spezifität gegen frühere:
+ *
+ *   base         Seite, Fokus und allgemeine Zustände
+ *   components   Gehäuse, Anzeige, Untermenü und Tastenfeld
+ *   views        Inhalte der einzelnen Modi
+ *
+ * Farben, die vom Theme abhängen, stehen ausschließlich in tokens.css.
+ */
+@layer base, components, views;
+
+@import './tokens.css';
+@import './base.css' layer(base);
+
+@import './chassis.css' layer(components);
+@import './display.css' layer(components);
+@import './submenu.css' layer(components);
+@import './keypad.css' layer(components);
+
+@import './views/intro.css' layer(views);
+@import './views/standard.css' layer(views);
+@import './views/panel.css' layer(views);
+@import './views/matrix.css' layer(views);
+@import './views/converter.css' layer(views);
+@import './views/number-base.css' layer(views);
+@import './views/plot.css' layer(views);
+@import './views/trigonometry.css' layer(views);

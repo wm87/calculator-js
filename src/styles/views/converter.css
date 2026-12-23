@@ -1,0 +1,124 @@
+/* CONV (#view5) */
+
+#view5 h1 {
+    margin: 0 0 0.5rem;
+    font-size: 1.15rem;
+    font-weight: 800;
+}
+
+#view5 h2 {
+    margin: 0 0 6px;
+    font-size: 0.84rem;
+    font-weight: 700;
+}
+
+#view5 select,
+#view5 input {
+    display: block;
+    width: 100%;
+    height: 36px;
+    padding: 0.35rem 0.55rem;
+    border: 1px solid #94a3b8;
+    border-radius: 7px;
+    background: var(--rh-surface-elevated);
+    color: var(--rh-text);
+    font-size: 0.86rem;
+}
+
+#view5 .box-mat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin-top: 0.5rem;
+}
+
+#view5 label {
+    color: var(--rh-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+#view5 .conv-category {
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+#view5 label select {
+    margin-top: 0.2rem;
+}
+
+#view5 .conv-units {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 0.35rem;
+    align-items: end;
+}
+
+#view5 .conv-value {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.35rem;
+    align-items: center;
+}
+
+#view5 button {
+    border-radius: 8px;
+}
+
+#view5 .conv-units button {
+    padding: 0.35rem 0.55rem;
+}
+
+#view5 .conv-value button {
+    padding: 0.45rem 0.65rem;
+}
+
+#view5 .conv-value input {
+    background: #f8fafc;
+    font-family: var(--font-mono);
+}
+
+#view5 .conv-result {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid #93c5fd;
+    border-radius: 7px;
+    background: #eff6ff;
+}
+
+#view5 .conv-status {
+    color: #334155;
+    font-size: 0.76rem;
+}
+
+#view5 .conv-output {
+    color: #1d4ed8;
+    font-family: var(--font-mono);
+    font-size: 1.05rem;
+    overflow-wrap: anywhere;
+}
+
+#view5 .conv-history {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    max-height: 110px;
+    overflow-y: auto;
+}
+
+#view5 .conv-history-item {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: space-between;
+    width: 100%;
+    padding: 5px 7px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #fff;
+    color: #0f172a;
+    font-size: 0.78rem;
+    cursor: pointer;
+}

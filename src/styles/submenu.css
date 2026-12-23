@@ -1,0 +1,73 @@
+/* Leiste zwischen Anzeige und Tastenfeld; jeder Modus füllt sie selbst */
+
+#submenu {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--submenu-border);
+    border-radius: 12px;
+    background: var(--submenu-bg);
+    color: var(--submenu-text);
+
+    & button {
+        height: 32px;
+        padding: 0 10px;
+        border: 1px solid var(--line-subtle);
+        border-radius: 8px;
+        background: var(--submenu-key-bg);
+        color: var(--submenu-key-text);
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        font-weight: 700;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+            background-color 0.12s ease,
+            transform 0.06s ease;
+
+        &:hover {
+            background: var(--submenu-key-bg-hover);
+        }
+
+        &:active {
+            transform: translateY(1px);
+        }
+
+        &[aria-pressed='true'] {
+            border-color: var(--submenu-key-pressed-border);
+            background: #2563eb;
+            box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.25);
+            color: #f8fafc;
+        }
+    }
+
+    & .sub-btn {
+        flex: 1 1 64px;
+        min-width: 0;
+    }
+}
+
+@media (max-width: 520px) {
+    #submenu {
+        flex: 0 0 auto;
+        max-height: 96px;
+        overflow-y: auto;
+    }
+}
+
+@media (min-width: 521px) and (max-height: 820px) {
+    #submenu {
+        flex: 0 0 auto;
+        gap: 4px;
+        max-height: 82px;
+        padding: 5px;
+        overflow-y: auto;
+
+        & button {
+            height: 29px;
+            padding-inline: 8px;
+        }
+    }
+}

@@ -1,0 +1,63 @@
+import type { Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
+
+const CONTENT_SECURITY_POLICY = [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "require-trusted-types-for 'script'",
+].join('; ');
+
+/** Nur im Build: Der Dev-Server injiziert für HMR Inline-Styles und WebSocket-Verbindungen. */
+function contentSecurityPolicy(): Plugin {
+    return {
+        name: 'content-security-policy',
+        apply: 'build',
+        transformIndexHtml: () => [
+            {
+                tag: 'meta',
+                attrs: {
+                    'http-equiv': 'Content-Security-Policy',
+                    content: CONTENT_SECURITY_POLICY,
+                },
+                injectTo: 'head-prepend',
+            },
+        ],
+    };
+}
+
+export default defineConfig({
+    plugins: [contentSecurityPolicy()],
+    test: {
+        environment: 'jsdom',
+        include: ['tests/**/*.test.ts'],
+        coverage: {
+            provider: 'v8',
+            include: ['src/**/*.ts'],
+            // Chart.js braucht ein echtes Canvas; dieser Teil wird mit Playwright geprüft.
+            exclude: ['src/main.ts', 'src/plot/**'],
+            reporter: ['text', 'lcov', 'html'],
+            thresholds: { statements: 95, branches: 90, functions: 95, lines: 95 },
+        },
+    },
+    build: {
+        target: 'es2022',
+        chunkSizeWarningLimit: 700,
+        rolldownOptions: {
+            output: {
+                codeSplitting: {
+                    groups: [
+                        {
+                            name: 'charts',
+                            test: /[\\/]node_modules[\\/](chart\.js|chartjs-plugin-zoom)[\\/]/,
+                        },
+                        { name: 'math', test: /[\\/]node_modules[\\/]mathjs[\\/]/ },
+                    ],
+                },
+            },
+        },
+    },
+});

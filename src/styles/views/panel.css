@@ -1,0 +1,80 @@
+/*
+ * Gemeinsames Aussehen der Formularansichten MAT (#view1), CONV (#view5) und PLOT (#view3).
+ * Ihre Flächen sind in beiden Themes hell.
+ */
+
+#view1,
+#view3,
+#view5 {
+    --rh-surface: #ffffff;
+    --rh-surface-elevated: #f1f5f9;
+    --rh-border: #cbd5e1;
+    --rh-text: #0f172a;
+    --rh-muted: #1d4ed8;
+    --rh-accent: #2563eb;
+    --rh-accent-hover: #1d4ed8;
+    --rh-danger: #dc2626;
+    --rh-danger-hover: #b91c1c;
+    --rh-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+
+    height: 100%;
+    max-height: 100%;
+    background-color: #f8fafc;
+    color: var(--rh-text);
+
+    & * {
+        min-width: 0;
+    }
+}
+
+#view1,
+#view5 {
+    padding: 8px 12px 8px 8px;
+    overflow: hidden scroll;
+    background-image: radial-gradient(
+        circle at 100% 0%,
+        rgba(37, 99, 235, 0.06),
+        transparent 12rem
+    );
+    scrollbar-color: #475569 #e2e8f0;
+    scrollbar-gutter: stable;
+
+    /* Safari vor 18.2 kennt `scrollbar-color` nicht. */
+    &::-webkit-scrollbar {
+        width: 12px;
+    }
+
+    &::-webkit-scrollbar-track {
+        background: #e2e8f0;
+    }
+
+    &::-webkit-scrollbar-thumb {
+        border: 2px solid #e2e8f0;
+        border-radius: 6px;
+        background: #475569;
+    }
+
+    & h1,
+    & h2 {
+        letter-spacing: 0.02em;
+    }
+
+    & h1 {
+        color: var(--rh-muted);
+        text-align: center;
+        text-transform: uppercase;
+    }
+
+    & .box-mat {
+        padding: 0.65rem;
+        border: 1px solid var(--rh-border);
+        border-radius: 8px;
+        background: var(--rh-surface);
+        box-shadow: var(--rh-shadow);
+    }
+}
+
+.history-empty {
+    color: #64748b;
+    font-size: 0.8rem;
+}

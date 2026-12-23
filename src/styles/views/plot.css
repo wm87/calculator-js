@@ -1,0 +1,267 @@
+/* PLOT (#view3) */
+
+#view3 {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 6px;
+    overflow: hidden;
+}
+
+/* Untermenü des Plotters */
+#submenu.plot-submenu {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+        'expr show reset'
+        'range range analyse';
+
+    & [data-plot-show] {
+        grid-area: show;
+    }
+
+    & [data-plot-reset] {
+        grid-area: reset;
+    }
+
+    & [data-plot-analyse] {
+        grid-area: analyse;
+    }
+
+    & input {
+        width: 100%;
+        min-width: 48px;
+        height: 30px;
+        padding: 0 6px;
+        border: 1px solid #475569;
+        border-radius: 6px;
+        background: #ffffff;
+        color: #0f172a;
+        font-family: var(--font-mono);
+        font-size: 0.8rem;
+    }
+
+    & [data-plot-expr] {
+        grid-area: expr;
+        min-width: 0;
+        height: 32px;
+        padding: 0 9px;
+        border-radius: 7px;
+        font-size: 0.84rem;
+    }
+}
+
+.plot-range {
+    display: flex;
+    grid-area: range;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+
+    & label {
+        display: inline-flex;
+        flex: 1 1 0;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+}
+
+/* Chart.js setzt die Größe als Inline-Style; maßgeblich ist der umgebende Rahmen. */
+#plot-canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 6px;
+    border: 1px solid var(--rh-border);
+    background: var(--rh-surface);
+}
+
+[data-plot-status] {
+    margin: auto;
+    padding: 0.75rem 1rem;
+    border: 1px solid #fca5a5;
+    border-radius: 0.5rem;
+    background: #fef2f2;
+    color: #991b1b;
+    font-size: 0.85rem;
+    line-height: 1.38;
+    text-align: center;
+}
+
+.plot-top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 28px;
+    flex: 0 0 auto;
+}
+
+.plot-inspect-inline {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plot-inspect-inline input {
+    width: 64px;
+    padding: 2px 5px;
+    border-radius: 5px;
+    border: 1px solid rgba(148, 163, 184, 0.45);
+    background: rgba(255, 255, 255, 0.94);
+    color: #0f172a;
+    font-family: inherit;
+    font-size: 11px;
+}
+
+.plot-top-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+}
+
+.plot-switch {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 7px;
+    background: rgba(15, 23, 42, 0.12);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.plot-switch button {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    padding: 3px 9px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1.2;
+}
+
+.plot-switch button[aria-pressed='true'] {
+    background: #2563eb;
+    color: #fff;
+}
+
+.plot-csv-btn {
+    border: 1px solid rgba(148, 163, 184, 0.4);
+    background: rgba(255, 255, 255, 0.9);
+    color: #0f172a;
+    padding: 3px 7px;
+    border-radius: 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.plot-body {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.plot-extrema-view {
+    height: 100%;
+    overflow: auto;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: rgba(255, 255, 255, 0.96);
+    color: #0f172a;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.plot-sec-title {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #334155;
+    margin: 2px 0;
+}
+
+.plot-extrema-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px;
+}
+
+.plot-extrema-table th,
+.plot-extrema-table td {
+    padding: 4px 7px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+    text-align: left;
+    white-space: nowrap;
+}
+
+.plot-extrema-table th {
+    position: sticky;
+    top: 0;
+    background: #0f172a;
+    color: #f8fafc;
+    z-index: 1;
+}
+
+.plot-jump {
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
+    text-align: left;
+    border: 0;
+    background: none;
+    color: #1d4ed8;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.plot-empty {
+    margin: 0;
+    padding: 10px;
+    color: #1e293b;
+    font-size: 0.86rem;
+    line-height: 1.38;
+}
+
+.badge-hp {
+    color: #dc2626;
+    font-weight: 700;
+}
+.badge-tp {
+    color: #2563eb;
+    font-weight: 700;
+}
+.badge-sp {
+    color: #c2410c;
+    font-weight: 700;
+}
+.badge-n {
+    color: #15803d;
+    font-weight: 700;
+}
+.badge-pol {
+    color: #7c3aed;
+    font-weight: 700;
+}
+.badge-spr {
+    color: #b45309;
+    font-weight: 700;
+}
