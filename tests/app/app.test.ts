@@ -1,91 +1,26 @@
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startApp } from '../../src/app.ts';
+import {
+    click,
+    display,
+    environment,
+    mountApp,
+    openTab,
+    press,
+    query,
+    text,
+    type,
+    unmountApp,
+} from './harness.ts';
 
-const page = readFileSync('index.html', 'utf8');
-
-// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- wie querySelector
-function query<T extends HTMLElement = HTMLElement>(selector: string): T {
-    const element = document.querySelector<T>(selector);
-    if (element === null) throw new Error(`Nicht gefunden: ${selector}`);
-    return element;
-}
-
-const display = (): HTMLTextAreaElement => query('#display');
-const click = (selector: string): void => {
-    query(selector).click();
-};
-const openTab = (label: string): void => {
-    const tab = [...document.querySelectorAll<HTMLElement>('[role=tab]')].find(
-        (element) => element.textContent.trim() === label,
-    );
-    tab?.click();
-};
-const text = (selector: string): string => query(selector).textContent;
-const type = (value: string, selector = '#display'): void => {
-    const field = query<HTMLInputElement>(selector);
-    field.value = value;
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-};
-const press = (element: HTMLElement, key: string): void => {
-    element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-};
 const calculate = (expression: string): void => {
     type(expression);
     click('#execute');
 };
 const results = (): string[] =>
     [...document.querySelectorAll('.std-tape-res > span:first-child')].map((el) => el.textContent);
-const cells = (matrix: 'A' | 'B'): string[] =>
-    [...document.querySelectorAll<HTMLInputElement>(`#matrix${matrix} input`)].map(
-        (el) => el.value,
-    );
-const fillMatrix = (matrix: 'A' | 'B', values: string[]): void => {
-    document.querySelectorAll<HTMLInputElement>(`#matrix${matrix} input`).forEach((input, i) => {
-        input.value = values[i] ?? '';
-    });
-};
 
-let reducedMotion = false;
-const downloads: { readonly name: string; readonly blob: Blob }[] = [];
-
-beforeEach(() => {
-    vi.useFakeTimers();
-    reducedMotion = false;
-    localStorage.clear();
-    downloads.length = 0;
-    vi.stubGlobal('matchMedia', () => ({
-        get matches() {
-            return reducedMotion;
-        },
-    }));
-
-    let blob = new Blob();
-    URL.createObjectURL = (source) => {
-        blob = source as Blob;
-        return 'blob:test';
-    };
-    URL.revokeObjectURL = () => undefined;
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-        this: HTMLAnchorElement,
-    ) {
-        downloads.push({ name: this.download, blob });
-    });
-
-    const parsed = new DOMParser().parseFromString(page, 'text/html');
-    parsed.querySelectorAll('script').forEach((script) => {
-        script.remove();
-    });
-    document.head.replaceChildren(...parsed.head.childNodes);
-    document.body.replaceChildren(...parsed.body.childNodes);
-    startApp();
-});
-
-afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-});
+beforeEach(mountApp);
+afterEach(unmountApp);
 
 describe('Start und Gerät', () => {
     it('zeigt das Intro und danach den Verlauf', () => {
@@ -96,7 +31,7 @@ describe('Start und Gerät', () => {
     });
 
     it('überspringt das Intro bei reduzierter Bewegung', () => {
-        reducedMotion = true;
+        environment.prefersReducedMotion = true;
         click('#power');
         click('#power');
         expect(query('#view0').hidden).toBe(true);
@@ -208,81 +143,6 @@ describe('STD', () => {
         expect(display().value).toBe('2');
         click('#clear');
         expect(results()).toEqual([]);
-    });
-});
-
-describe('MAT', () => {
-    beforeEach(() => {
-        openTab('MAT');
-        fillMatrix('A', ['1', '2', '3', '4']);
-    });
-
-    it.each([
-        ['add', ['2', '2', '3', '5']],
-        ['sub', ['0', '2', '3', '3']],
-        ['mul', ['1', '2', '3', '4']],
-        ['transA', ['1', '3', '2', '4']],
-        ['transB', ['1', '0', '0', '1']],
-        ['invA', ['-2', '1', '1.5', '-0.5']],
-        ['invB', ['1', '0', '0', '1']],
-    ])('%s', (action, expected) => {
-        click(`[data-mat-action=${action}]`);
-        expect([...document.querySelectorAll('#result td')].map((el) => el.textContent)).toEqual(
-            expected,
-        );
-    });
-
-    it('zeigt Determinante und Verlauf', () => {
-        click('[data-mat-action=detA]');
-        expect(text('.result-scalar')).toBe('-2');
-        expect(text('#history')).toContain('det(A)-2');
-        click('#clearHistory');
-        expect(text('#history')).toContain('Noch keine');
-    });
-
-    it('nennt den Grund eines Fehlers', () => {
-        fillMatrix('A', ['1', '2', '2', '4']);
-        click('[data-mat-action=invA]');
-        expect(text('#result')).toContain('singulär');
-        fillMatrix('A', ['1', 'abc', '2', '4']);
-        click('[data-mat-action=add]');
-        expect(text('#result')).toContain('A, Zeile 1, Spalte 2');
-        click('#downloadA');
-        expect(downloads).toHaveLength(0);
-    });
-
-    it('ändert Größe und Inhalt der Matrizen', () => {
-        query<HTMLInputElement>('#rowsA').value = '99';
-        query<HTMLInputElement>('#colsA').value = '1';
-        click('[data-mat-action=resize]');
-        expect(cells('A')).toEqual(['1', '3', '0', '0', '0', '0', '0', '0']);
-        click('[data-mat-action=swap]');
-        expect(cells('A')).toEqual(['1', '0', '0', '1']);
-        expect(cells('B')).toHaveLength(8);
-        click('[data-mat-action=random]');
-        expect(cells('A').every((value) => Math.abs(Number(value)) <= 9)).toBe(true);
-        click('[data-mat-action=identity]');
-        expect(cells('A')).toEqual(['1', '0', '0', '1']);
-    });
-
-    it('übernimmt Ergebnisse, exportiert CSV und nimmt Tastenfeldeingaben an', async () => {
-        fillMatrix('A', ['123456789,5', '0', '0', '1']);
-        click('[data-mat-action=transA]');
-        click('.result-actions button:last-child');
-        expect(cells('B')[0]).toBe('123456789.5');
-        click('#downloadB');
-        expect(downloads[0]?.name).toBe('matrix-B.csv');
-        expect(await downloads[0]?.blob.text()).toBe('123456789.5,0\r\n0,1');
-
-        click('.btn[data-value="7"]');
-        const cell = query<HTMLInputElement>('#matrixA td:nth-child(2) input');
-        cell.focus();
-        cell.select();
-        click('.btn[data-value="7"]');
-        expect(cells('A')[1]).toBe('7');
-        click('#execute');
-        click('#clear');
-        expect(text('#result')).toBe('');
     });
 });
 

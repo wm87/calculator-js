@@ -41,7 +41,19 @@ export default defineConfig(
             'no-restricted-globals': ['error', 'document', 'window', 'localStorage'],
             'no-restricted-imports': [
                 'error',
-                { patterns: [{ group: ['**/ui/**', '**/views/**', '**/plot/**'] }] },
+                {
+                    patterns: [
+                        {
+                            group: [
+                                '**/ui/**',
+                                '**/views/**',
+                                '**/plot/**',
+                                '**/fractal/**',
+                                '**/*-view.ts',
+                            ],
+                        },
+                    ],
+                },
             ],
         },
     },

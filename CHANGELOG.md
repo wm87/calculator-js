@@ -4,6 +4,7 @@
 
 ### Neu
 
+- MAT ist komplett neu: exakte Bruchrechnung, vier Matrizen, Ausdrücke wie `2A·B⁻¹ − 3E`, Rang, Zeilenstufenform, Kern, LU, QR, Eigenwerte und -vektoren, Gleichungssysteme, Rechenweg, Einfügen aus Tabellenkalkulationen sowie Kopieren als Tabelle oder LaTeX.
 - Modus FRAC: Fractal-Viewer für Mandelbrot, Julia, Burning Ship und Tricorn mit Zoom, Farbpaletten, ausgewählten Orten, Vollbild und PNG-Export.
 
 ### Behoben
@@ -14,7 +15,7 @@
 - Trigonometrie in DEG ist für Vielfache von 30° exakt; `tan(3690)` ist undefiniert statt 1,3·10¹⁴.
 - PLOT: `log` ist wie auf dem Tastenfeld dekadisch, `ln` funktioniert, Kurven behalten ihre Farbe, Nullstellen sind sichtbar, Polstellen sitzen an der richtigen Stelle, Zoomen und Verschieben funktionieren.
 - Die Modus-Kürzel auf dem Startbildschirm sind auch im hellen Theme lesbar.
-- MAT nennt den Grund eines Fehlers und deutet ungültige Zellen nicht mehr als 0.
+- MAT zeigt Ergebnisse sofort sichtbar statt außerhalb des Bildausschnitts, nennt den Grund eines Fehlers und deutet ungültige Zellen nicht mehr als 0.
 - Das Tastenfeld schreibt in PLOT, MAT und CONV in das sichtbare Feld statt in ein verborgenes.
 
 ### Geändert

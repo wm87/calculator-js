@@ -1,10 +1,10 @@
 import { requireElement } from './ui/dom.ts';
 import { createIntro } from './ui/intro.ts';
 import { deleteBackward, insertText, setText } from './ui/text-field.ts';
+import { enableTabKeys, markSelectedTab } from './ui/tabs.ts';
 import { setupTheme } from './ui/theme.ts';
 import { createConverterView } from './views/converter.ts';
 import { createLazyView } from './views/lazy.ts';
-import { createMatrixView } from './views/matrix.ts';
 import { createNumberBaseView } from './views/number-base.ts';
 import { createStandardView } from './views/standard.ts';
 import { createTrigonometryView } from './views/trigonometry.ts';
@@ -37,7 +37,9 @@ export function startApp(): void {
     const context: ViewContext = { display, submenu, session };
     const views: Readonly<Record<ViewId, View>> = {
         view0: createStandardView(context),
-        view1: createMatrixView(),
+        view1: createLazyView('view1', 'Matrizenrechner', async () =>
+            (await import('./matrix/matrix-view.ts')).createMatrixView(context),
+        ),
         view2: createNumberBaseView(context),
         view3: createLazyView('view3', 'Plot', async () =>
             (await import('./plot/plot-view.ts')).createPlotView(context),
@@ -67,15 +69,14 @@ export function startApp(): void {
         for (const section of wrapper.querySelectorAll<HTMLElement>('.view-content')) {
             if (section.id !== HOME) section.hidden = section.id !== id;
         }
-        for (const tab of tabs) {
-            const isSelected = tab.dataset['target'] === id;
-            tab.setAttribute('aria-selected', String(isSelected));
-            tab.tabIndex = isSelected ? 0 : -1;
-            if (isSelected) wrapper.setAttribute('aria-labelledby', tab.id);
+        const tab = tabs.find(({ dataset }) => dataset['target'] === id);
+        if (tab !== undefined) {
+            markSelectedTab(tabs, tab);
+            wrapper.setAttribute('aria-labelledby', tab.id);
         }
 
         submenu.hidden = true;
-        submenu.classList.remove('plot-submenu');
+        submenu.className = '';
         submenu.replaceChildren();
         syncLayout();
         views[id].activate();
@@ -111,24 +112,13 @@ export function startApp(): void {
         if (field !== null) edit(field);
     };
 
-    tabs.forEach((tab, index) => {
+    enableTabKeys(tabs);
+    for (const tab of tabs) {
         tab.addEventListener('click', () => {
             const id = tab.dataset['target'];
             if (id !== undefined && Object.hasOwn(views, id)) showView(id as ViewId);
         });
-        tab.addEventListener('keydown', (event) => {
-            const target = {
-                ArrowRight: tabs[(index + 1) % tabs.length],
-                ArrowLeft: tabs.at(index - 1),
-                Home: tabs[0],
-                End: tabs.at(-1),
-            }[event.key];
-            if (target === undefined) return;
-            event.preventDefault();
-            target.focus();
-            target.click();
-        });
-    });
+    }
 
     for (const key of keypad.querySelectorAll<HTMLButtonElement>('.btn[data-value]')) {
         key.addEventListener('click', () => {

@@ -1,5 +1,51 @@
 /* CONV (#view5) */
 
+#view5 {
+    padding: 8px 12px 8px 8px;
+    overflow: hidden scroll;
+    background-image: radial-gradient(
+        circle at 100% 0%,
+        rgba(37, 99, 235, 0.06),
+        transparent 12rem
+    );
+    scrollbar-color: #475569 #e2e8f0;
+    scrollbar-gutter: stable;
+
+    /* Safari vor 18.2 kennt `scrollbar-color` nicht. */
+    &::-webkit-scrollbar {
+        width: 12px;
+    }
+
+    &::-webkit-scrollbar-track {
+        background: #e2e8f0;
+    }
+
+    &::-webkit-scrollbar-thumb {
+        border: 2px solid #e2e8f0;
+        border-radius: 6px;
+        background: #475569;
+    }
+
+    & h1,
+    & h2 {
+        letter-spacing: 0.02em;
+    }
+
+    & h1 {
+        color: var(--rh-muted);
+        text-align: center;
+        text-transform: uppercase;
+    }
+
+    & .box-mat {
+        padding: 0.65rem;
+        border: 1px solid var(--rh-border);
+        border-radius: 8px;
+        background: var(--rh-surface);
+        box-shadow: var(--rh-shadow);
+    }
+}
+
 #view5 h1 {
     margin: 0 0 0.5rem;
     font-size: 1.15rem;

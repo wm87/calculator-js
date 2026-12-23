@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
-import { openTab, test } from './test.ts';
+import { expectAccessible, openTab, settle, test } from './test.ts';
 
 const plot = async (page: Page, expression: string) => {
     await openTab(page, 'PLOT');
@@ -100,6 +100,20 @@ test('behandelt eingegebenes Markup als Text', async ({ page }) => {
     await expect(page.locator('img')).toHaveCount(0);
 });
 
+test('passt bei jeder Fensterhöhe vollständig ins Fenster', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Fenstergrößen am Desktop');
+    for (const height of [600, 720, 820, 821, 860, 900, 1000]) {
+        await page.setViewportSize({ width: 1000, height });
+        for (const tab of ['STD', 'MAT', 'BIN', 'PLOT', 'TRIG', 'CONV', 'FRAC']) {
+            await openTab(page, tab);
+            const bottom = await page
+                .locator('#execute')
+                .evaluate((key) => key.getBoundingClientRect().bottom);
+            expect(bottom, `${tab} bei ${height} px`).toBeLessThanOrEqual(height);
+        }
+    }
+});
+
 test('lässt sich aus- und wieder einschalten', async ({ page }) => {
     await plot(page, 'x');
     await page.locator('#power').click();
@@ -117,7 +131,12 @@ const populate: Readonly<Record<string, (page: Page) => Promise<void>>> = {
             await page.locator('#execute').click();
         }
     },
-    MAT: (page) => page.locator('[data-mat-action="invA"]').click(),
+    MAT: async (page) => {
+        for (const operation of ['eigen', 'inverse']) {
+            await page.locator(`[data-matrix-operation="${operation}"]`).click();
+        }
+        for (const details of await page.locator('#view1 summary').all()) await details.click();
+    },
     BIN: (page) => page.locator('#display').fill('182'),
     PLOT: async (page) => {
         await plot(page, 'x^3-x');
@@ -130,10 +149,6 @@ const populate: Readonly<Record<string, (page: Page) => Promise<void>>> = {
         await page.getByRole('button', { name: 'Julia wählen' }).click();
     },
 };
-
-/** Farbübergänge müssen abgeschlossen sein, sonst misst axe Zwischentöne. */
-const settle = (page: Page) =>
-    page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));
 
 test.describe('Barrierefreiheit', () => {
     for (const theme of ['dark', 'light'] as const) {
@@ -153,20 +168,7 @@ test.describe('Barrierefreiheit', () => {
                 if (theme === 'light') await page.locator('#theme-toggle').click();
                 await openTab(page, tab);
                 await prepare(page);
-                await settle(page);
-
-                const { violations } = await new AxeBuilder({ page })
-                    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-                    .analyze();
-                const summary = violations.map(
-                    ({ id, nodes }) => `${id}: ${nodes.map((n) => n.target.join(' ')).join(', ')}`,
-                );
-                expect(summary).toEqual([]);
-
-                const overflow = await page.evaluate(
-                    () => document.documentElement.scrollWidth - window.innerWidth,
-                );
-                expect(overflow).toBeLessThanOrEqual(0);
+                await expectAccessible(page);
             });
         }
     }

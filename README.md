@@ -12,15 +12,15 @@ _Screenshot der laufenden Anwendung im STD-Modus._
 
 ## Showcase
 
-| Modus    | Im Alltag                                                                | Beispiel                                             |
-| -------- | ------------------------------------------------------------------------ | ---------------------------------------------------- |
-| **STD**  | Ausdruck eingeben, Ergebnis übernehmen und mit ANS weiterrechnen         | `2 + 3 × 4` → `14`; anschließend `+ 5` → `19`        |
-| **MAT**  | Matrizen anlegen, transformieren und algebraisch auswerten               | `A = [[1, 2], [3, 4]]` → `det(A) = −2`               |
-| **BIN**  | Dezimal-, Binär-, Oktal- und Hexadezimalwerte direkt vergleichen         | `182₁₀` → `10110110₂` · `266₈` · `B6₁₆`              |
-| **PLOT** | Funktionen plotten, untersuchen, Werte inspizieren und Daten exportieren | `x^2` im Intervall `[-10, 10]`                       |
-| **TRIG** | Trigonometrische Funktionen im DEG- oder RAD-Modus berechnen             | `sin(30)` im DEG-Modus → `0.5`                       |
-| **CONV** | Werte zwischen Einheiten umrechnen – live bei jeder Eingabe              | `1 km` → `1000 m`                                    |
-| **FRAC** | Mandelbrot-, Julia- und verwandte Mengen erkunden                        | „Tiefe Spirale“ bei 650-millionenfacher Vergrößerung |
+| Modus    | Im Alltag                                                                | Beispiel                                                |
+| -------- | ------------------------------------------------------------------------ | ------------------------------------------------------- |
+| **STD**  | Ausdruck eingeben, Ergebnis übernehmen und mit ANS weiterrechnen         | `2 + 3 × 4` → `14`; anschließend `+ 5` → `19`           |
+| **MAT**  | Exakt mit Matrizen rechnen, zerlegen und Gleichungssysteme lösen         | `A = [[1, 2], [3, 4]]` → `A⁻¹ = [[−2, 1], [3/2, −1/2]]` |
+| **BIN**  | Dezimal-, Binär-, Oktal- und Hexadezimalwerte direkt vergleichen         | `182₁₀` → `10110110₂` · `266₈` · `B6₁₆`                 |
+| **PLOT** | Funktionen plotten, untersuchen, Werte inspizieren und Daten exportieren | `x^2` im Intervall `[-10, 10]`                          |
+| **TRIG** | Trigonometrische Funktionen im DEG- oder RAD-Modus berechnen             | `sin(30)` im DEG-Modus → `0.5`                          |
+| **CONV** | Werte zwischen Einheiten umrechnen – live bei jeder Eingabe              | `1 km` → `1000 m`                                       |
+| **FRAC** | Mandelbrot-, Julia- und verwandte Mengen erkunden                        | „Tiefe Spirale“ bei 650-millionenfacher Vergrößerung    |
 
 ### Die sieben Modi im Rechner
 
@@ -36,8 +36,8 @@ Jeder Screenshot zeigt den ausgewählten Modus, das zugehörige Rechnerdisplay u
       </td>
       <td align="center" width="50%">
         <h4>MAT · Matrizen</h4>
-        <img src="docs/images/fx-007-mat.png" alt="MAT-Modus mit Matrixoperationen und dem angezeigten Ergebnis det(A) = −2" width="100%">
-        <p>Matrixoperationen und Determinante: Für <code>A = [[1, 2], [3, 4]]</code> gilt <code>det(A) = −2</code>.</p>
+        <img src="docs/images/fx-007-mat.png" alt="MAT-Modus: Die Inverse einer Matrix als exakte Brüche, dazu Determinante und aufgeklappter Rechenweg" width="100%">
+        <p>Exakte Brüche statt Rundung, auf Wunsch mit Rechenweg: <code>A⁻¹</code> für <code>A = [[1, 2], [3, 4]]</code>.</p>
       </td>
     </tr>
     <tr>
@@ -77,7 +77,11 @@ Jeder Screenshot zeigt den ausgewählten Modus, das zugehörige Rechnerdisplay u
 ### Ein Instrument, sieben Arbeitsmodi
 
 - **STD – Standardrechnung:** Klammern, Punkt-vor-Strich, implizite Multiplikation, Vorzeichen, Potenzen, Wurzeln, Logarithmen, Konstanten `π` und `e` sowie Prozent-, Quadrat-, Kubik- und Fakultätsoperatoren im Ausdruckskern. Verlauf und ANS unterstützen Folgerechnungen.
-- **MAT – Matrizen:** Matrizen von 1×1 bis 8×8 dimensionieren, addieren, subtrahieren, multiplizieren, transponieren, Determinanten berechnen und Inversen bilden. Einheitsmatrix, Zufallswerte, Verlauf und CSV-Export sind integriert.
+- **MAT – Matrizen:** Bis zu vier Matrizen (1×1 bis 8×8) in Ausdrücken wie `2A·B⁻¹ − 3E` verknüpfen. Gerechnet wird exakt mit Brüchen, umschaltbar auf Dezimalzahlen.
+    - **Funktionen:** Determinante, Inverse, Transponierte, Rang, Spur, Zeilenstufenform, Kern, LU- und QR-Zerlegung, Eigenwerte mit Eigenvektoren (irrationale mit Wurzel, etwa `(5 + √33)/2`), Norm, Kondition und Gleichungssysteme `A·x = B` samt Lösungsraum.
+    - **Rechenweg:** Zeilenumformungen Schritt für Schritt für Determinante, Inverse, Rang, Zeilenstufenform, LU und Gleichungssysteme.
+    - **Eingabe:** Zellen nehmen auch `1/3`, `√2` oder `sin(30)` an. Pfeiltasten und `=` führen durch die Zellen, Tabellen lassen sich aus Tabellenkalkulationen einfügen.
+    - **Ausgabe:** Ergebnisse in einer Matrix speichern, als Tabelle oder LaTeX kopieren oder als CSV sichern.
 - **BIN – Zahlensysteme:** Ganze Zahlen zwischen Dezimal, Binär, Oktal und Hexadezimal umrechnen. Die vier Darstellungen werden gleichzeitig angezeigt; ein Wechsel der aktiven Basis rechnet die Eingabe um. Beliebig große Ganzzahlen bleiben exakt.
 - **PLOT – Funktionsanalyse:** Bis zu fünf Funktionen mit Semikolon oder Zeilenumbruch trennen. Graphen per Mausrad oder Fingergeste zoomen und verschieben (Doppelklick setzt zurück), einen x-Wert inspizieren, Ableitungen und Analysewerte anzeigen sowie die berechneten Reihen als CSV exportieren.
 - **TRIG – Trigonometrie:** Sinus, Kosinus und Tangens, inverse und hyperbolische Funktionen. Der Winkelmodus DEG/RAD wird berücksichtigt; undefinierte Tangenswerte werden gemeldet.
@@ -158,7 +162,9 @@ src/
   app.ts                   Verbindet Tastenfeld, Moduswahl und Ein/Aus-Zustand
   core/                    Reine Rechenlogik ohne DOM-Zugriff
     expression/            Tokenizer, Parser und mathematische Funktionen
+    matrix/                Brüche, Elimination, Eigenwerte und Matrix-Ausdrücke
   views/                   Ein Modul je Modus, alle mit derselben View-Schnittstelle
+  matrix/                  Matrizenrechner: Eingabeblätter und Ergebnisse (nachgeladen)
   plot/                    Plot-Ansicht, Chart.js-Anbindung und Analysetabellen (nachgeladen)
   fractal/                 Fraktal-Ansicht, Renderer, Worker und Gesten (nachgeladen)
   ui/                      DOM-Helfer, Theme, Intro und Textfelder
@@ -172,7 +178,8 @@ e2e/                       Browser- und Barrierefreiheitstests (Playwright, axe)
 - **Fehler:** Erwartete Fehler sind `CalculatorError` mit deutscher Meldung. Alles andere gilt als Programmfehler und wird nicht verschluckt.
 - **Styles:** Themeabhängige Farben stehen nur in `styles/tokens.css`. Cascade Layers (`base`, `components`, `views`) legen den Vorrang fest, siehe `styles/index.css`.
 - **Sicherheit:** Die Oberfläche entsteht ohne HTML-Strings. Der Build trägt eine strikte Content-Security-Policy mit Trusted Types.
-- **Nachladen:** PLOT mit Chart.js und mathjs sowie FRAC werden erst beim ersten Öffnen geladen.
+- **Matrizen:** Alle Verfahren sind über einem Zahlbereich formuliert und laufen exakt mit Brüchen oder, sobald irrationale Zahlen vorkommen, mit Gleitkommazahlen. Eigenwerte sind Nullstellen des exakten charakteristischen Polynoms. Zufallstests prüfen Gesetze wie `A·A⁻¹ = E` und `A·v = λ·v`.
+- **Nachladen:** MAT, PLOT mit Chart.js und mathjs sowie FRAC werden erst beim ersten Öffnen geladen.
 - **Fraktale:** Web Worker berechnen das Bild blockweise mit 64-Bit-Zahlen. Bis es scharf ist, zeigt der Renderer das mitbewegte letzte Bild, deshalb bleibt die Bedienung flüssig.
 - **Datenhaltung:** Kein Server und keine Konten. Nur die Theme-Einstellung wird lokal gespeichert.
 
@@ -180,6 +187,7 @@ e2e/                       Browser- und Barrierefreiheitstests (Playwright, axe)
 
 - Für den Produktionsbuild werden moderne Browser mit ES2022-Unterstützung vorausgesetzt.
 - Plot-Analysen sind numerische Näherungen innerhalb des gewählten Intervalls; sie ersetzen keinen symbolischen Beweis.
+- MAT rechnet mit irrationalen Einträgen wie `√2` gerundet. QR-Zerlegung, Norm und Kondition sind immer gerundet.
 - FRAC vergrößert bis etwa zum Billionenfachen; tiefer reicht die Genauigkeit von 64-Bit-Zahlen nicht.
 - Temperaturwerte unterhalb des absoluten Nullpunkts werden abgewiesen.
 

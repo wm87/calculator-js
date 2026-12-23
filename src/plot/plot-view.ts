@@ -234,7 +234,7 @@ export function createPlotView({ submenu, session }: ViewContext): View {
                 { class: 'plot-top-right' },
                 h(
                     'div',
-                    { class: 'plot-switch', role: 'group', 'aria-label': 'Plot-Ansicht' },
+                    { class: 'segmented', role: 'group', 'aria-label': 'Plot-Ansicht' },
                     ...tabButtons,
                 ),
                 button('CSV', exportCsv, {
