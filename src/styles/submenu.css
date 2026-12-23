@@ -13,6 +13,8 @@
     color: var(--submenu-text);
 
     & button {
+        /* Schmale Zeichen wie ⇄ sind je nach Schrift keine 24 Pixel breit. */
+        min-width: 28px;
         height: 30px;
         padding: 0 10px;
         border: 0;
