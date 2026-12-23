@@ -6,7 +6,7 @@
         <meta name="theme-color" content="#10131a" />
         <meta
             name="description"
-            content="Wissenschaftlicher Taschenrechner im Browser: Standardrechnung, Matrizen, Zahlensysteme, Funktionsplotter, Trigonometrie und Einheiten."
+            content="Wissenschaftlicher Taschenrechner im Browser: Standardrechnung, Matrizen, Zahlensysteme, Funktionsplotter, Trigonometrie, Einheiten und Fraktale."
         />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <title>FX-007 · Scientific Calculator</title>
@@ -47,7 +47,7 @@
                     </div>
                     <h1 class="boot-title">Scientific Instrument</h1>
                     <p class="boot-subtitle">
-                        Numerik, Lineare Algebra, Basen, Plot &amp; Einheiten
+                        Numerik, Lineare Algebra, Basen, Plot, Einheiten &amp; Fraktale
                     </p>
                     <div class="boot-modules" role="list">
                         <div class="boot-module" role="listitem">
@@ -68,6 +68,9 @@
                         <div class="boot-module" role="listitem">
                             <code>CONV</code><span>Konverter</span>
                         </div>
+                        <div class="boot-module" role="listitem">
+                            <code>FRAC</code><span>Fraktale</span>
+                        </div>
                     </div>
                     <div class="boot-progress" aria-hidden="true">
                         <div class="boot-progress-bar"></div>
@@ -77,10 +80,13 @@
                 <section id="view1" class="view-content" hidden></section>
                 <section id="view2" class="view-content" hidden></section>
                 <section id="view3" class="view-content" hidden>
-                    <p data-plot-status role="status" hidden></p>
+                    <p class="view-status" data-plot-status role="status" hidden></p>
                 </section>
                 <section id="view4" class="view-content" hidden></section>
                 <section id="view5" class="view-content" hidden></section>
+                <section id="view6" class="view-content" hidden>
+                    <p class="view-status" role="status" hidden></p>
+                </section>
 
                 <div class="textarea-wrapper">
                     <label for="display" class="sr-only">Eingabe und Ergebnis</label>
@@ -162,6 +168,17 @@
                         aria-selected="false"
                     >
                         CONV
+                    </button>
+                    <button
+                        type="button"
+                        class="switchView"
+                        id="tab-view6"
+                        data-target="view6"
+                        aria-controls="content-wrapper"
+                        role="tab"
+                        aria-selected="false"
+                    >
+                        FRAC
                     </button>
                 </div>
 

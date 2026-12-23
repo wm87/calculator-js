@@ -28,19 +28,6 @@
         grid-area: analyse;
     }
 
-    & input {
-        width: 100%;
-        min-width: 48px;
-        height: 30px;
-        padding: 0 6px;
-        border: 1px solid #475569;
-        border-radius: 6px;
-        background: #ffffff;
-        color: #0f172a;
-        font-family: var(--font-mono);
-        font-size: 0.8rem;
-    }
-
     & [data-plot-expr] {
         grid-area: expr;
         min-width: 0;
@@ -79,18 +66,6 @@
     border-radius: 6px;
     border: 1px solid var(--rh-border);
     background: var(--rh-surface);
-}
-
-[data-plot-status] {
-    margin: auto;
-    padding: 0.75rem 1rem;
-    border: 1px solid #fca5a5;
-    border-radius: 0.5rem;
-    background: #fef2f2;
-    color: #991b1b;
-    font-size: 0.85rem;
-    line-height: 1.38;
-    text-align: center;
 }
 
 .plot-top-bar {

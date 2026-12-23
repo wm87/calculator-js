@@ -39,7 +39,11 @@ export function requireElement<T extends Element>(
 }
 
 export function downloadCsv(content: string, filename: string): void {
-    const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }));
+    downloadFile(new Blob([content], { type: 'text/csv;charset=utf-8' }), filename);
+}
+
+export function downloadFile(content: Blob, filename: string): void {
+    const url = URL.createObjectURL(content);
     h('a', { href: url, download: filename }).click();
     URL.revokeObjectURL(url);
 }

@@ -2,7 +2,7 @@
 
 Ein wissenschaftlicher Taschenrechner für den Browser – entwickelt als kompaktes, responsives Instrument für numerische Berechnungen, lineare Algebra, Zahlensysteme, Funktionsanalyse und Einheitenumrechnung.
 
-Die Oberfläche bündelt sechs Arbeitsmodi in einem konsistenten Bedienkonzept. Berechnungen laufen clientseitig; es ist kein Backend erforderlich.
+Die Oberfläche bündelt sieben Arbeitsmodi in einem konsistenten Bedienkonzept. Berechnungen laufen clientseitig; es ist kein Backend erforderlich.
 
 <p align="center">
   <img src="docs/images/fx-007-calculator.png" alt="FX-007 Taschenrechner mit der Beispielrechnung 2 + 3 × 4 = 14" width="100%">
@@ -12,16 +12,17 @@ _Screenshot der laufenden Anwendung im STD-Modus._
 
 ## Showcase
 
-| Modus    | Im Alltag                                                                | Beispiel                                      |
-| -------- | ------------------------------------------------------------------------ | --------------------------------------------- |
-| **STD**  | Ausdruck eingeben, Ergebnis übernehmen und mit ANS weiterrechnen         | `2 + 3 × 4` → `14`; anschließend `+ 5` → `19` |
-| **MAT**  | Matrizen anlegen, transformieren und algebraisch auswerten               | `A = [[1, 2], [3, 4]]` → `det(A) = −2`        |
-| **BIN**  | Dezimal-, Binär-, Oktal- und Hexadezimalwerte direkt vergleichen         | `182₁₀` → `10110110₂` · `266₈` · `B6₁₆`       |
-| **PLOT** | Funktionen plotten, untersuchen, Werte inspizieren und Daten exportieren | `x^2` im Intervall `[-10, 10]`                |
-| **TRIG** | Trigonometrische Funktionen im DEG- oder RAD-Modus berechnen             | `sin(30)` im DEG-Modus → `0.5`                |
-| **CONV** | Werte zwischen Einheiten umrechnen – live bei jeder Eingabe              | `1 km` → `1000 m`                             |
+| Modus    | Im Alltag                                                                | Beispiel                                             |
+| -------- | ------------------------------------------------------------------------ | ---------------------------------------------------- |
+| **STD**  | Ausdruck eingeben, Ergebnis übernehmen und mit ANS weiterrechnen         | `2 + 3 × 4` → `14`; anschließend `+ 5` → `19`        |
+| **MAT**  | Matrizen anlegen, transformieren und algebraisch auswerten               | `A = [[1, 2], [3, 4]]` → `det(A) = −2`               |
+| **BIN**  | Dezimal-, Binär-, Oktal- und Hexadezimalwerte direkt vergleichen         | `182₁₀` → `10110110₂` · `266₈` · `B6₁₆`              |
+| **PLOT** | Funktionen plotten, untersuchen, Werte inspizieren und Daten exportieren | `x^2` im Intervall `[-10, 10]`                       |
+| **TRIG** | Trigonometrische Funktionen im DEG- oder RAD-Modus berechnen             | `sin(30)` im DEG-Modus → `0.5`                       |
+| **CONV** | Werte zwischen Einheiten umrechnen – live bei jeder Eingabe              | `1 km` → `1000 m`                                    |
+| **FRAC** | Mandelbrot-, Julia- und verwandte Mengen erkunden                        | „Tiefe Spirale“ bei 650-millionenfacher Vergrößerung |
 
-### Die sechs Modi im Rechner
+### Die sieben Modi im Rechner
 
 Jeder Screenshot zeigt den ausgewählten Modus, das zugehörige Rechnerdisplay und eine aussagekräftige Beispielrechnung.
 
@@ -63,10 +64,17 @@ Jeder Screenshot zeigt den ausgewählten Modus, das zugehörige Rechnerdisplay u
         <p>Live-Umrechnung zwischen Einheiten: <code>0 °C = 32 °F</code>. Kategorien und Einheiten lassen sich direkt wechseln.</p>
       </td>
     </tr>
+    <tr>
+      <td align="center" colspan="2">
+        <h4>FRAC · Fraktale</h4>
+        <img src="docs/images/fx-007-frac.png" alt="FRAC-Modus mit einer Spirale aus der Mandelbrot-Menge in 1040-facher Vergrößerung" width="50%">
+        <p>Stufenlos in Fraktale hineinzoomen; hier die „Dreifachspirale“ in der Mandelbrot-Menge.</p>
+      </td>
+    </tr>
   </tbody>
 </table>
 
-### Ein Instrument, sechs Arbeitsmodi
+### Ein Instrument, sieben Arbeitsmodi
 
 - **STD – Standardrechnung:** Klammern, Punkt-vor-Strich, implizite Multiplikation, Vorzeichen, Potenzen, Wurzeln, Logarithmen, Konstanten `π` und `e` sowie Prozent-, Quadrat-, Kubik- und Fakultätsoperatoren im Ausdruckskern. Verlauf und ANS unterstützen Folgerechnungen.
 - **MAT – Matrizen:** Matrizen von 1×1 bis 8×8 dimensionieren, addieren, subtrahieren, multiplizieren, transponieren, Determinanten berechnen und Inversen bilden. Einheitsmatrix, Zufallswerte, Verlauf und CSV-Export sind integriert.
@@ -74,12 +82,13 @@ Jeder Screenshot zeigt den ausgewählten Modus, das zugehörige Rechnerdisplay u
 - **PLOT – Funktionsanalyse:** Bis zu fünf Funktionen mit Semikolon oder Zeilenumbruch trennen. Graphen per Mausrad oder Fingergeste zoomen und verschieben (Doppelklick setzt zurück), einen x-Wert inspizieren, Ableitungen und Analysewerte anzeigen sowie die berechneten Reihen als CSV exportieren.
 - **TRIG – Trigonometrie:** Sinus, Kosinus und Tangens, inverse und hyperbolische Funktionen. Der Winkelmodus DEG/RAD wird berücksichtigt; undefinierte Tangenswerte werden gemeldet.
 - **CONV – Einheiten:** Länge, Masse, Temperatur, Geschwindigkeit, Datenmengen, Fläche, Volumen, Zeit, Druck, Energie, Leistung und Drehmoment. Der Konverter aktualisiert das Ergebnis live, unterstützt Einheitenwechsel und ANS-Übernahme und protokolliert Umrechnungen.
+- **FRAC – Fraktale:** Mandelbrot, Julia, Burning Ship und Tricorn mit Mausrad, Ziehen, Fingergesten oder Tastatur erkunden (Pfeiltasten, `+`, `−`, `0`). „Julia wählen“ macht einen Punkt der Mandelbrot-Menge zur Konstante der Julia-Menge. Dazu Farbpaletten, Detailgrad, ausgewählte Orte, Vollbild und PNG-Export.
 
 ### Bedienung und Gestaltung
 
 - Dunkles und helles Theme mit aufeinander abgestimmten Rechner-, Display- und Tastenfarben.
 - Responsives Layout für Desktop- und schmale Viewports.
-- Das Tastenfeld schreibt in das aktive Feld des Modus, auch in PLOT, MAT und CONV. Die Modi lassen sich mit den Pfeiltasten wechseln.
+- Das Tastenfeld schreibt in das aktive Feld des Modus, auch in PLOT, MAT, CONV und FRAC. Die Modi lassen sich mit den Pfeiltasten wechseln.
 - Tastatureingabe im Display; `Enter` löst die Rechnung aus. `AC` löscht die Eingabe, `⌫` entfernt Zeichen.
 - Im STD-Modus lässt sich mit den Pfeiltasten durch den Verlauf navigieren.
 - `e` ist die Eulersche Zahl, ein großes `E` der Zehnerexponent: `2e+3` ≈ 8,44, `2E+3` = 2000.
@@ -151,6 +160,7 @@ src/
     expression/            Tokenizer, Parser und mathematische Funktionen
   views/                   Ein Modul je Modus, alle mit derselben View-Schnittstelle
   plot/                    Plot-Ansicht, Chart.js-Anbindung und Analysetabellen (nachgeladen)
+  fractal/                 Fraktal-Ansicht, Renderer, Worker und Gesten (nachgeladen)
   ui/                      DOM-Helfer, Theme, Intro und Textfelder
   styles/                  Design-Tokens, Grundgerüst und ein Stylesheet je Modus
 tests/                     Unit-, Property- und Integrationstests (Vitest)
@@ -162,13 +172,15 @@ e2e/                       Browser- und Barrierefreiheitstests (Playwright, axe)
 - **Fehler:** Erwartete Fehler sind `CalculatorError` mit deutscher Meldung. Alles andere gilt als Programmfehler und wird nicht verschluckt.
 - **Styles:** Themeabhängige Farben stehen nur in `styles/tokens.css`. Cascade Layers (`base`, `components`, `views`) legen den Vorrang fest, siehe `styles/index.css`.
 - **Sicherheit:** Die Oberfläche entsteht ohne HTML-Strings. Der Build trägt eine strikte Content-Security-Policy mit Trusted Types.
-- **Plot-Modul:** Chart.js und mathjs werden erst geladen, wenn der PLOT-Modus geöffnet wird.
+- **Nachladen:** PLOT mit Chart.js und mathjs sowie FRAC werden erst beim ersten Öffnen geladen.
+- **Fraktale:** Web Worker berechnen das Bild blockweise mit 64-Bit-Zahlen. Bis es scharf ist, zeigt der Renderer das mitbewegte letzte Bild, deshalb bleibt die Bedienung flüssig.
 - **Datenhaltung:** Kein Server und keine Konten. Nur die Theme-Einstellung wird lokal gespeichert.
 
 ## Grenzen und Hinweise
 
 - Für den Produktionsbuild werden moderne Browser mit ES2022-Unterstützung vorausgesetzt.
 - Plot-Analysen sind numerische Näherungen innerhalb des gewählten Intervalls; sie ersetzen keinen symbolischen Beweis.
+- FRAC vergrößert bis etwa zum Billionenfachen; tiefer reicht die Genauigkeit von 64-Bit-Zahlen nicht.
 - Temperaturwerte unterhalb des absoluten Nullpunkts werden abgewiesen.
 
 ## Lizenz

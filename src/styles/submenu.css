@@ -43,6 +43,19 @@
         }
     }
 
+    & :is(input, select) {
+        width: 100%;
+        min-width: 48px;
+        height: 30px;
+        padding: 0 6px;
+        border: 1px solid #475569;
+        border-radius: 6px;
+        background: #ffffff;
+        color: #0f172a;
+        font-family: var(--font-mono);
+        font-size: 0.8rem;
+    }
+
     & .sub-btn {
         flex: 1 1 64px;
         min-width: 0;

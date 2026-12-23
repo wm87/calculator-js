@@ -23,7 +23,7 @@ const DEFAULT_MAX = '10';
 const format = (value: number): string => formatNumber(value, 6);
 
 export function createPlotView({ submenu, session }: ViewContext): View {
-    const status = requireElement('[data-plot-status]', HTMLElement);
+    const status = requireElement('#view3 > [role="status"]', HTMLElement);
     let analyses: readonly PlotAnalysis[] = [];
     let functions: readonly PlotFunction[] = [];
     let chart: PlotChart | null = null;

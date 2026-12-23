@@ -3,9 +3,9 @@ import { createIntro } from './ui/intro.ts';
 import { deleteBackward, insertText, setText } from './ui/text-field.ts';
 import { setupTheme } from './ui/theme.ts';
 import { createConverterView } from './views/converter.ts';
+import { createLazyView } from './views/lazy.ts';
 import { createMatrixView } from './views/matrix.ts';
 import { createNumberBaseView } from './views/number-base.ts';
-import { createLazyPlotView } from './views/plot.ts';
 import { createStandardView } from './views/standard.ts';
 import { createTrigonometryView } from './views/trigonometry.ts';
 import type { Session, View, ViewContext, ViewId } from './views/view.ts';
@@ -19,6 +19,7 @@ const VIEW_LAYOUTS: Readonly<Record<Exclude<ViewId, typeof HOME>, 'display' | 'p
     view3: 'panel',
     view4: 'display',
     view5: 'panel',
+    view6: 'panel',
 };
 
 /** Verbindet Tastenfeld, Moduswahl und Ein/Aus-Zustand mit den einzelnen Modi. */
@@ -38,9 +39,14 @@ export function startApp(): void {
         view0: createStandardView(context),
         view1: createMatrixView(),
         view2: createNumberBaseView(context),
-        view3: createLazyPlotView(context),
+        view3: createLazyView('view3', 'Plot', async () =>
+            (await import('./plot/plot-view.ts')).createPlotView(context),
+        ),
         view4: createTrigonometryView(context),
         view5: createConverterView(context),
+        view6: createLazyView('view6', 'Fraktal', async () =>
+            (await import('./fractal/fractal-view.ts')).createFractalView(context),
+        ),
     };
 
     let isOn = false;

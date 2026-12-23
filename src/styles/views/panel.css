@@ -74,6 +74,19 @@
     }
 }
 
+/* Lade- und Fehlermeldungen von PLOT und FRAC */
+.view-status {
+    margin: auto;
+    padding: 0.75rem 1rem;
+    border: 1px solid #fca5a5;
+    border-radius: 0.5rem;
+    background: #fef2f2;
+    color: #991b1b;
+    font-size: 0.85rem;
+    line-height: 1.38;
+    text-align: center;
+}
+
 .history-empty {
     color: #64748b;
     font-size: 0.8rem;

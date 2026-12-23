@@ -137,13 +137,13 @@ describe('Start und Gerät', () => {
 
     it('bedient die Modi mit den Pfeiltasten', () => {
         press(query('#tab-view0'), 'ArrowLeft');
-        expect(document.activeElement?.id).toBe('tab-view5');
-        expect(query('#view5').hidden).toBe(false);
-        press(query('#tab-view5'), 'ArrowRight');
+        expect(document.activeElement?.id).toBe('tab-view6');
+        expect(query('#view6').hidden).toBe(false);
+        press(query('#tab-view6'), 'ArrowRight');
         expect(query('#tab-view0').getAttribute('aria-selected')).toBe('true');
-        expect(query('#tab-view5').tabIndex).toBe(-1);
+        expect(query('#tab-view6').tabIndex).toBe(-1);
         press(query('#tab-view0'), 'End');
-        press(query('#tab-view5'), 'Home');
+        press(query('#tab-view6'), 'Home');
         press(query('#tab-view0'), 'a');
         expect(document.activeElement?.id).toBe('tab-view0');
     });

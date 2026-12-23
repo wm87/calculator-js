@@ -1,21 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { openTab, test } from './test.ts';
 
-/** Jeder Test schlägt fehl, wenn die Seite Fehler oder CSP-Verstöße meldet. */
-const test = base.extend<{ page: Page }>({
-    page: async ({ page }, use) => {
-        const problems: string[] = [];
-        page.on('pageerror', (error) => problems.push(error.message));
-        page.on('console', (message) => {
-            if (message.type() === 'error') problems.push(message.text());
-        });
-        await page.goto('/');
-        await use(page);
-        expect(problems).toEqual([]);
-    },
-});
-
-const openTab = (page: Page, name: string) => page.getByRole('tab', { name }).click();
 const plot = async (page: Page, expression: string) => {
     await openTab(page, 'PLOT');
     await page.getByLabel('Funktionskurve').fill(expression);
@@ -123,39 +109,68 @@ test('lässt sich aus- und wieder einschalten', async ({ page }) => {
     await expect(page.getByRole('log')).toBeVisible();
 });
 
-for (const theme of ['dark', 'light'] as const) {
-    test(`ist in allen Modi barrierefrei und passt in das Fenster (${theme})`, async ({ page }) => {
-        if (theme === 'light') await page.locator('#theme-toggle').click();
-        const empty = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
-        expect(empty.violations).toEqual([]);
-        for (const tab of ['STD', 'MAT', 'BIN', 'PLOT', 'TRIG', 'CONV']) {
-            await openTab(page, tab);
-            if (tab === 'STD') {
-                await page.locator('#display').fill('1+1');
-                await page.locator('#execute').click();
-                await page.locator('#display').fill('1÷0');
-                await page.locator('#execute').click();
-            }
-            if (tab === 'PLOT') {
-                await plot(page, 'x^3-x');
-                await page.locator('[data-plot-analyse]').click();
-            }
-            const { violations } = await new AxeBuilder({ page })
-                .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-                .analyze();
-            const summary = violations.map(
-                ({ id, nodes }) =>
-                    `${tab} ${id}: ${nodes.map((n) => n.target.join(' ')).join(', ')}`,
-            );
-            expect.soft(summary).toEqual([]);
-
-            const overflow = await page.evaluate(
-                () => document.documentElement.scrollWidth - window.innerWidth,
-            );
-            expect(overflow).toBeLessThanOrEqual(0);
+/** Bringt jeden Modus in einen Zustand, der möglichst viele Elemente zeigt. */
+const populate: Readonly<Record<string, (page: Page) => Promise<void>>> = {
+    STD: async (page) => {
+        for (const expression of ['1+1', '1÷0']) {
+            await page.locator('#display').fill(expression);
+            await page.locator('#execute').click();
         }
-    });
-}
+    },
+    MAT: (page) => page.locator('[data-mat-action="invA"]').click(),
+    BIN: (page) => page.locator('#display').fill('182'),
+    PLOT: async (page) => {
+        await plot(page, 'x^3-x');
+        await page.locator('[data-plot-analyse]').click();
+    },
+    TRIG: (page) => page.locator('#display').fill('tan(90)'),
+    CONV: (page) => page.locator('[data-conv-swap]').click(),
+    FRAC: async (page) => {
+        await page.locator('#fractal-canvas[aria-busy="false"]').waitFor();
+        await page.getByRole('button', { name: 'Julia wählen' }).click();
+    },
+};
+
+/** Farbübergänge müssen abgeschlossen sein, sonst misst axe Zwischentöne. */
+const settle = (page: Page) =>
+    page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));
+
+test.describe('Barrierefreiheit', () => {
+    for (const theme of ['dark', 'light'] as const) {
+        test(`leerer Verlauf ist lesbar (${theme})`, async ({ page }) => {
+            if (theme === 'light') await page.locator('#theme-toggle').click();
+            await settle(page);
+            const { violations } = await new AxeBuilder({ page })
+                .withRules(['color-contrast'])
+                .analyze();
+            expect(violations).toEqual([]);
+        });
+
+        for (const [tab, prepare] of Object.entries(populate)) {
+            test(`${tab} ist barrierefrei und passt in das Fenster (${theme})`, async ({
+                page,
+            }) => {
+                if (theme === 'light') await page.locator('#theme-toggle').click();
+                await openTab(page, tab);
+                await prepare(page);
+                await settle(page);
+
+                const { violations } = await new AxeBuilder({ page })
+                    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+                    .analyze();
+                const summary = violations.map(
+                    ({ id, nodes }) => `${id}: ${nodes.map((n) => n.target.join(' ')).join(', ')}`,
+                );
+                expect(summary).toEqual([]);
+
+                const overflow = await page.evaluate(
+                    () => document.documentElement.scrollWidth - window.innerWidth,
+                );
+                expect(overflow).toBeLessThanOrEqual(0);
+            });
+        }
+    }
+});
 
 test.describe('Startbildschirm', () => {
     test.use({ contextOptions: { reducedMotion: 'no-preference' } });

@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### Neu
+
+- Modus FRAC: Fractal-Viewer für Mandelbrot, Julia, Burning Ship und Tricorn mit Zoom, Farbpaletten, ausgewählten Orten, Vollbild und PNG-Export.
+
 ### Behoben
 
 - ANS und weiterverwendete Ergebnisse mit Exponent wurden falsch gelesen: `Ans+1` ergab nach `1e+21` rund 24,7.

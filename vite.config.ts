@@ -9,6 +9,7 @@ const CONTENT_SECURITY_POLICY = [
     "base-uri 'none'",
     "form-action 'none'",
     "require-trusted-types-for 'script'",
+    'trusted-types fx-007-worker',
 ].join('; ');
 
 /** Nur im Build: Der Dev-Server injiziert für HMR Inline-Styles und WebSocket-Verbindungen. */
@@ -37,8 +38,8 @@ export default defineConfig({
         coverage: {
             provider: 'v8',
             include: ['src/**/*.ts'],
-            // Chart.js braucht ein echtes Canvas; dieser Teil wird mit Playwright geprüft.
-            exclude: ['src/main.ts', 'src/plot/**'],
+            // Diese Ansichten brauchen ein echtes Canvas und werden mit Playwright geprüft.
+            exclude: ['src/main.ts', 'src/plot/**', 'src/fractal/**'],
             reporter: ['text', 'lcov', 'html'],
             thresholds: { statements: 95, branches: 90, functions: 95, lines: 95 },
         },
