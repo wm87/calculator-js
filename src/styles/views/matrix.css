@@ -375,7 +375,6 @@
 /* Untermenü: Ausdruck und zwei Reihen Operationen */
 #submenu.matrix-submenu {
     display: grid;
-    max-height: none;
 }
 
 .matrix-expression {

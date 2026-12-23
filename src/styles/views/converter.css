@@ -107,16 +107,22 @@
     align-items: center;
 }
 
-#view5 button {
-    border-radius: 8px;
-}
+#view5 :is(.conv-units, .conv-value) button {
+    height: 36px;
+    padding: 0 0.7rem;
+    border: 1px solid #94a3b8;
+    border-radius: 7px;
+    background: var(--rh-surface);
+    color: var(--rh-text);
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
 
-#view5 .conv-units button {
-    padding: 0.35rem 0.55rem;
-}
-
-#view5 .conv-value button {
-    padding: 0.45rem 0.65rem;
+    &:hover {
+        border-color: var(--rh-accent);
+        color: var(--rh-accent-hover);
+    }
 }
 
 #view5 .conv-value input {

@@ -128,6 +128,39 @@ test('passt bei jeder Fensterhöhe vollständig ins Fenster', async ({ page, isM
     }
 });
 
+test('schneidet im Untermenü keine Taste ab', async ({ page, isMobile }) => {
+    const sizes = isMobile
+        ? [
+              [320, 568],
+              [375, 667],
+              [412, 839],
+          ]
+        : [
+              [521, 600],
+              [1000, 720],
+              [1000, 900],
+          ];
+    for (const [width = 0, height = 0] of sizes) {
+        await page.setViewportSize({ width, height });
+        for (const tab of ['MAT', 'BIN', 'PLOT', 'TRIG', 'FRAC']) {
+            await openTab(page, tab);
+            const menu = page.locator('#submenu');
+            await expect(menu.getByRole('button').first()).toBeVisible();
+            const clipped = await menu.evaluate((element) => {
+                const { bottom } = element.getBoundingClientRect();
+                return [...element.querySelectorAll('button')]
+                    .filter(
+                        (key) =>
+                            key.getBoundingClientRect().bottom > bottom ||
+                            key.scrollWidth > key.clientWidth,
+                    )
+                    .map((key) => key.textContent);
+            });
+            expect(clipped, `${tab} bei ${width} × ${height} px`).toEqual([]);
+        }
+    }
+});
+
 test('lässt sich aus- und wieder einschalten', async ({ page }) => {
     await plot(page, 'x');
     await page.locator('#power').click();

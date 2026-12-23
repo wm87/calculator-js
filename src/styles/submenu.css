@@ -56,17 +56,17 @@
         font-size: 0.8rem;
     }
 
+    /* Höchstens sechs Tasten je Reihe, auf jeder Breite. */
     & .sub-btn {
-        flex: 1 1 64px;
+        flex: 1 1 14%;
         min-width: 0;
+        padding-inline: 2px;
     }
 }
 
 @media (max-width: 520px) {
     #submenu {
         flex: 0 0 auto;
-        max-height: 96px;
-        overflow-y: auto;
     }
 }
 
@@ -74,9 +74,7 @@
     #submenu {
         flex: 0 0 auto;
         gap: 4px;
-        max-height: 82px;
         padding: 5px;
-        overflow-y: auto;
 
         & button {
             height: 29px;

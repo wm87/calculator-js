@@ -18,6 +18,7 @@
 - PLOT: `log` ist wie auf dem Tastenfeld dekadisch, `ln` funktioniert, Kurven behalten ihre Farbe, Nullstellen sind sichtbar, Polstellen sitzen an der richtigen Stelle, Zoomen und Verschieben funktionieren.
 - Die Modus-Kürzel auf dem Startbildschirm sind auch im hellen Theme lesbar.
 - MAT zeigt Ergebnisse sofort sichtbar statt außerhalb des Bildausschnitts, nennt den Grund eines Fehlers und deutet ungültige Zellen nicht mehr als 0.
+- TRIG zeigt auf dem Handy alle Tasten; `sinh`, `cosh` und `tanh` waren abgeschnitten.
 - Das Tastenfeld schreibt in PLOT, MAT und CONV in das sichtbare Feld statt in ein verborgenes.
 
 ### Geändert
