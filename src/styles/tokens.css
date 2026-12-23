@@ -1,244 +1,277 @@
 /*
- * Design-Tokens. Reihenfolge: dunkel, dunkel auf schmalen Bildschirmen, hell, hell auf schmalen
- * Bildschirmen. Das helle Theme überschreibt damit auch die Anpassungen für schmale Bildschirme.
+ * Design-Tokens. Reihenfolge: dunkel, hell. Alle Farben der Oberfläche stehen hier; die Styles der
+ * Komponenten und Modi benutzen nur Namen.
  */
 
 :root {
+    color-scheme: dark;
+
     --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
     --font-mono: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace;
 
     /* Allgemein */
-    --text: #f1f5f9;
-    --text-muted: #94a3b8;
+    --text: #eef3fb;
+    --text-muted: #9aabc4;
     --accent: #3b82f6;
-    --accent-soft: rgba(59, 130, 246, 0.16);
-    --focus-ring: #60a5fa;
-    --line: rgba(148, 163, 184, 0.22);
-    --line-subtle: rgba(148, 163, 184, 0.18);
+    --accent-soft: rgba(59, 130, 246, 0.2);
+    --lamp: #f7c548;
+    --focus-ring: #7db4ff;
+    --line: rgba(148, 163, 184, 0.2);
 
     /* Seite */
-    --page-bg: #0a0f18;
+    --page-bg: #060a11;
+    --page-art: url('../assets/page-art-dark.svg');
     --page-glow:
-        radial-gradient(ellipse at 12% 52%, rgba(39, 78, 126, 0.24), transparent 34rem),
-        linear-gradient(115deg, rgba(5, 9, 15, 0.12), rgba(8, 14, 23, 0.2));
-    --page-art-filter: brightness(1.5);
-    --page-art-opacity: 0.84;
+        radial-gradient(ellipse 46rem 40rem at 50% 50%, rgba(37, 99, 235, 0.16), transparent),
+        radial-gradient(ellipse at 100% 0%, rgba(34, 211, 238, 0.06), transparent 40rem);
 
-    /* Gehäuse */
+    /* Gehäuse: gebürstetes Graphit mit gefasster Kante */
     --chassis-bg:
-        linear-gradient(145deg, rgba(255, 255, 255, 0.025), transparent 28%),
-        linear-gradient(180deg, #1a1e27 0%, #11141a 100%);
+        repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.013) 0 1px, transparent 1px 3px),
+        linear-gradient(168deg, #323a47 0%, #1d232d 16%, #141920 58%, #0d1016 100%);
+    --chassis-border: #3d4756;
     --chassis-shadow:
-        0 32px 80px rgba(0, 0, 0, 0.48), 0 8px 22px rgba(0, 0, 0, 0.28),
-        inset 0 1px 0 rgba(255, 255, 255, 0.09);
-    --header-bg: rgba(7, 10, 14, 0.62);
-    --header-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    --toggle-bg: #262e3a;
-    --toggle-bg-hover: #323d4d;
-    --toggle-border: #3d495c;
-    --toggle-text: #f8fafc;
-    --toggle-icon-fill: var(--toggle-bg);
+        0 0 0 1px #04060a, 0 44px 90px rgba(0, 0, 0, 0.62), 0 12px 28px rgba(0, 0, 0, 0.42),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -2px 1px rgba(0, 0, 0, 0.55),
+        inset 1px 0 0 rgba(255, 255, 255, 0.045), inset -1px 0 0 rgba(255, 255, 255, 0.045);
+    --engraving: 0 -1px 0 rgba(0, 0, 0, 0.75), 0 1px 0 rgba(255, 255, 255, 0.07);
+    --cell-bg: #1d1522;
+    --cell-face: linear-gradient(160deg, #4b3350, #2a1c33 55%, #38243f);
+    --cell-line: rgba(255, 214, 170, 0.18);
+    --toggle-bg: linear-gradient(180deg, #2b323e, #1d232c);
+    --toggle-border: #4a5565;
+    --toggle-text: #eef3fb;
+    --toggle-icon-fill: #232a34;
 
-    /* Anzeige */
-    --screen-bg:
-        radial-gradient(circle at 100% 0%, rgba(59, 130, 246, 0.08), transparent 16rem),
-        linear-gradient(180deg, #111827, #0b1220);
-    --screen-border: rgba(148, 163, 184, 0.26);
-    --display-bg: #111827;
-    --display-text: #f8fafc;
-    --entry-bg: #151c28;
-    --input-bg: #0b1220;
-    --input-text: #e8eef7;
-    --error-bg: #3b1820;
-    --error-text: #fecaca;
+    /* Bildschirm in seiner Einfassung */
+    --bezel: #07090d;
+    --bezel-edge: rgba(255, 255, 255, 0.1);
+    --display-bg: #0d1420;
+    --display-text: #eef3fb;
+    --entry-bg: #111a28;
+    --input-bg: #080e18;
+    --input-text: #f4f8ff;
+    --input-border: #42536d;
 
     /* Startbildschirm */
     --intro-bg:
-        radial-gradient(circle at 100% 0%, rgba(59, 130, 246, 0.15), transparent 14rem),
-        linear-gradient(180deg, #172235, #111827);
-    --intro-text: #e5edf7;
-    --intro-meta: #9dc1ff;
-    --intro-code: #9dc1ff;
-    --intro-card-bg: rgba(255, 255, 255, 0.055);
-    --intro-track: rgba(148, 163, 184, 0.22);
+        radial-gradient(circle at 88% 8%, rgba(59, 130, 246, 0.22), transparent 17rem),
+        linear-gradient(180deg, #101a2b, #0a111d);
+    --intro-text: #c4d2e6;
+    --intro-strong: #f4f8ff;
+    --intro-code: #8fb9ff;
+    --intro-curve: #4f8df7;
+    --intro-track: rgba(148, 163, 184, 0.2);
 
-    /* Rechenverlauf */
-    --tape-bg: #111827;
-    --tape-header-bg: #1b2638;
-    --tape-header-text: #dbe7f7;
-    --tape-hint: #94a3b8;
-    --tape-item-bg: #172235;
-    --tape-item-bg-hover: #1d3152;
-    --tape-item-text: #f8fafc;
-    --tape-latest-border: #1d4ed8;
-    --tape-expression: #e5edf7;
-    --tape-result: #e5edf7;
+    /* Flächen der Modi */
+    --panel-bg: #0d1420;
+    --panel-surface: #131c2b;
+    --panel-raised: #1b2637;
+    --panel-hover: #223049;
+    --panel-highlight: #182843;
+    --panel-border: #33435b;
+    --panel-line: #243146;
+    --panel-control: #4d607d;
+    --panel-text: #e9f0fa;
+    --panel-quiet: #a5b5cb;
+    --panel-link: #93bfff;
+    --panel-accent: #2563eb;
+    --panel-accent-edge: #6b9ffb;
+    --panel-accent-soft: rgba(96, 165, 250, 0.18);
+    --panel-on-accent: #ffffff;
+    --panel-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    --good-text: #7fe3ab;
+    --good-bg: #10291d;
+    --good-border: #2f6b4c;
+    --warn-text: #fdc27c;
+    --warn-bg: #2e2010;
+    --warn-border: #a2691f;
+    --bad-text: #fdb0b0;
+    --bad-bg: #33161c;
+    --bad-border: #8a3a44;
 
-    /* Trigonometrie */
-    --trig-bg:
-        radial-gradient(circle at 100% 0%, rgba(96, 165, 250, 0.12), transparent 13rem),
-        linear-gradient(180deg, #172235, #111827);
-    --trig-label: #aebbd0;
-    --trig-expression: #cbd5e1;
-    --trig-result-bg: rgba(37, 99, 235, 0.14);
-    --trig-result-border: rgba(96, 165, 250, 0.42);
-    --trig-result-text: #f8fafc;
-    --trig-error-bg: rgba(185, 28, 28, 0.16);
-    --trig-error-border: rgba(248, 113, 113, 0.55);
-
-    /* Zahlensysteme */
-    --base-status: #94a3b8;
+    /* Graphen; Reihenfolge der Funktionen */
+    --chart-paper: #0f1826;
+    --chart-text: #dbe6f5;
+    --chart-axis: #8295b0;
+    --chart-grid: rgba(148, 163, 184, 0.16);
+    --chart-1: #60a5fa;
+    --chart-2: #fb7185;
+    --chart-3: #2dd4bf;
+    --chart-4: #fbbf24;
+    --chart-5: #c4a1ff;
+    --chart-zero: #4ade80;
+    --chart-high: #f87171;
+    --chart-low: #7ab8ff;
+    --chart-turn: #fb923c;
+    --chart-pole: #c4a1ff;
+    --chart-area: rgba(96, 165, 250, 0.26);
 
     /* Untermenü */
-    --submenu-bg: #18202a;
-    --submenu-border: rgba(234, 179, 8, 0.5);
-    --submenu-text: #cbd5e1;
-    --submenu-key-bg: #262f3b;
-    --submenu-key-bg-hover: #334155;
-    --submenu-key-text: #f8fafc;
-    --submenu-key-pressed-border: var(--line-subtle);
+    --submenu-bg: rgba(5, 8, 13, 0.42);
+    --submenu-border: rgba(148, 163, 184, 0.18);
+    --submenu-text: #c9d6e8;
+    --submenu-key-bg: linear-gradient(180deg, #2a323f, #20262f);
+    --submenu-key-bg-hover: linear-gradient(180deg, #364152, #29313d);
+    --submenu-key-edge: #0c0f14;
+    --submenu-key-text: #e6eefa;
 
-    /* Tastenfeld */
-    --keypad-line: rgba(148, 163, 184, 0.1);
-    --key-bg: #262e3a;
-    --key-bg-hover: #323d4d;
-    --key-border: rgba(148, 163, 184, 0.16);
-    --key-border-hover: var(--accent);
-    --key-text: #f8fafc;
-    --key-special-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 3px 8px rgba(0, 0, 0, 0.12);
-    --key-shadow: var(--key-special-shadow);
-    --key-function-bg: #1e2530;
-    --key-operator-bg: linear-gradient(145deg, #243550, #17253a);
-    --key-operator-bg-hover: #1e3a69;
-    --key-operator-border: #2b4c85;
-    --key-equal-bg-hover: #1d4ed8;
-    --key-equal-border: #3b82f6;
-    --tab-active-bg: #f8c84a;
-    --tab-active-border: #e5a90b;
-    --tab-active-text: #0f172a;
-    --tab-active-shadow: 0 4px 12px rgba(248, 200, 74, 0.16);
-}
-
-@media (max-width: 520px) {
-    :root {
-        --chassis-bg: linear-gradient(180deg, #111827 0, #090d14 100%);
-        --key-bg: #171f2c;
-        --key-special-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 2px 5px rgba(0, 0, 0, 0.22);
-        --key-function-bg: #202939;
-    }
+    /* Tasten: Oberseite, Kante darunter, Schrift */
+    --key-light: rgba(255, 255, 255, 0.15);
+    --key-shadow: rgba(0, 0, 0, 0.42);
+    --key-digit-bg: linear-gradient(180deg, #434c5b, #303845);
+    --key-digit-edge: #12161c;
+    --key-digit-text: #ffffff;
+    --key-function-bg: linear-gradient(180deg, #272e39, #1b2028);
+    --key-function-edge: #090b0f;
+    --key-function-text: #cfdcef;
+    --key-operator-bg: linear-gradient(180deg, #2f4c7d, #213659);
+    --key-operator-edge: #0c1629;
+    --key-operator-text: #e4eeff;
+    --key-equal-bg: linear-gradient(180deg, #2f6fe8, #1b4fc6);
+    --key-equal-edge: #0d2a70;
+    --key-power-text: #86e7b2;
+    --key-clear-bg: linear-gradient(180deg, #b0482f, #8a321f);
+    --key-clear-edge: #45160c;
+    --key-delete-bg: linear-gradient(180deg, #6e4436, #533127);
+    --key-delete-edge: #26130d;
+    --key-warm-text: #fff3ee;
+    --tab-slot: rgba(3, 5, 9, 0.5);
+    --tab-slot-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 255, 255, 0.06);
+    --tab-text: #b4c3d8;
+    --tab-active-bg: linear-gradient(180deg, #fbd368, #efb52f);
+    --tab-active-text: #1a1405;
+    --tab-active-shadow: 0 0 14px rgba(247, 197, 72, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
 [data-theme='light'] {
+    color-scheme: light;
+
     /* Allgemein */
-    --text: #0f172a;
-    --text-muted: #475569;
+    --text: #111a2b;
+    --text-muted: #4a5a70;
     --accent: #1d4ed8;
-    --accent-soft: rgba(29, 78, 216, 0.12);
+    --accent-soft: rgba(29, 78, 216, 0.14);
+    --lamp: #b45309;
     --focus-ring: #1d4ed8;
-    --line: #cbd5e1;
-    --line-subtle: #cbd5e1;
+    --line: #c6d0dd;
 
     /* Seite */
-    --page-bg: #e8edf4;
+    --page-bg: #e9eef5;
+    --page-art: url('../assets/page-art-light.svg');
     --page-glow:
-        radial-gradient(ellipse at 12% 52%, rgba(59, 96, 151, 0.08), transparent 34rem),
-        linear-gradient(115deg, rgba(246, 249, 253, 0.08), rgba(232, 237, 244, 0.16));
-    --page-art-filter: none;
-    --page-art-opacity: 0.9;
+        radial-gradient(ellipse 46rem 40rem at 50% 50%, rgba(255, 255, 255, 0.75), transparent),
+        radial-gradient(ellipse at 100% 0%, rgba(59, 130, 246, 0.08), transparent 40rem);
 
-    /* Gehäuse */
-    --chassis-bg: linear-gradient(180deg, #f8fafc, #e5ebf3);
+    /* Gehäuse: helles, gebürstetes Aluminium */
+    --chassis-bg:
+        repeating-linear-gradient(90deg, rgba(15, 23, 42, 0.012) 0 1px, transparent 1px 3px),
+        linear-gradient(168deg, #ffffff 0%, #eef2f7 18%, #dfe6ef 62%, #cdd6e2 100%);
+    --chassis-border: #b4c0d0;
     --chassis-shadow:
-        0 24px 60px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.08),
-        inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    --header-bg: #f8fafc;
-    --header-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    --toggle-bg: #ffffff;
-    --toggle-bg-hover: #f8fafc;
-    --toggle-border: #94a3b8;
-    --toggle-text: #0f172a;
+        0 0 0 1px rgba(255, 255, 255, 0.6), 0 40px 80px rgba(30, 45, 75, 0.26),
+        0 10px 24px rgba(30, 45, 75, 0.14), inset 0 1px 0 #ffffff,
+        inset 0 -2px 1px rgba(30, 45, 75, 0.16);
+    --engraving: 0 1px 0 rgba(255, 255, 255, 0.95);
+    --cell-bg: #3a2b3d;
+    --cell-face: linear-gradient(160deg, #6f4f73, #453050 55%, #5b3f61);
+    --cell-line: rgba(255, 226, 196, 0.3);
+    --toggle-bg: linear-gradient(180deg, #ffffff, #edf1f6);
+    --toggle-border: #8a99ae;
+    --toggle-text: #111a2b;
     --toggle-icon-fill: transparent;
 
-    /* Anzeige */
-    --screen-bg: linear-gradient(180deg, #f8fafc, #e8eef6);
-    --screen-border: #c5d0df;
-    --display-bg: #edf3fa;
-    --display-text: #0f172a;
-    --entry-bg: #dce5ef;
+    /* Bildschirm in seiner Einfassung */
+    --bezel: #2a3341;
+    --bezel-edge: rgba(255, 255, 255, 0.9);
+    --display-bg: #f4f7fb;
+    --display-text: #111a2b;
+    --entry-bg: #e3eaf3;
     --input-bg: #ffffff;
-    --input-text: #0f172a;
-    --error-bg: #fef2f2;
-    --error-text: #991b1b;
+    --input-text: #0b1322;
+    --input-border: #8a99ae;
 
     /* Startbildschirm */
     --intro-bg:
-        radial-gradient(circle at 100% 0%, rgba(59, 130, 246, 0.12), transparent 14rem),
-        linear-gradient(180deg, #f8fafc, #e8eef6);
-    --intro-text: #334155;
-    --intro-meta: #475569;
+        radial-gradient(circle at 88% 8%, rgba(59, 130, 246, 0.16), transparent 17rem),
+        linear-gradient(180deg, #fbfdff, #e9eff7);
+    --intro-text: #3f4d62;
+    --intro-strong: #0f172a;
     --intro-code: #1d4ed8;
-    --intro-card-bg: #ffffff;
+    --intro-curve: #2563eb;
     --intro-track: #cbd5e1;
 
-    /* Rechenverlauf */
-    --tape-bg: #f8fafc;
-    --tape-header-bg: #e2e8f0;
-    --tape-header-text: #334155;
-    --tape-hint: #64748b;
-    --tape-item-bg: #ffffff;
-    --tape-item-bg-hover: #eff6ff;
-    --tape-item-text: #0f172a;
-    --tape-latest-border: #cbd5e1;
-    --tape-expression: #475569;
-    --tape-result: #0f172a;
+    /* Flächen der Modi */
+    --panel-bg: #f4f7fb;
+    --panel-surface: #ffffff;
+    --panel-raised: #edf2f8;
+    --panel-hover: #e3edfd;
+    --panel-highlight: #ecf3ff;
+    --panel-border: #c9d3e0;
+    --panel-line: #e1e8f1;
+    --panel-control: #8a99ae;
+    --panel-text: #0f172a;
+    --panel-quiet: #475569;
+    --panel-link: #1d4ed8;
+    --panel-accent: #2563eb;
+    --panel-accent-edge: #1d4ed8;
+    --panel-accent-soft: rgba(37, 99, 235, 0.12);
+    --panel-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    --good-text: #166534;
+    --good-bg: #f0fdf4;
+    --good-border: #86c5a0;
+    --warn-text: #9a3412;
+    --warn-bg: #fff7ed;
+    --warn-border: #f0a95f;
+    --bad-text: #991b1b;
+    --bad-bg: #fef2f2;
+    --bad-border: #f1a3a3;
 
-    /* Trigonometrie */
-    --trig-bg:
-        radial-gradient(circle at 100% 0%, rgba(37, 99, 235, 0.07), transparent 13rem),
-        linear-gradient(180deg, #ffffff, #f1f5f9);
-    --trig-label: #475569;
-    --trig-expression: #475569;
-    --trig-result-bg: #eff6ff;
-    --trig-result-border: #bfdbfe;
-    --trig-result-text: #0f172a;
-    --trig-error-bg: #fef2f2;
-    --trig-error-border: #fecaca;
-
-    /* Zahlensysteme */
-    --base-status: #334155;
+    /* Graphen */
+    --chart-paper: #ffffff;
+    --chart-text: #0f172a;
+    --chart-axis: #475569;
+    --chart-grid: rgba(15, 23, 42, 0.12);
+    --chart-1: #2563eb;
+    --chart-2: #e11d48;
+    --chart-3: #0d9488;
+    --chart-4: #b45309;
+    --chart-5: #7c3aed;
+    --chart-zero: #15803d;
+    --chart-high: #dc2626;
+    --chart-low: #1d4ed8;
+    --chart-turn: #c2410c;
+    --chart-pole: #7c3aed;
+    --chart-area: rgba(37, 99, 235, 0.2);
 
     /* Untermenü */
-    --submenu-bg: #e8eef6;
-    --submenu-border: #cbd5e1;
-    --submenu-text: #1e293b;
-    --submenu-key-bg: #ffffff;
-    --submenu-key-bg-hover: #ffffff;
-    --submenu-key-text: #1e293b;
-    --submenu-key-pressed-border: #2563eb;
+    --submenu-bg: rgba(255, 255, 255, 0.5);
+    --submenu-border: #c3cedd;
+    --submenu-text: #26334a;
+    --submenu-key-bg: linear-gradient(180deg, #ffffff, #f1f5fa);
+    --submenu-key-bg-hover: linear-gradient(180deg, #f3f7ff, #e4edfb);
+    --submenu-key-edge: #b7c3d3;
+    --submenu-key-text: #1c293e;
 
-    /* Tastenfeld */
-    --keypad-line: #d6deea;
-    --key-bg: #ffffff;
-    --key-bg-hover: #ffffff;
-    --key-border: #cbd5e1;
-    --key-border-hover: #cbd5e1;
-    --key-text: #1e293b;
-    --key-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 5px rgba(15, 23, 42, 0.08);
-    --key-function-bg: #ffffff;
-    --key-operator-bg: #ffffff;
-    --key-operator-bg-hover: #ffffff;
-    --key-operator-border: #cbd5e1;
-    --key-equal-bg-hover: #1e40af;
-    --key-equal-border: #1e40af;
-    --tab-active-bg: #facc15;
-    --tab-active-border: #ca8a04;
-    --tab-active-text: #0f172a;
-    --tab-active-shadow: var(--key-shadow);
-}
-
-@media (max-width: 520px) {
-    [data-theme='light'] {
-        --chassis-bg: linear-gradient(180deg, #f1f5f9, #dce5ef);
-    }
+    /* Tasten */
+    --key-light: #ffffff;
+    --key-shadow: rgba(30, 45, 75, 0.16);
+    --key-digit-bg: linear-gradient(180deg, #ffffff, #f3f6fa);
+    --key-digit-edge: #aebbcd;
+    --key-digit-text: #0f172a;
+    --key-function-bg: linear-gradient(180deg, #e6ecf4, #d8e0ea);
+    --key-function-edge: #98a7bb;
+    --key-function-text: #22304a;
+    --key-operator-bg: linear-gradient(180deg, #dce8fd, #c8d9f8);
+    --key-operator-edge: #8ba6d3;
+    --key-operator-text: #173c94;
+    --key-equal-edge: #12358c;
+    --key-power-text: #11603a;
+    --key-clear-edge: #6a2414;
+    --key-delete-bg: linear-gradient(180deg, #8b5a49, #704537);
+    --key-delete-edge: #452a21;
+    --tab-slot: rgba(120, 138, 165, 0.24);
+    --tab-slot-shadow: inset 0 1px 3px rgba(30, 45, 75, 0.22), 0 1px 0 #ffffff;
+    --tab-text: #34435a;
+    --tab-active-shadow: 0 1px 3px rgba(120, 80, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }

@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <meta name="theme-color" content="#10131a" />
+        <meta name="theme-color" content="#1d232d" />
         <meta
             name="description"
             content="Wissenschaftlicher Taschenrechner im Browser: Ableitungen und Integrale mit Rechenweg, exakte Matrizen, Funktionsplotter, Zahlensysteme, Trigonometrie, Einheiten und Fraktale."
@@ -45,6 +45,9 @@
                     <span class="brand-name">FX-007</span>
                     <span class="brand-model">Scientific</span>
                 </div>
+                <div class="solar-cell" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span>
+                </div>
                 <button
                     id="theme-toggle"
                     type="button"
@@ -61,40 +64,46 @@
                 <div id="off" class="off-content" hidden></div>
 
                 <section id="view0" class="view-content boot-screen" aria-label="Systemstart">
+                    <svg class="boot-curve" viewBox="0 0 240 90" aria-hidden="true">
+                        <path
+                            pathLength="1"
+                            d="M0 45C6 5 14 5 22 45S38 78 46 45 60 18 68 45 82 65 90 45 104 32 112 45 126 54 134 45 148 40 156 45 170 48 178 45H240"
+                        />
+                    </svg>
                     <div class="boot-header">
                         <span class="boot-badge">SYS BOOT</span>
-                        <span class="boot-meta">FX-007 // REV 2.6</span>
+                        <span class="boot-meta">FX-007 // REV 3.0</span>
                     </div>
                     <h1 class="boot-title">Scientific Instrument</h1>
-                    <p class="boot-subtitle">
-                        Numerik, Lineare Algebra, Analysis, Basen, Plot, Einheiten &amp; Fraktale
-                    </p>
-                    <div class="boot-modules" role="list">
-                        <div class="boot-module" role="listitem">
-                            <code>STD</code><span>Standard &amp; Tape</span>
-                        </div>
-                        <div class="boot-module" role="listitem">
-                            <code>MAT</code><span>Matrix Pro</span>
-                        </div>
-                        <div class="boot-module" role="listitem">
-                            <code>BIN</code><span>Basen &amp; Logik</span>
-                        </div>
-                        <div class="boot-module" role="listitem">
-                            <code>PLOT</code><span>Funktionsplotter</span>
-                        </div>
-                        <div class="boot-module" role="listitem">
-                            <code>ANA</code><span>Ableiten &amp; Integrieren</span>
-                        </div>
-                        <div class="boot-module" role="listitem">
-                            <code>TRIG</code><span>Trigonometrie</span>
-                        </div>
-                        <div class="boot-module" role="listitem">
-                            <code>CONV</code><span>Konverter</span>
-                        </div>
-                        <div class="boot-module" role="listitem">
-                            <code>FRAC</code><span>Fraktale</span>
-                        </div>
-                    </div>
+                    <ul class="boot-modules">
+                        <li>
+                            <span><b>M</b>atrizen &amp; Eigenwerte</span><code>MAT</code>
+                        </li>
+                        <li>
+                            <span><b>A</b>bleiten mit Rechenweg</span><code>ANA</code>
+                        </li>
+                        <li>
+                            <span><b>T</b>rigonometrie</span><code>TRIG</code>
+                        </li>
+                        <li>
+                            <span><b>T</b>erme &amp; Gleichungen</span><code>STD</code>
+                        </li>
+                        <li>
+                            <span><b>H</b>ex, Bits &amp; IEEE 754</span><code>BIN</code>
+                        </li>
+                        <li>
+                            <span><b>I</b>ntegrale mit Beweis</span><code>ANA</code>
+                        </li>
+                        <li>
+                            <span><b>A</b>symptoten &amp; Graphen</span><code>PLOT</code>
+                        </li>
+                        <li>
+                            <span><b>S</b>elbstähnliche Mengen</span><code>FRAC</code>
+                        </li>
+                        <li>
+                            <span><b>W</b>andeln von Einheiten</span><code>CONV</code>
+                        </li>
+                    </ul>
                     <div class="boot-progress" aria-hidden="true">
                         <div class="boot-progress-bar"></div>
                     </div>
@@ -103,12 +112,16 @@
                 <section id="view1" class="view-content" hidden>
                     <p class="view-status" role="status" hidden></p>
                 </section>
-                <section id="view2" class="view-content" hidden></section>
+                <section id="view2" class="view-content" hidden>
+                    <p class="view-status" role="status" hidden></p>
+                </section>
                 <section id="view3" class="view-content" hidden>
                     <p class="view-status" data-plot-status role="status" hidden></p>
                 </section>
                 <section id="view4" class="view-content" hidden></section>
-                <section id="view5" class="view-content" hidden></section>
+                <section id="view5" class="view-content" hidden>
+                    <p class="view-status" role="status" hidden></p>
+                </section>
                 <section id="view6" class="view-content" hidden>
                     <p class="view-status" role="status" hidden></p>
                 </section>

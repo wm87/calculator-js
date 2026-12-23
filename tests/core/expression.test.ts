@@ -168,8 +168,8 @@ describe('ANS', () => {
     });
 
     it('macht Verlaufseinträge selbsterklärend und erneut berechenbar', () => {
-        expect(describeWithAns('Ans+ANS', 2)).toBe('(2)+(2)');
-        expect(evaluate(describeWithAns('Ans×2', 1e21))).toBe(2e21);
+        expect(describeWithAns('Ans+ANS', '2')).toBe('(2)+(2)');
+        expect(evaluate(describeWithAns('Ans×2', '1E+21'))).toBe(2e21);
         expect(describeWithAns('1+2', null)).toBe('1+2');
     });
 
@@ -181,5 +181,22 @@ describe('ANS', () => {
                 expect(evaluate(text)).toBe(Number(text));
             }),
         );
+    });
+});
+
+describe('Logarithmus mit Basis im Namen', () => {
+    it.each([
+        ['log10(1000)', 3],
+        ['LOG10 (100)', 2],
+        ['log2(8)', 3],
+        ['2log2(4)', 4],
+        ['log 10', 1],
+        ['log 10(3)', 3],
+    ])('%s = %d', (source, expected) => {
+        expect(evaluate(source)).toBeCloseTo(expected, 12);
+    });
+
+    it('verlangt positive Werte', () => {
+        expect(() => evaluate('log2(0)')).toThrow('Logarithmus nur für Werte > 0');
     });
 });

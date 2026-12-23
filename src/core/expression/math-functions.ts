@@ -1,5 +1,10 @@
 import { CalculatorError } from '../errors.ts';
-import type { BinaryOperator, FunctionName, PostfixOperator } from './tokenizer.ts';
+import type {
+    BinaryOperator,
+    FunctionName,
+    PostfixOperator,
+    UnaryFunctionName,
+} from './tokenizer.ts';
 
 export type AngleUnit = 'DEG' | 'RAD';
 
@@ -67,7 +72,24 @@ function fromRadians(value: number, unit: AngleUnit): number {
     return unit === 'DEG' ? value * DEGREES_PER_RADIAN : value;
 }
 
-export function applyFunction(name: FunctionName, value: number, unit: AngleUnit): number {
+function requirePositive(value: number): number {
+    if (value <= 0) throw undefinedResult('Logarithmus nur für Werte > 0');
+    return value;
+}
+
+function requireIntegers(name: string, values: readonly number[]): void {
+    if (values.some((value) => !Number.isSafeInteger(value))) {
+        throw undefinedResult(`${name} nur für ganze Zahlen`);
+    }
+}
+
+function greatestCommonDivisor(a: number, b: number): number {
+    let [x, y] = [Math.abs(a), Math.abs(b)];
+    while (y !== 0) [x, y] = [y, x % y];
+    return x;
+}
+
+function applyUnary(name: UnaryFunctionName, value: number, unit: AngleUnit): number {
     switch (name) {
         case 'sin':
             return sine(value, unit);
@@ -87,15 +109,74 @@ export function applyFunction(name: FunctionName, value: number, unit: AngleUnit
             return Math.cosh(value);
         case 'tanh':
             return Math.tanh(value);
+        case 'asinh':
+            return Math.asinh(value);
+        case 'acosh':
+            return Math.acosh(value);
+        case 'atanh':
+            return Math.atanh(value);
         case '√':
             return Math.sqrt(value);
-        case 'log':
-            if (value <= 0) throw undefinedResult('Logarithmus nur für Werte > 0');
-            return Math.log10(value);
+        case '∛':
+            return Math.cbrt(value);
+        case 'exp':
+            return Math.exp(value);
+        case 'abs':
+            return Math.abs(value);
+        case 'floor':
+            return Math.floor(value);
+        case 'ceil':
+            return Math.ceil(value);
+        case 'round':
+            // Kaufmännisch, also symmetrisch zur Null: −2,5 wird zu −3.
+            return Math.sign(value) * Math.round(Math.abs(value));
+        case 'log2':
+            return Math.log2(requirePositive(value));
         case 'ln':
-            if (value <= 0) throw undefinedResult('Logarithmus nur für Werte > 0');
-            return Math.log(value);
+            return Math.log(requirePositive(value));
     }
+}
+
+export function applyFunction(
+    name: FunctionName,
+    values: readonly number[],
+    unit: AngleUnit,
+): number {
+    const [value = NaN, second] = values;
+    switch (name) {
+        case 'log': {
+            const logarithm = Math.log10(requirePositive(value));
+            if (second === undefined) return logarithm;
+            if (second === 1) throw undefinedResult('Logarithmus zur Basis 1 ist nicht definiert');
+            return Math.log(value) / Math.log(requirePositive(second));
+        }
+        case 'ggT':
+            requireIntegers(name, values);
+            return greatestCommonDivisor(value, second ?? NaN);
+        case 'kgV': {
+            requireIntegers(name, values);
+            const other = second ?? NaN;
+            if (value === 0 || other === 0) return 0;
+            return Math.abs(value / greatestCommonDivisor(value, other)) * Math.abs(other);
+        }
+        default:
+            return applyUnary(name, value, unit);
+    }
+}
+
+/** Zahl der Auswahlen von k aus n, mit (`nPr`) oder ohne Reihenfolge (`nCr`) */
+function arrangements(operator: 'nCr' | 'nPr', n: number, k: number): number {
+    if (!Number.isSafeInteger(n) || !Number.isSafeInteger(k) || n < 0 || k < 0) {
+        throw undefinedResult(`${operator} nur für ganze Zahlen ≥ 0`);
+    }
+    if (k > n) return 0;
+    const count = operator === 'nCr' ? Math.min(k, n - k) : k;
+    let result = 1;
+    for (let step = 1; step <= count && Number.isFinite(result); step += 1) {
+        result *= n - count + step;
+        if (operator === 'nCr') result /= step;
+    }
+    return operator === 'nCr' ? Math.round(result) : result;
 }
 
 export function applyPostfix(operator: PostfixOperator, value: number): number {
@@ -124,9 +205,14 @@ export function applyBinary(operator: BinaryOperator, left: number, right: numbe
             return left / right;
         case 'mod':
             if (right === 0) throw undefinedResult('Modulo durch null');
-            return left % right;
+            // Der Rest hat das Vorzeichen des Teilers: −7 mod 3 = 2.
+            return left - right * Math.floor(left / right);
         case '^':
             if (left === 0 && right < 0) throw undefinedResult('Division durch null');
+            if (left === 0 && right === 0) throw undefinedResult('0⁰ ist nicht definiert');
             return left ** right;
+        case 'nCr':
+        case 'nPr':
+            return arrangements(operator, left, right);
     }
 }

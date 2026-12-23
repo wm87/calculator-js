@@ -31,22 +31,17 @@ body {
     min-height: 100dvh;
     margin: 0;
     padding: var(--page-padding);
-    background-color: var(--page-bg);
-    background-image: var(--page-glow);
-    background-attachment: fixed;
-    background-position: center;
-    background-repeat: no-repeat;
-    background-size: cover;
+    background:
+        var(--page-glow) fixed,
+        var(--page-bg);
 }
 
 body::before {
     position: fixed;
     z-index: -1;
     inset: 0;
-    background: url('../assets/precision-field.svg') center / cover no-repeat;
+    background: var(--page-art) center / cover no-repeat;
     content: '';
-    filter: var(--page-art-filter);
-    opacity: var(--page-art-opacity);
     pointer-events: none;
 }
 
@@ -56,7 +51,7 @@ body::before {
 }
 
 [aria-invalid]:not([aria-invalid='false']) {
-    outline: 2px solid #dc2626;
+    outline: 2px solid var(--bad-border);
     outline-offset: -2px;
 }
 

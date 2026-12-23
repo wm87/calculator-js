@@ -1,8 +1,13 @@
 export type TextField = HTMLInputElement | HTMLTextAreaElement;
 
+/** Auf Telefonen öffnete der Fokus die Bildschirmtastatur und verdeckte das Tastenfeld. */
+export function focusField(field: TextField): void {
+    if (!window.matchMedia('(pointer: coarse)').matches) field.focus();
+}
+
 function replaceRange(field: TextField, text: string, start: number, end: number): void {
     field.setRangeText(text, start, end, 'end');
-    field.focus();
+    focusField(field);
     field.dispatchEvent(new Event('input', { bubbles: true }));
 }
 

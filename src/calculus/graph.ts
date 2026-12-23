@@ -13,6 +13,7 @@ import {
 import { toFunction } from '../core/calculus/numeric.ts';
 import type { Curve, Graph } from '../core/calculus/reports.ts';
 import { formatNumber } from '../core/number-format.ts';
+import { readChartColors } from '../ui/chart-colors.ts';
 
 Chart.register(
     Filler,
@@ -33,12 +34,6 @@ type Dataset = ChartDataset<'line' | 'scatter', Point[]>;
 export type CalculusChart = Chart<'line' | 'scatter', Point[]>;
 
 const SAMPLES = 600;
-const COLORS = { main: '#2563eb', secondary: '#c2410c' } as const;
-const AREA_COLOR = 'rgba(37, 99, 235, 0.22)';
-const POINT_COLOR = '#0f172a';
-const TEXT_COLOR = '#0f172a';
-const GRID_COLOR = 'rgba(15, 23, 42, 0.12)';
-const AXIS_COLOR = '#475569';
 
 interface Window {
     readonly low: number;
@@ -94,6 +89,7 @@ const format = (value: number | null): string => (value === null ? '–' : forma
 
 export function createCalculusChart(canvas: HTMLCanvasElement, graph: Graph): CalculusChart {
     const { curves, from, to, shaded, point } = graph;
+    const colors = readChartColors();
     const samples = curves.map((curve) => sample(curve, from, to));
     const visible = chooseWindow(samples);
     const line = { type: 'line', pointRadius: 0, borderWidth: 2.2, parsing: false } as const;
@@ -101,7 +97,7 @@ export function createCalculusChart(canvas: HTMLCanvasElement, graph: Graph): Ca
         ...line,
         label: curve.label,
         data: breakAtPoles(samples[index] ?? [], visible),
-        borderColor: COLORS[curve.role],
+        borderColor: (curve.role === 'main' ? colors.series[0] : colors.turn) ?? colors.text,
         borderDash: curve.role === 'secondary' ? [7, 4] : [],
         pointStyle: 'line',
     }));
@@ -112,7 +108,7 @@ export function createCalculusChart(canvas: HTMLCanvasElement, graph: Graph): Ca
             label: 'Fläche',
             data: breakAtPoles(sample(first, shaded.from, shaded.to), visible),
             borderWidth: 0,
-            backgroundColor: AREA_COLOR,
+            backgroundColor: colors.area,
             fill: 'origin',
             pointStyle: 'rect',
         });
@@ -123,22 +119,22 @@ export function createCalculusChart(canvas: HTMLCanvasElement, graph: Graph): Ca
             label: 'P',
             data: [point],
             pointRadius: 6,
-            backgroundColor: POINT_COLOR,
-            borderColor: '#ffffff',
+            backgroundColor: colors.text,
+            borderColor: colors.paper,
             borderWidth: 2,
         });
     }
 
     const ticks = {
-        color: TEXT_COLOR,
+        color: colors.text,
         font: { size: 10, weight: 600 },
         includeBounds: false,
     };
     const scale = {
         type: 'linear' as const,
         ticks,
-        grid: { color: GRID_COLOR },
-        border: { color: AXIS_COLOR },
+        grid: { color: colors.grid },
+        border: { color: colors.axis },
     };
     const margin = 0.06 * (visible.high - visible.low);
     return new Chart<'line' | 'scatter', Point[]>(canvas, {
@@ -154,7 +150,7 @@ export function createCalculusChart(canvas: HTMLCanvasElement, graph: Graph): Ca
             plugins: {
                 legend: {
                     labels: {
-                        color: TEXT_COLOR,
+                        color: colors.text,
                         usePointStyle: true,
                         pointStyleWidth: 24,
                         padding: 10,

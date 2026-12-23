@@ -24,7 +24,7 @@
 @import './views/matrix.css' layer(views);
 @import './views/calculus.css' layer(views);
 @import './views/converter.css' layer(views);
-@import './views/number-base.css' layer(views);
+@import './views/radix.css' layer(views);
 @import './views/plot.css' layer(views);
 @import './views/fractal.css' layer(views);
 @import './views/trigonometry.css' layer(views);

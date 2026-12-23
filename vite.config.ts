@@ -37,6 +37,9 @@ export default defineConfig({
     test: {
         environment: 'jsdom',
         include: ['tests/**/*.test.ts'],
+        // Unter Last und mit Coverage dauern Nachladen und Beweise länger als die Voreinstellung.
+        testTimeout: 30_000,
+        hookTimeout: 30_000,
         coverage: {
             provider: 'v8',
             include: ['src/**/*.ts'],
@@ -57,7 +60,6 @@ export default defineConfig({
                             name: 'charts',
                             test: /[\\/]node_modules[\\/](chart\.js|chartjs-plugin-zoom)[\\/]/,
                         },
-                        { name: 'math', test: /[\\/]node_modules[\\/]mathjs[\\/]/ },
                     ],
                 },
             },

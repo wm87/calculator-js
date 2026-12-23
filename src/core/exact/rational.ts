@@ -88,6 +88,7 @@ export function parseRational(source: string): Rational | null {
 
 /** Jede endliche Gleitkommazahl ist ein Bruch mit einer Zweierpotenz als Nenner. */
 export function fromNumber(value: number): Rational {
+    if (!Number.isFinite(value)) throw new RangeError('Nur endliche Zahlen sind Brüche');
     let numerator = value;
     let exponent = 0;
     while (!Number.isInteger(numerator)) {
@@ -95,6 +96,11 @@ export function fromNumber(value: number): Rational {
         exponent += 1;
     }
     return rational(BigInt(numerator), 1n << BigInt(exponent));
+}
+
+/** Der gemeinte Dezimalwert: 0.1 wird zu 1/10 und nicht zum nächstgelegenen Binärbruch. */
+export function fromDecimal(value: number): Rational {
+    return parseRational(String(value)) ?? fromNumber(value);
 }
 
 export function toNumber({ n, d }: Rational): number {

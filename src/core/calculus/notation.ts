@@ -403,7 +403,9 @@ export function toText(notation: Notation): string {
             if (head?.type === 'script' && head.base.type === 'function' && tail !== undefined) {
                 const exponent = head.superscript;
                 const power = exponent === undefined ? '' : `^${wrapExponent(exponent)}`;
-                return `${toText(head.base)}${toText(tail)}${power}${rest.map(toText).join('')}`;
+                const { subscript: index } = head;
+                const base = index === undefined ? '' : `_${wrapText(index)}`;
+                return `${toText(head.base)}${base}${toText(tail)}${power}${rest.map(toText).join('')}`;
             }
             return notation.items.map(toText).join('');
         }

@@ -7,6 +7,8 @@ export type ViewId = 'view0' | 'view1' | 'view2' | 'view3' | 'view4' | 'view5' |
 export interface View {
     /** Feld, in das das Tastenfeld schreibt. */
     readonly field: () => TextField | null;
+    /** Abweichende Bedeutung einer Taste, zum Beispiel `**` statt `^` für die Potenz. */
+    readonly translateKey?: (value: string) => string;
     readonly activate: () => void;
     /** Taste `=` */
     readonly execute: () => void;

@@ -1,75 +1,104 @@
 import { CalculatorError } from '../errors.ts';
 
-export type BinaryOperator = '+' | '-' | '×' | '÷' | '^' | 'mod';
+export type BinaryOperator = '+' | '-' | '×' | '÷' | '^' | 'mod' | 'nCr' | 'nPr';
 export type PostfixOperator = '!' | '%' | '²' | '³';
-export type FunctionName =
-    | 'acos'
-    | 'asin'
-    | 'atan'
-    | 'cos'
-    | 'cosh'
-    | 'ln'
-    | 'log'
-    | 'sin'
-    | 'sinh'
-    | 'tan'
-    | 'tanh'
-    | '√';
+
+/** Funktionen mit einem Argument */
+export const UNARY_FUNCTIONS = [
+    'abs',
+    'acos',
+    'acosh',
+    'asin',
+    'asinh',
+    'atan',
+    'atanh',
+    'ceil',
+    'cos',
+    'cosh',
+    'exp',
+    'floor',
+    'ln',
+    'log2',
+    'round',
+    'sin',
+    'sinh',
+    'tan',
+    'tanh',
+    '√',
+    '∛',
+] as const;
+export type UnaryFunctionName = (typeof UNARY_FUNCTIONS)[number];
+/** `log` nimmt wahlweise eine Basis, `ggT` und `kgV` zwei ganze Zahlen. */
+export type FunctionName = UnaryFunctionName | 'ggT' | 'kgV' | 'log';
 
 export type Token =
     | { readonly type: 'ans' }
-    | { readonly type: 'constant'; readonly value: number }
+    | { readonly type: 'bar' }
+    | { readonly type: 'constant'; readonly name: 'e' | 'π' }
     | { readonly type: 'function'; readonly name: FunctionName }
-    | { readonly type: 'number'; readonly value: number }
-    | { readonly type: 'operator'; readonly operator: BinaryOperator }
+    | { readonly type: 'number'; readonly text: string }
+    | { readonly type: 'operator'; readonly operator: BinaryOperator; readonly isFraction: boolean }
     | { readonly type: 'paren'; readonly value: '(' | ')' }
-    | { readonly type: 'postfix'; readonly operator: PostfixOperator };
+    | { readonly type: 'postfix'; readonly operator: PostfixOperator }
+    | { readonly type: 'separator' }
+    | { readonly type: 'variable'; readonly name: string };
+
+const operator = (name: BinaryOperator, isFraction = false): Token => ({
+    type: 'operator',
+    operator: name,
+    isFraction,
+});
+const named = (name: FunctionName): Token => ({ type: 'function', name });
 
 const SYMBOLS: ReadonlyMap<string, Token> = new Map<string, Token>([
     ['ans', { type: 'ans' }],
-    ['π', { type: 'constant', value: Math.PI }],
-    ['e', { type: 'constant', value: Math.E }],
+    ['π', { type: 'constant', name: 'π' }],
+    ['pi', { type: 'constant', name: 'π' }],
+    ['e', { type: 'constant', name: 'e' }],
     ['(', { type: 'paren', value: '(' }],
     [')', { type: 'paren', value: ')' }],
-    ['+', { type: 'operator', operator: '+' }],
-    ['-', { type: 'operator', operator: '-' }],
-    ['−', { type: 'operator', operator: '-' }],
-    ['×', { type: 'operator', operator: '×' }],
-    ['*', { type: 'operator', operator: '×' }],
-    ['·', { type: 'operator', operator: '×' }],
-    ['÷', { type: 'operator', operator: '÷' }],
-    ['/', { type: 'operator', operator: '÷' }],
-    ['^', { type: 'operator', operator: '^' }],
-    ['mod', { type: 'operator', operator: 'mod' }],
+    ['|', { type: 'bar' }],
+    [';', { type: 'separator' }],
+    ['+', operator('+')],
+    ['-', operator('-')],
+    ['−', operator('-')],
+    ['×', operator('×')],
+    ['*', operator('×')],
+    ['·', operator('×')],
+    ['÷', operator('÷')],
+    ['/', operator('÷', true)],
+    ['^', operator('^')],
+    ['mod', operator('mod')],
+    ['ncr', operator('nCr')],
+    ['npr', operator('nPr')],
     ['!', { type: 'postfix', operator: '!' }],
     ['%', { type: 'postfix', operator: '%' }],
     ['²', { type: 'postfix', operator: '²' }],
     ['³', { type: 'postfix', operator: '³' }],
-    ['sin⁻¹', { type: 'function', name: 'asin' }],
-    ['cos⁻¹', { type: 'function', name: 'acos' }],
-    ['tan⁻¹', { type: 'function', name: 'atan' }],
-    ...(
-        [
-            'asin',
-            'acos',
-            'atan',
-            'sinh',
-            'cosh',
-            'tanh',
-            'sin',
-            'cos',
-            'tan',
-            'log',
-            'ln',
-            '√',
-        ] as const
-    ).map((name): [string, Token] => [name, { type: 'function', name }]),
+    ...UNARY_FUNCTIONS.map((name): [string, Token] => [name, named(name)]),
+    ['log', named('log')],
+    ['log10', named('log')],
+    ['ggt', named('ggT')],
+    ['gcd', named('ggT')],
+    ['kgv', named('kgV')],
+    ['lcm', named('kgV')],
+    ['sqrt', named('√')],
+    ['cbrt', named('∛')],
+    ['sin⁻¹', named('asin')],
+    ['cos⁻¹', named('acos')],
+    ['tan⁻¹', named('atan')],
+    ['arcsin', named('asin')],
+    ['arccos', named('acos')],
+    ['arctan', named('atan')],
 ]);
 
 // Der Exponent verlangt ein großes E: `2e+3` bleibt 2·e + 3, `2E+3` ist 2000.
 const NUMBER_PATTERN = /(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:E[+-]?\d+)?/y;
+// `log10(` nennt die Basis; `log 10` ist dagegen der Logarithmus von 10.
 const SYMBOL_PATTERN =
-    /sin⁻¹|cos⁻¹|tan⁻¹|asin|acos|atan|sinh|cosh|tanh|sin|cos|tan|log|ln|mod|ans|[√πe+\-−×·÷*/^%()²³!]/iy;
+    /(?:sin|cos|tan)⁻¹|a(?:rc)?(?:sin|cos|tan)h?|(?:sin|cos|tan)h?|log(?:10|2)(?=\s*\()|log|ln|sqrt|cbrt|abs|exp|floor|ceil|round|ggt|kgv|gcd|lcm|ncr|npr|mod|ans|pi|[√∛πe+\-−×·÷*/^%()²³!|;]/iy;
+/** Einzelne Buchstaben sind Variablen; `e` ist die Eulersche Zahl. */
+const VARIABLE_PATTERN = /[a-z]/iy;
 const WHITESPACE_PATTERN = /\s+/y;
 
 function matchAt(pattern: RegExp, source: string, index: number): string | null {
@@ -77,37 +106,32 @@ function matchAt(pattern: RegExp, source: string, index: number): string | null 
     return pattern.exec(source)?.[0] ?? null;
 }
 
+function readToken(source: string, index: number): readonly [Token, length: number] {
+    const number = matchAt(NUMBER_PATTERN, source, index);
+    if (number !== null) return [{ type: 'number', text: number }, number.length];
+
+    const symbol = matchAt(SYMBOL_PATTERN, source, index);
+    const token = symbol === null ? undefined : SYMBOLS.get(symbol.toLowerCase());
+    if (symbol !== null && token !== undefined) return [token, symbol.length];
+
+    const name = matchAt(VARIABLE_PATTERN, source, index);
+    if (name !== null) return [{ type: 'variable', name: name.toLowerCase() }, name.length];
+    const character = String.fromCodePoint(source.codePointAt(index) ?? 0);
+    throw new CalculatorError('syntax', `Ungültiges Zeichen: ${character}`);
+}
+
 export function tokenize(source: string): Token[] {
     const tokens: Token[] = [];
     let index = 0;
-
     while (index < source.length) {
         const whitespace = matchAt(WHITESPACE_PATTERN, source, index);
         if (whitespace !== null) {
             index += whitespace.length;
             continue;
         }
-
-        const number = matchAt(NUMBER_PATTERN, source, index);
-        if (number !== null) {
-            const value = Number(number.replace(',', '.'));
-            if (!Number.isFinite(value)) {
-                throw new CalculatorError('overflow', 'Zahl außerhalb des Wertebereichs');
-            }
-            tokens.push({ type: 'number', value });
-            index += number.length;
-            continue;
-        }
-
-        const symbol = matchAt(SYMBOL_PATTERN, source, index);
-        const token = symbol === null ? undefined : SYMBOLS.get(symbol.toLowerCase());
-        if (symbol === null || token === undefined) {
-            const character = String.fromCodePoint(source.codePointAt(index) ?? 0);
-            throw new CalculatorError('syntax', `Ungültiges Zeichen: ${character}`);
-        }
+        const [token, length] = readToken(source, index);
         tokens.push(token);
-        index += symbol.length;
+        index += length;
     }
-
     return tokens;
 }

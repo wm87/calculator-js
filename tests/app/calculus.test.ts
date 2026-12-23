@@ -16,17 +16,19 @@ const formula = (selector: string): string =>
     text(selector).replace(/[\u2061\u2062\u200B\u2003]/g, '');
 const selectedTab = (): string => query('#view7 [role="tab"][aria-selected="true"]').textContent;
 const facts = (): string[] =>
-    [...document.querySelectorAll('.calculus-facts dt')].map(({ textContent }) => textContent);
+    [...document.querySelectorAll('.report-facts dt')].map(({ textContent }) => textContent);
 
 beforeEach(async () => {
     mountApp('#ana');
-    await vi.waitFor(() => query(EXPRESSION));
+    await vi.waitFor(() => query(EXPRESSION), { timeout: 20_000 });
 });
 afterEach(unmountApp);
 
 describe('ANA', () => {
     it('beginnt mit Beispielen, die sich sofort rechnen lassen', () => {
-        const examples = [...document.querySelectorAll<HTMLElement>('.calculus-examples button')];
+        const examples = [
+            ...document.querySelectorAll<HTMLElement>('#view7 .report-examples button'),
+        ];
         expect(examples).toHaveLength(4);
         examples[2]?.click();
         expect(query<HTMLInputElement>('[data-calculus-from]').value).toBe('-∞');
@@ -37,7 +39,7 @@ describe('ANA', () => {
         compute('x²·sin(x)', 'first');
         expect(formula('.calculus-result')).toBe('f′(x)=x2cos(x)+2xsin(x)');
         click('#calculus-tab-steps');
-        const rules = [...document.querySelectorAll('.calculus-steps p')].map((p) => p.textContent);
+        const rules = [...document.querySelectorAll('.report-steps p')].map((p) => p.textContent);
         expect(rules).toEqual(['Produktregel', 'Potenzregel', 'Grundableitung', 'Zusammenfassen']);
     });
 

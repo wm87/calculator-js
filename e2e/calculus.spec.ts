@@ -29,8 +29,8 @@ const countPixels = (page: Page, [red, green, blue]: readonly [number, number, n
         [red, green, blue] as const,
     );
 
-const BLUE = [37, 99, 235] as const;
-const ORANGE = [194, 65, 12] as const;
+const BLUE = [96, 165, 250] as const;
+const ORANGE = [251, 146, 60] as const;
 
 test.beforeEach(async ({ page }) => {
     await openTab(page, 'ANA');
@@ -42,8 +42,8 @@ test('setzt Ergebnis und Rechenweg als Formeln', async ({ page }) => {
     await expect(result(page).locator('math').first()).toBeVisible();
     await expect(result(page).locator('msup').first()).toBeVisible();
     await page.getByRole('tab', { name: 'Rechenweg' }).click();
-    await expect(page.locator('.calculus-steps li')).toHaveCount(5);
-    await expect(page.locator('.calculus-steps li').first()).toContainText('Produktregel');
+    await expect(page.locator('.report-steps li')).toHaveCount(5);
+    await expect(page.locator('.report-steps li').first()).toContainText('Produktregel');
 });
 
 test('zeichnet Funktion, Stammfunktion und Fläche', async ({ page }) => {
@@ -65,9 +65,9 @@ test('erklärt Divergenz und fehlende Stammfunktionen', async ({ page }) => {
     await field(page, 'Untere Grenze a').fill('-1');
     await compute(page, '1/x', 'Bestimmtes Integral von a bis b');
     await expect(result(page)).toContainText('divergent');
-    await expect(page.locator('.calculus-facts')).toContainText('Cauchy-Hauptwert');
+    await expect(page.locator('.report-facts')).toContainText('Cauchy-Hauptwert');
     await compute(page, 'e^(x³)', 'Stammfunktion');
-    await expect(page.locator('.calculus-facts')).toContainText('Satz von Liouville');
+    await expect(page.locator('.report-facts')).toContainText('Satz von Liouville');
 });
 
 test('lässt sich allein mit der Tastatur bedienen', async ({ page }) => {
@@ -79,7 +79,7 @@ test('lässt sich allein mit der Tastatur bedienen', async ({ page }) => {
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type('2');
     await page.keyboard.press('Enter');
-    await expect(page.locator('.calculus-facts')).toContainText('Normale');
+    await expect(page.locator('.report-facts')).toContainText('Normale');
     await page.getByRole('tab', { name: 'Ergebnis' }).focus();
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('tabpanel', { name: 'Rechenweg' })).toBeVisible();

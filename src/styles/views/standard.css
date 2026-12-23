@@ -1,150 +1,163 @@
-/* STD: Rechenverlauf über einer hohen Eingabezeile */
+/* STD: Verlauf, Details und Rechenweg über der Eingabezeile; Reiter und Rahmen in report.css */
 
 [data-layout='tape'] {
     & > .textarea-wrapper {
         flex: 1 1 auto;
         gap: 6px;
         height: 100%;
-        padding: 8px;
+        padding: 6px;
         border-top: none;
-        background: var(--display-bg);
+        border-radius: 14px;
+        background: var(--panel-bg);
     }
 
     & #display {
         flex: 0 0 auto;
-        height: 60px;
-        min-height: 60px;
-        padding: 8px 10px;
-        font-size: 1.08rem;
+        height: 46px;
+        padding: 8px 11px;
+        font-size: 1.16rem;
         font-weight: 600;
     }
 }
 
-.std-tape-shell {
+.std-shell {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
+    gap: 6px;
     min-height: 0;
-    overflow: hidden;
-    border: 1px solid #cbd5e1;
-    border-radius: 9px;
-    background: var(--tape-bg);
+    color: var(--panel-text);
+
+    & * {
+        min-width: 0;
+    }
 
     [data-layout='display'] & {
         display: none;
     }
 }
 
-.std-tape-header {
+/* Winkelmaß, ANS, Speicher und Variablen; ein Tipp setzt den Namen ein */
+.std-store {
     display: flex;
+    flex: 0 0 auto;
+    gap: 5px;
+    align-items: center;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    scrollbar-width: none;
+
+    & > * {
+        flex: 0 0 auto;
+        padding: 3px 9px;
+        border: 1px solid var(--panel-border);
+        border-radius: 999px;
+        color: var(--panel-quiet);
+    }
+
+    & > button {
+        min-height: 24px;
+        color: var(--panel-link);
+    }
+
+    & > .std-unit {
+        border-color: transparent;
+        background: var(--panel-accent-soft);
+        color: var(--panel-link);
+    }
+}
+
+.std-tape {
+    display: grid;
+    gap: 2px;
+    margin-top: auto;
+}
+
+.std-entry {
+    display: grid;
+    gap: 0;
+    padding: 3px 0 5px;
+    border-bottom: 1px solid var(--panel-line);
+
+    &.is-selected {
+        box-shadow: inset 3px 0 0 var(--panel-accent);
+    }
+
+    & > button {
+        padding: 2px 8px;
+        border-color: transparent;
+        background: none;
+        font-weight: 500;
+        line-height: 1.5;
+
+        &:hover {
+            background: var(--panel-hover);
+        }
+
+        &:disabled {
+            cursor: default;
+        }
+    }
+}
+
+.std-expression {
+    color: var(--panel-quiet);
+    font-size: 0.84rem;
+    text-align: left;
+}
+
+.std-result {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    align-items: baseline;
+    justify-content: flex-end;
+    font-size: 1.12rem;
+    text-align: right;
+
+    & small {
+        color: var(--panel-quiet);
+        font-size: 0.8rem;
+    }
+}
+
+.std-summary {
+    padding: 6px 9px;
+    border-left: 3px solid var(--panel-accent);
+    border-radius: 4px;
+    background: var(--panel-highlight);
+}
+
+/* Formelsatz der Eingabe mit laufendem Ergebnis */
+.std-preview {
+    display: flex;
+    flex: 0 0 auto;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 5px 9px;
-    border-bottom: 1px solid var(--line-subtle);
-    background: var(--tape-header-bg);
-    color: var(--tape-header-text);
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.std-tape-ans {
-    padding: 2px 7px;
-    border: 1px solid #93c5fd;
-    border-radius: 999px;
-    background: #dbeafe;
-    color: #1d4ed8;
-}
-
-.std-tape-list {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    gap: 5px;
-    min-height: 0;
-    padding: 6px;
-    overflow-y: auto;
-    scrollbar-gutter: stable;
-}
-
-.std-tape-empty {
-    margin: auto;
-    padding: 8px;
-    color: var(--tape-hint);
-    font-size: 0.78rem;
-    text-align: center;
-}
-
-.std-tape-item {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
-    width: 100%;
-    padding: 6px 9px;
-    border: 1px solid var(--line-subtle);
+    gap: 12px;
+    min-height: 34px;
+    max-height: 78px;
+    padding: 5px 10px;
+    overflow: auto hidden;
     border-radius: 8px;
-    background: var(--tape-item-bg);
-    color: var(--tape-item-text);
-    text-align: left;
-    cursor: pointer;
-    transition:
-        border-color 0.12s ease,
-        background-color 0.12s ease,
-        transform 0.08s ease;
-
-    &.is-latest {
-        border-color: var(--tape-latest-border);
-        box-shadow: inset 3px 0 0 #2563eb;
-    }
-
-    &:hover {
-        border-color: #2563eb;
-        background: var(--tape-item-bg-hover);
-    }
-
-    &:active {
-        transform: translateY(1px);
-    }
-}
-
-.std-tape-expr {
-    overflow: hidden;
-    color: var(--tape-expression);
-    font-family: var(--font-mono);
-    font-size: 0.74rem;
-    text-overflow: ellipsis;
+    background: var(--panel-raised);
     white-space: nowrap;
 }
 
-.std-tape-res {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    color: var(--tape-result);
-    font-family: var(--font-mono);
-    font-size: 0.96rem;
-    font-weight: 700;
+.std-preview-result {
+    margin-left: auto;
+    color: var(--panel-link);
 }
 
-.std-tape-tag {
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: #eff6ff;
-    color: #1d4ed8;
-    font-size: 0.65rem;
-    letter-spacing: 0.06em;
-}
+@media (max-width: 520px) and (max-height: 700px) {
+    [data-layout='tape'] #display {
+        height: 36px;
+        padding-block: 4px;
+    }
 
-.std-tape-status {
-    margin: 0;
-    padding: 5px 9px;
-    border-top: 1px solid rgba(248, 113, 113, 0.45);
-    background: var(--error-bg);
-    color: var(--error-text);
-    font-size: 0.78rem;
-    font-weight: 600;
+    .std-preview {
+        min-height: 26px;
+    }
 }

@@ -116,12 +116,16 @@ const TONE_LABELS: Readonly<Record<Fact['tone'], string>> = {
 function renderFacts(facts: readonly Fact[]): HTMLElement {
     return h(
         'dl',
-        { class: 'calculus-facts' },
+        { class: 'report-facts' },
         ...facts.flatMap(({ label, content, tone }) => [
             h(
                 'dt',
                 { class: `is-${tone}` },
-                h('span', { class: 'sr-only' }, TONE_LABELS[tone]),
+                h(
+                    'span',
+                    { class: 'sr-only' },
+                    label.startsWith('Bewiesen') ? '' : TONE_LABELS[tone],
+                ),
                 label,
             ),
             h('dd', {}, renderFormula(content)),
@@ -262,7 +266,7 @@ export function createCalculusView({ submenu, session }: ViewContext): View {
     const renderExamples = (): HTMLElement =>
         h(
             'div',
-            { class: 'calculus-examples' },
+            { class: 'report-examples' },
             h(
                 'p',
                 { class: 'report-empty' },
@@ -314,7 +318,7 @@ export function createCalculusView({ submenu, session }: ViewContext): View {
                 ? renderEmpty('Zu diesem Ergebnis gibt es keinen Rechenweg.')
                 : h(
                       'ol',
-                      { class: 'calculus-steps' },
+                      { class: 'report-steps' },
                       ...steps.map(({ rule, formula }) =>
                           h('li', {}, h('p', {}, rule), renderFormula(formula)),
                       ),
@@ -380,7 +384,7 @@ export function createCalculusView({ submenu, session }: ViewContext): View {
         ),
         h(
             'div',
-            { class: 'calculus-keys' },
+            { class: 'submenu-keys' },
             h(
                 'div',
                 { role: 'group', 'aria-label': 'Operationen' },
@@ -433,6 +437,12 @@ export function createCalculusView({ submenu, session }: ViewContext): View {
         announcement,
     );
 
+    document.addEventListener('themechange', () => {
+        chart?.destroy();
+        chart = null;
+        if (!panels.graph.hidden) void drawGraph();
+    });
+
     const discard = (): void => {
         current = null;
         showMessage('');
@@ -445,7 +455,7 @@ export function createCalculusView({ submenu, session }: ViewContext): View {
         field: () => active,
         activate: () => {
             submenu.replaceChildren(...controls);
-            submenu.classList.add('calculus-submenu');
+            submenu.classList.add('is-stacked');
             submenu.hidden = false;
         },
         execute: () => {

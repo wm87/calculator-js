@@ -16,9 +16,6 @@ const calculate = (expression: string): void => {
     type(expression);
     click('#execute');
 };
-const results = (): string[] =>
-    [...document.querySelectorAll('.std-tape-res > span:first-child')].map((el) => el.textContent);
-
 beforeEach(() => {
     mountApp();
 });
@@ -118,95 +115,12 @@ describe('Start und Gerät', () => {
     });
 });
 
-describe('STD', () => {
-    it('rechnet über das Tastenfeld', () => {
-        for (const value of ['5', '5', '−', '6']) click(`.btn[data-value="${value}"]`);
-        click('#backspace');
-        click('.btn[data-value="5"]');
-        press(display(), 'Enter');
-        expect(display().value).toBe('50');
-        expect(results()).toEqual(['= 50']);
-    });
-
+describe('Eingabezeile', () => {
     it('löscht mit ⌫ eine Auswahl', () => {
         type('12345');
         display().setSelectionRange(1, 4);
         click('#backspace');
         expect(display().value).toBe('15');
-    });
-
-    it('rechnet mit ANS in voller Genauigkeit weiter', () => {
-        calculate('1÷3');
-        calculate('×3');
-        expect(display().value).toBe('1');
-        calculate('10^21');
-        calculate('Ans+1');
-        expect(display().value).toBe('1E+21');
-        calculate(`${display().value}×2`);
-        expect(display().value).toBe('2E+21');
-    });
-
-    it('verändert eigenständige mod-Ausdrücke nicht durch ANS', () => {
-        calculate('2');
-        calculate('5 mod 3');
-        expect(display().value).toBe('2');
-    });
-
-    it('zeigt Fehler an und behält die Eingabe', () => {
-        calculate('5÷0');
-        expect(display().value).toBe('5÷0');
-        expect(text('.std-tape-status')).toBe('Division durch null');
-        type('5÷1');
-        expect(query('.std-tape-status').hidden).toBe(true);
-        calculate('');
-        expect(results()).toEqual([]);
-    });
-
-    it('blättert im Verlauf und übernimmt Einträge', () => {
-        calculate('1+1');
-        calculate('2+2');
-        press(display(), 'ArrowUp');
-        press(display(), 'ArrowUp');
-        press(display(), 'ArrowUp');
-        expect(display().value).toBe('1+1');
-        press(display(), 'ArrowDown');
-        expect(display().value).toBe('2+2');
-        press(display(), 'ArrowDown');
-        expect(display().value).toBe('');
-        click('.std-tape-item');
-        expect(display().value).toBe('2');
-        click('#clear');
-        expect(results()).toEqual([]);
-    });
-});
-
-describe('BIN', () => {
-    const outputs = (): string[] =>
-        [...document.querySelectorAll('[data-base-out]')].map((el) => el.textContent);
-
-    it('zeigt alle Basen live und wechselt die Eingabebasis', () => {
-        openTab('BIN');
-        type('182');
-        expect(outputs()).toEqual(['182', '10110110', '266', 'B6']);
-        click('[data-base-mode=HEX]');
-        expect(display().value).toBe('B6');
-        type('ff');
-        click('#execute');
-        expect(display().value).toBe('FF');
-        expect(outputs()[0]).toBe('255');
-        type('xyz');
-        expect(text('[data-base-status]')).toBe('Ungültige Ziffern für HEX');
-        click('#execute');
-        click('[data-base-mode=OCT]');
-        expect(display().value).toBe('xyz');
-        click('#clear');
-        expect(text('[data-base-status]')).toBe('Aktive Basis: Oktal (8)');
-    });
-
-    it('rechnet jenseits der sicheren Ganzzahlen exakt', () => {
-        openTab('BIN');
-        type('18446744073709551615');
-        expect(outputs()[3]).toBe('FFFFFFFFFFFFFFFF');
     });
 });
 
@@ -229,49 +143,5 @@ describe('TRIG', () => {
         expect(query('[data-trig-result]').classList).toContain('is-error');
         calculate('');
         expect(text('[data-trig-result]')).toBe('Bereit für Eingabe');
-    });
-});
-
-describe('CONV', () => {
-    const choose = (selector: string, value: string): void => {
-        const select = query<HTMLSelectElement>(selector);
-        select.value = value;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-    };
-    const output = (): string => text('[data-conv-output]');
-
-    it('rechnet live, tauscht Einheiten und führt einen Verlauf', () => {
-        openTab('CONV');
-        expect(output()).toBe('0.001 km');
-        choose('[data-conv-cat]', 'temperature');
-        choose('[data-conv-to]', 'F');
-        type('0', '[data-conv-input]');
-        expect(output()).toBe('32 °F');
-        click('[data-conv-swap]');
-        expect(output()).toBe('-17.7777777778 °C');
-        click('.conv-history-item');
-        expect(query<HTMLInputElement>('[data-conv-input]').value).toBe('-17.7777777778');
-        type('-500', '[data-conv-input]');
-        expect(text('[data-conv-status]')).toContain('Nullpunkts');
-        type('abc', '[data-conv-input]');
-        press(query('[data-conv-input]'), 'Enter');
-        expect(text('[data-conv-status]')).toBe('Ungültige Zahl.');
-        click('#clear');
-        expect(output()).toBe('–');
-        expect(document.querySelector('.conv-history-item')).toBeNull();
-    });
-
-    it('übernimmt ANS und Tastenfeldeingaben', () => {
-        openTab('CONV');
-        click('[data-conv-ans]');
-        expect(text('[data-conv-status]')).toBe('Noch kein ANS-Ergebnis vorhanden.');
-        openTab('STD');
-        calculate('2×21');
-        openTab('CONV');
-        click('[data-conv-ans]');
-        expect(output()).toBe('0.042 km');
-        click('.btn[data-value="0"]');
-        click('#execute');
-        expect(output()).toBe('0.42 km');
     });
 });

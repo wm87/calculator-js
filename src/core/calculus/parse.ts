@@ -450,6 +450,46 @@ function factorial(term: Term): Term {
     return integer(result);
 }
 
+/** Logarithmus mit Klammer, auch mit angehängter Basis; `x` darf direkt davor stehen. */
+const LOGARITHM_PATTERN = /(?<![a-wyz])(?:log|lg)(10|2)?\s*\(/i;
+
+/**
+ * Schreibt `log(x; 2)` und `log2(x)` als ln(x)/ln(2) und `log10(x)` als log(x). Ohne das hieße
+ * `log10(x)` wie `log 10x` stillschweigend log(10·x).
+ */
+function rewriteLogarithms(source: string): string {
+    const match = LOGARITHM_PATTERN.exec(source);
+    if (match === null) return source;
+    const { index: start } = match;
+    const [, suffix = ''] = match;
+    const open = source.indexOf('(', start);
+    let depth = 0;
+    let separator = -1;
+    for (let index = open; index < source.length; index += 1) {
+        const character = source.charAt(index);
+        if (character === '(') depth += 1;
+        else if (character === ')') depth -= 1;
+        // `log(x,2)` hat zwei Argumente; ein Dezimalkomma steht zwischen zwei Ziffern.
+        const isSeparator =
+            character === ';' ||
+            (character === ',' && !/\d,\d/.test(source.slice(index - 1, index + 2)));
+        if (depth === 1 && isSeparator && separator < 0) separator = index;
+        if (depth > 0) continue;
+        const rest = rewriteLogarithms(source.slice(index + 1));
+        if (separator < 0) {
+            const inner = rewriteLogarithms(source.slice(open + 1, index));
+            const before = source.slice(0, start);
+            return suffix === '2'
+                ? `${before}(ln(${inner})/ln(2))${rest}`
+                : `${before}log(${inner})${rest}`;
+        }
+        const value = rewriteLogarithms(source.slice(open + 1, separator));
+        const base = rewriteLogarithms(source.slice(separator + 1, index));
+        return `${source.slice(0, start)}(ln(${value})/ln(${base}))${rest}`;
+    }
+    return source;
+}
+
 /** Entfernt eine vorangestellte Benennung wie `f(x) =`. */
 function stripName(source: string): string {
     return source.trim().replace(/^(?:[a-z]\w*\s*\(\s*x\s*\)|y)\s*=\s*/i, '');
@@ -457,7 +497,7 @@ function stripName(source: string): string {
 
 /** Liest einen Funktionsterm in x. */
 export function parseFunction(source: string, ans: number | null = null): ParsedFunction {
-    return new Parser(tokenize(stripName(source), ans)).parse();
+    return new Parser(tokenize(rewriteLogarithms(stripName(source)), ans)).parse();
 }
 
 /** Liest eine Zahl wie `π/2` oder `√2`. */

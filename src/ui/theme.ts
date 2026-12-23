@@ -3,7 +3,7 @@ import { requireElement } from './dom.ts';
 type Theme = 'dark' | 'light';
 
 const STORAGE_KEY = 'casio-fx-007-theme';
-const BROWSER_COLORS: Readonly<Record<Theme, string>> = { dark: '#10131a', light: '#e8edf4' };
+const BROWSER_COLORS: Readonly<Record<Theme, string>> = { dark: '#1d232d', light: '#eef2f7' };
 
 function readStoredTheme(): Theme {
     try {
@@ -30,6 +30,8 @@ export function setupTheme(): void {
         document.documentElement.dataset['theme'] = theme;
         toggle.setAttribute('aria-pressed', String(theme === 'light'));
         browserColor.content = BROWSER_COLORS[theme];
+        // Graphen zeichnen auf ein Canvas und müssen ihre Farben selbst neu lesen.
+        document.dispatchEvent(new Event('themechange'));
     };
 
     toggle.addEventListener('click', () => {

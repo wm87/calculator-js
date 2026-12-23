@@ -29,6 +29,7 @@ export function createLazyView(id: ViewId, name: string, load: () => Promise<Vie
 
     return {
         field: () => view?.field() ?? null,
+        translateKey: (value) => view?.translateKey?.(value) ?? value,
         activate: () => {
             if (view !== null) view.activate();
             else if (!isLoading) void open();

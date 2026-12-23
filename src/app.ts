@@ -3,10 +3,8 @@ import { createIntro } from './ui/intro.ts';
 import { deleteBackward, insertText, setText } from './ui/text-field.ts';
 import { enableTabKeys, markSelectedTab } from './ui/tabs.ts';
 import { setupTheme } from './ui/theme.ts';
-import { createConverterView } from './views/converter.ts';
 import { createLazyView } from './views/lazy.ts';
-import { createNumberBaseView } from './views/number-base.ts';
-import { createStandardView } from './views/standard.ts';
+import { createStandardView } from './standard/standard-view.ts';
 import { createTrigonometryView } from './views/trigonometry.ts';
 import type { Session, View, ViewContext, ViewId } from './views/view.ts';
 
@@ -45,12 +43,16 @@ export function startApp(): void {
         view1: createLazyView('view1', 'Matrizenrechner', async () =>
             (await import('./matrix/matrix-view.ts')).createMatrixView(context),
         ),
-        view2: createNumberBaseView(context),
+        view2: createLazyView('view2', 'Zahlensysteme', async () =>
+            (await import('./radix/radix-view.ts')).createRadixView(context),
+        ),
         view3: createLazyView('view3', 'Plot', async () =>
             (await import('./plot/plot-view.ts')).createPlotView(context),
         ),
         view4: createTrigonometryView(context),
-        view5: createConverterView(context),
+        view5: createLazyView('view5', 'Konverter', async () =>
+            (await import('./units/converter-view.ts')).createConverterView(context),
+        ),
         view6: createLazyView('view6', 'Fraktal', async () =>
             (await import('./fractal/fractal-view.ts')).createFractalView(context),
         ),
@@ -141,8 +143,9 @@ export function startApp(): void {
 
     for (const key of keypad.querySelectorAll<HTMLButtonElement>('.btn[data-value]')) {
         key.addEventListener('click', () => {
+            const value = key.dataset['value'] ?? '';
             withField((field) => {
-                insertText(field, key.dataset['value'] ?? '');
+                insertText(field, views[activeId].translateKey?.(value) ?? value);
             });
         });
     }

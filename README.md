@@ -22,11 +22,11 @@
 
 ## Warum FX-007?
 
-- **Exakt statt gerundet.** Matrizen rechnen mit Brüchen beliebiger Größe, Eigenwerte erscheinen als `(5 + √33)/2` und Integrale als `√π` oder `2√3π/3`.
+- **Exakt statt gerundet.** Matrizen und Einheiten rechnen mit Brüchen beliebiger Größe, Eigenwerte erscheinen als `(5 + √33)/2`, Integrale als `2√3π/3` und Nullstellen als `3π/10`.
 - **Bewiesen statt behauptet.** Jede Stammfunktion wird durch Ableiten geprüft, eigentliche Integrale erhalten eine garantierte Einschließung.
 - **Nachvollziehbar.** Der Rechenweg nennt jede Zeilenumformung und jede Ableitungs- und Integrationsregel.
 - **Privat.** Alles läuft lokal im Browser. Es gibt keinen Server, keine Konten und kein Tracking.
-- **Für alle bedienbar.** Tastatur, Maus und Touch, helles und dunkles Theme, vom Handy bis zum großen Bildschirm.
+- **Für alle bedienbar.** Tastatur, Maus und Touch, durchgehend dunkles oder helles Theme, vom Handy bis zum großen Bildschirm.
 
 ## Die acht Modi
 
@@ -34,21 +34,21 @@ Jeder Modus hat einen eigenen Direktlink in die Demo.
 
 | Modus                                                  | Wofür                                                     | Zum Ausprobieren                                        |
 | ------------------------------------------------------ | --------------------------------------------------------- | ------------------------------------------------------- |
-| [**STD**](https://wm87.github.io/calculator-js/#std)   | Rechnen mit Verlauf und ANS                               | `2 + 3 × 4` → `14`, danach `+ 5` → `19`                 |
+| [**STD**](https://wm87.github.io/calculator-js/#std)   | Exakt rechnen, Gleichungen lösen, Rechenweg               | `√8 + √2` → `3√2`, `x² = 5x − 6` → `2` und `3`          |
 | [**MAT**](https://wm87.github.io/calculator-js/#mat)   | Matrizen, Zerlegungen, Eigenwerte und Gleichungssysteme   | `A = [[1, 2], [3, 4]]` → `A⁻¹ = [[−2, 1], [3/2, −1/2]]` |
-| [**BIN**](https://wm87.github.io/calculator-js/#bin)   | Dezimal, binär, oktal und hexadezimal nebeneinander       | `182` → `10110110` · `266` · `B6`                       |
-| [**PLOT**](https://wm87.github.io/calculator-js/#plot) | Funktionen zeichnen und untersuchen                       | `sin(x); x^2/20`                                        |
+| [**BIN**](https://wm87.github.io/calculator-js/#bin)   | Zahlensysteme, Bitlogik, Zweierkomplement und IEEE 754    | `0xF0 OR 0b1010` → `250`                                |
+| [**PLOT**](https://wm87.github.io/calculator-js/#plot) | Funktionen zeichnen, exakte Kurvendiskussion              | `(x²+1)/(x−1)` → Asymptote `y = x + 1`                  |
 | [**ANA**](https://wm87.github.io/calculator-js/#ana)   | Ableiten und Integrieren mit Rechenweg                    | `e^(-x²)` von `-∞` bis `∞` → `√π`                       |
 | [**TRIG**](https://wm87.github.io/calculator-js/#trig) | Winkelfunktionen in Grad und Bogenmaß                     | `sin(30)` → `0.5`                                       |
-| [**CONV**](https://wm87.github.io/calculator-js/#conv) | Zwölf Einheitenkategorien, live umgerechnet               | `0 °C` → `32 °F`                                        |
+| [**CONV**](https://wm87.github.io/calculator-js/#conv) | Einheiten exakt umrechnen, auch zusammengesetzte          | `5 ft 11 in → cm` → `180.34 cm`                         |
 | [**FRAC**](https://wm87.github.io/calculator-js/#frac) | Mandelbrot, Julia und verwandte Mengen stufenlos erkunden | Orte → „Tiefe Spirale“                                  |
 
 <table>
   <tr>
     <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#ana"><img src="docs/images/fx-007-ana.png" alt="ANA: Das Integral von 1/(2 + cos x) von 0 bis 2π ist exakt 2√3π/3, mit bewiesener Einschließung"></a><br><b>ANA</b></td>
     <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#mat"><img src="docs/images/fx-007-mat.png" alt="MAT: Inverse einer Matrix als exakte Brüche mit Determinante und Rechenweg"></a><br><b>MAT</b></td>
-    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#plot"><img src="docs/images/fx-007-plot.png" alt="PLOT: Graph der Parabel x² mit markiertem Tiefpunkt"></a><br><b>PLOT</b></td>
-    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#frac"><img src="docs/images/fx-007-frac.png" alt="FRAC: Spirale in der Mandelbrot-Menge, 1040-fach vergrößert"></a><br><b>FRAC</b></td>
+    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#plot"><img src="docs/images/fx-007-plot.png" alt="PLOT: (x² + 1)/(x − 1) mit Hochpunkt, Tiefpunkt, Polstelle und schräger Asymptote"></a><br><b>PLOT</b></td>
+    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#frac"><img src="docs/images/fx-007-frac.png" alt="FRAC: Dreifachspirale tief in der Mandelbrot-Menge"></a><br><b>FRAC</b></td>
   </tr>
 </table>
 
@@ -57,10 +57,10 @@ Jeder Modus hat einen eigenen Direktlink in die Demo.
 <br>
 <table>
   <tr>
-    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#std"><img src="docs/images/fx-007-std.png" alt="STD: 2 + 3 × 4 ergibt 14, das Ergebnis steht im Verlauf und als ANS bereit"></a><br><b>STD</b></td>
-    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#bin"><img src="docs/images/fx-007-bin.png" alt="BIN: 182 dezimal als 10110110 binär, 266 oktal und B6 hexadezimal"></a><br><b>BIN</b></td>
+    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#std"><img src="docs/images/fx-007-std.png" alt="STD: 1/3 + 1/4 ist exakt 7/12, die Gleichung x² = 5x − 6 hat die Lösungen 2 und 3"></a><br><b>STD</b></td>
+    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#bin"><img src="docs/images/fx-007-bin.png" alt="BIN: 0xF0 OR 0b1010 ergibt 250, in vier Basen und als Bitfeld"></a><br><b>BIN</b></td>
     <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#trig"><img src="docs/images/fx-007-trig.png" alt="TRIG: sin(30) ergibt im Gradmodus 0,5"></a><br><b>TRIG</b></td>
-    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#conv"><img src="docs/images/fx-007-conv.png" alt="CONV: 0 Grad Celsius sind 32 Grad Fahrenheit"></a><br><b>CONV</b></td>
+    <td align="center" width="25%"><a href="https://wm87.github.io/calculator-js/#conv"><img src="docs/images/fx-007-conv.png" alt="CONV: 5 Fuß 11 Zoll sind genau 180,34 Zentimeter"></a><br><b>CONV</b></td>
   </tr>
 </table>
 </details>
@@ -70,7 +70,12 @@ Jeder Modus hat einen eigenen Direktlink in die Demo.
 
 #### STD – Standardrechnung
 
-Klammern, Punkt vor Strich, implizite Multiplikation (`2(3+4)`), Potenzen, Wurzeln, Logarithmen, `π`, `e`, `mod`, Prozent und Fakultät. Fehler nennen den Grund, die Eingabe bleibt zur Korrektur stehen.
+- **Exakt mit Formelsatz:** `√8 + √2` ergibt `3√2`, `1/3 + 1/4` ergibt `7/12`, `sin(60)` ergibt `√3/2`, jeweils mit Näherung. Auch `200!` ist kein Problem.
+- **Gleichungen lösen:** `x² = 5x − 6` liefert `x₁ = 2, x₂ = 3`, auch mit Wurzeln, Beträgen und Winkelfunktionen. Jede Lösung wird durch Einsetzen geprüft.
+- **Rechenweg** nach den Vorrangregeln, Operation für Operation
+- **Details** zu jedem Ergebnis: gemischte Zahl, Periode, Primfaktoren, 40 Ziffern, Grad/Minuten/Sekunden, technische Schreibweise, Näherungsbruch
+- **Speicher und Variablen:** `M+`, `M−`, `MR` und Zuweisungen wie `r = 2.5`, alle ohne Rundung
+- Vorschau als Formel während der Eingabe, dazu Kombinatorik, `ggT`, `kgV`, Logarithmen zu jeder Basis und die `2nd`-Taste für die zweite Belegung
 
 #### MAT – Matrizen
 
@@ -81,13 +86,23 @@ Klammern, Punkt vor Strich, implizite Multiplikation (`2(3+4)`), Potenzen, Wurze
 - Rechenweg Schritt für Schritt
 - Einfügen aus Tabellenkalkulationen, Ausgabe als Tabelle, LaTeX oder CSV
 
-#### BIN – Zahlensysteme
+#### BIN – Zahlensysteme und Bitlogik
 
-Ganze Zahlen beliebiger Größe in vier Basen zugleich. Ein Wechsel der Eingabebasis rechnet den Wert um.
+- **Vier Basen zugleich:** hexadezimal, dezimal, oktal und binär, auch gemischt in einem Ausdruck wie `0xF0 OR 0b1010`
+- **Wortbreiten** von 8 bis 128 Bit mit und ohne Vorzeichen. Ein Überlauf wird mit dem wahren Ergebnis gemeldet. Ohne feste Breite rechnet BIN exakt und unbegrenzt, auch mit Brüchen: `0.1` ist binär `0.0(0011)`.
+- **Operationen:** `AND`, `OR`, `XOR`, `NOT`, `NAND`, `NOR`, `XNOR`, Schieben, Rotieren, `MOD`, `popcnt`, `clz`, `ctz`, `bswap`, `rev`, `gray`, `gcd` und weitere, mit der Rangfolge von C
+- **Bitfeld** zum Umschalten einzelner Bits, dazu Bytefolge, Parität, Datentyp und Unicode-Zeichen
+- **IEEE 754:** half, bfloat16, float, double und quad mit exaktem Speicherwert, Rundungsfehler und Abstand zur nächsten Zahl, in beide Richtungen
+- **Rechenweg** für Umrechnung und Zweierkomplement
 
 #### PLOT – Funktionsanalyse
 
-Bis zu fünf Funktionen, getrennt durch Semikolon. Nullstellen, Extrema, Sattelpunkte, Pole und Sprünge werden markiert und tabellarisch aufgelistet, mit exakt berechneten Ableitungen. Dazu Zoom, x-Inspektor und CSV-Export.
+- Bis zu fünf Funktionen, getrennt durch Semikolon, mit Ableitungen, Tangente und Asymptoten im selben Bild
+- **Exakte Kurvendiskussion:** Definitionsbereich, Symmetrie, Periode, Nullstellen mit Vielfachheit, Extrem- und Wendepunkte, Pole, Lücken, Sprünge, Verhalten im Unendlichen, Asymptoten, Monotonie, Krümmung und Wertebereich. Die Nullstelle von `sin(2x) + cos(3x)` heißt dort `3π/10`, nicht 0,942.
+- **Schnittpunkte** aller Funktionen
+- Stufenloser Zoom, der die Kurve in jeder Vergrößerung neu berechnet, Achse in Vielfachen von π bei periodischen Funktionen
+- Auch `floor`, `mod`, `max`, `min` und `sign`; dort wird numerisch gesucht und das Ergebnis entsprechend gekennzeichnet
+- Wertetabelle, CSV- und PNG-Export
 
 #### ANA – Differential- und Integralrechnung
 
@@ -105,7 +120,10 @@ Sinus, Kosinus, Tangens sowie ihre Umkehr- und Hyperbelfunktionen. Vielfache von
 
 #### CONV – Einheiten
 
-Länge, Masse, Temperatur, Geschwindigkeit, Daten, Fläche, Volumen, Zeit, Druck, Energie, Leistung und Drehmoment.
+- **Exakte Faktoren:** gerechnet wird mit Brüchen und π als Symbol. `100 km/h` sind `250/9 m/s`, `90°` sind `π/2 rad`. Bis zu 40 Ziffern oder so viele wie in der Eingabe.
+- **Ganze Anfragen:** `5 ft 11 in → cm`, `100 km/h in mph` oder `7 l/100 km → mi/gal`
+- **Freie Einheiten** wie `kg·m²/s³` mit allen SI- und Binärvorsätzen. Eine Dimensionsanalyse lehnt Unvereinbares mit Begründung ab.
+- 22 Größen von Länge bis Datenrate, dazu eine Vergleichstabelle mit CSV-Export und der Rechenweg über die SI-Einheiten
 
 #### FRAC – Fraktale
 
@@ -119,13 +137,13 @@ Mandelbrot, Julia, Burning Ship und Tricorn bis zur etwa billionenfachen Vergrö
 | --------------------- | ------------------------------------------------------------------------------ |
 | `Enter`               | Rechnen; in MAT zur nächsten Zelle, in ANA je nach Feld Tangente oder Integral |
 | `↑` `↓`               | STD: im Verlauf blättern · MAT: Zeile wechseln                                 |
-| `←` `→` `Pos1` `Ende` | Auf der Modusleiste: Modus wechseln                                            |
+| `←` `→` `Pos1` `Ende` | Auf der Modusleiste und auf Reitern: wechseln · BIN: durch das Bitfeld gehen   |
 | `Pfeile` `+` `-` `0`  | FRAC: verschieben, zoomen, zur Übersicht                                       |
 | `AC`                  | Eingabe und Ergebnis des Modus löschen                                         |
 | `ANS`                 | Letztes Ergebnis einsetzen, mit voller Genauigkeit                             |
 
 > [!TIP]
-> Das kleine `e` ist die Eulersche Zahl, das große `E` der Zehnerexponent: `2e+3` ≈ 8,44, aber `2E+3` = 2000. In Matrix-Ausdrücken steht `E` für die Einheitsmatrix. In PLOT und ANA zählen Winkel im Bogenmaß.
+> Das kleine `e` ist die Eulersche Zahl, das große `E` der Zehnerexponent: `2e+3` ≈ 8,44, aber `2E+3` = 2000. In Matrix-Ausdrücken steht `E` für die Einheitsmatrix. In PLOT und ANA zählen Winkel im Bogenmaß. In BIN ist `^` wie in Programmiersprachen das XOR; die Potenz heißt `**`, die Taste `xʸ` setzt sie ein.
 
 ## Schnellstart
 
@@ -148,6 +166,7 @@ Der Entwicklungsserver läuft unter <http://localhost:5173>.
 | `npm run build`    | Produktionsbuild nach `dist/`                                          |
 | `npm run preview`  | Produktionsbuild lokal ansehen                                         |
 | `npm run format`   | Dateien formatieren                                                    |
+| `npm run art`      | Hintergrundbild neu berechnen                                          |
 
 Die Browsertests brauchen einmalig `npx playwright install chromium`. Mit `PLAYWRIGHT_CHANNEL=msedge` oder `chrome` nutzen sie stattdessen einen installierten Browser.
 
@@ -156,23 +175,27 @@ Die Browsertests brauchen einmalig `npx playwright install chromium`. Mit `PLAYW
 ```mermaid
 flowchart LR
     keypad["Tastenfeld und Moduswahl<br>app.ts"] --> view{{"View-Schnittstelle"}}
-    view --> direct["STD · BIN · TRIG · CONV<br>views/"]
-    view -. "beim ersten Öffnen geladen" .-> lazy["MAT · PLOT · ANA · FRAC<br>matrix/ plot/ calculus/ fractal/"]
+    view --> direct["STD · TRIG<br>standard/ views/"]
+    view -. "beim ersten Öffnen geladen" .-> lazy["MAT · BIN · PLOT · ANA · CONV · FRAC<br>matrix/ radix/ plot/ calculus/ units/ fractal/"]
     direct --> core["Rechenkern ohne DOM<br>core/"]
     lazy --> core
     lazy --> worker["Web Worker<br>für Fraktale"]
     worker --> core
 ```
 
-| Verzeichnis                                  | Inhalt                                                                     |
-| -------------------------------------------- | -------------------------------------------------------------------------- |
-| `src/core/`                                  | Ausdrücke, Brüche, Matrizen, Einheiten, Kurvendiskussion, Fraktale         |
-| `src/core/calculus/`                         | Computeralgebra: Terme, Ableiten, Integrieren, Grenzwerte, Einschließungen |
-| `src/views/`                                 | Ein Modul je Modus und der Stellvertreter für nachgeladene Modi            |
-| `src/matrix/` `plot/` `calculus/` `fractal/` | Umfangreiche Modi, die erst bei Bedarf geladen werden                      |
-| `src/ui/`                                    | DOM-Helfer, Reiter, Theme, Zwischenablage                                  |
-| `src/styles/`                                | Design-Tokens, Grundgerüst und ein Stylesheet je Modus                     |
-| `tests/` `e2e/`                              | Vitest für Kern und App, Playwright mit axe für echte Browser              |
+| Verzeichnis                                                    | Inhalt                                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `src/core/`                                                    | Ausdrücke, Brüche, Matrizen, Fraktale und die exakte Standardrechnung in `standard/` |
+| `src/core/calculus/`                                           | Computeralgebra: Terme, Ableiten, Integrieren, Grenzwerte, Einschließungen           |
+| `src/core/curve/`                                              | Kurvendiskussion, Abtastung und numerische Suche                                     |
+| `src/core/radix/`                                              | Stellenwertsysteme, Maschinenwörter, Bitlogik, IEEE 754                              |
+| `src/core/units/`                                              | Einheitenverzeichnis, Dimensionsanalyse, Umrechnung                                  |
+| `src/standard/` `views/`                                       | STD und TRIG sowie der Stellvertreter für nachgeladene Modi                          |
+| `src/matrix/` `radix/` `plot/` `calculus/` `units/` `fractal/` | Umfangreiche Modi, die erst bei Bedarf geladen werden                                |
+| `src/ui/`                                                      | DOM-Helfer, Reiter, Theme, Formelsatz, Zwischenablage                                |
+| `src/styles/`                                                  | Design-Tokens, Grundgerüst und ein Stylesheet je Modus                               |
+| `tests/` `e2e/`                                                | Vitest für Kern und App, Playwright mit axe für echte Browser                        |
+| `tools/`                                                       | Generator für das berechnete Hintergrundbild                                         |
 
 **Entscheidungen**
 
@@ -189,7 +212,7 @@ Jeder Push auf `main` durchläuft dieselben Prüfungen. Erst wenn alle bestehen,
 
 - **Statisch:** TypeScript im strengsten Modus, typbasierte ESLint-Regeln und Prettier
 - **Unit- und Integrationstests:** auf Node 22, 24 und 26 mit verbindlichen Coverage-Grenzen
-- **Zufallstests:** prüfen mathematische Gesetze wie `A·A⁻¹ = E`, `A·v = λ·v` und die Ableitungen beliebiger Funktionen
+- **Zufallstests:** prüfen mathematische Gesetze wie `A·A⁻¹ = E` und `A·v = λ·v`, die Ableitungen beliebiger Funktionen, die Umkehrbarkeit jeder Einheit und den Abgleich von Bitoperationen und Gleitkommazahlen mit der Plattform
 - **Integraltafel:** über 150 Integrale, deren Stammfunktion beim Ableiten nachweislich wieder den Integranden ergibt
 - **Browsertests:** Desktop und Mobilgerät gegen den Produktionsbuild; Fehler in der Konsole lassen sie scheitern
 - **Barrierefreiheit:** jeder Modus in beiden Themes automatisch gegen WCAG 2.2 AA (axe)
@@ -206,7 +229,8 @@ Chrome und Edge ab 110, Firefox ab 115, Safari ab 16. Diese Grenzen folgen aus d
 ### Bekannte Grenzen
 
 - QR-Zerlegung, Norm und Kondition sind immer gerundet, ebenso Matrizen mit irrationalen Einträgen wie `√2`.
-- Die Kurvendiskussion in PLOT sucht Nullstellen und Extrema numerisch im gewählten Intervall und ersetzt keinen Beweis.
+- Die Kurvendiskussion in PLOT gilt für das gewählte Intervall. Exakt angegebene Stellen sind bewiesen; ob es daneben weitere gibt, ist bei Gleichungen ohne geschlossene Lösung numerisch gesucht.
+- Die atomare Masseneinheit ist in CONV ein Messwert (CODATA 2022), alle übrigen Faktoren sind festgelegt.
 - ANA findet nicht jede existierende Stammfunktion und unterscheidet deshalb zwischen „nicht gefunden“ und „bewiesen: gibt es nicht“.
 - Die Einschließungen setzen voraus, dass `Math.sin`, `Math.exp` und die übrigen Grundfunktionen des Browsers auf acht Einheiten der letzten Stelle genau sind. Werte uneigentlicher Integrale ohne geschlossene Form sind geschätzt und so gekennzeichnet.
 - Gerechnet wird reell: `x^(1/3)` ist wie üblich nur für `x ≥ 0` erklärt.
