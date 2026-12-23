@@ -1,6 +1,6 @@
 import type { Matrix } from './field.ts';
 import { build, columnsOf, entryAt, power } from './matrix.ts';
-import { absolute, leastCommonMultiple, rational, type Rational } from './rational.ts';
+import { absolute, leastCommonMultiple, rational, type Rational } from '../exact/rational.ts';
 
 /**
  * Bruchmatrix als ganzzahlige Matrix mit gemeinsamem Nenner. Lange Rechnungen kürzen damit erst am

@@ -20,6 +20,7 @@ const VIEW_LAYOUTS: Readonly<Record<Exclude<ViewId, typeof HOME>, 'display' | 'p
     view4: 'display',
     view5: 'panel',
     view6: 'panel',
+    view7: 'panel',
 };
 
 function addressOf(tab: HTMLElement): string {
@@ -52,6 +53,9 @@ export function startApp(): void {
         view5: createConverterView(context),
         view6: createLazyView('view6', 'Fraktal', async () =>
             (await import('./fractal/fractal-view.ts')).createFractalView(context),
+        ),
+        view7: createLazyView('view7', 'Analysis', async () =>
+            (await import('./calculus/calculus-view.ts')).createCalculusView(context),
         ),
     };
 

@@ -4,6 +4,7 @@
 
 ### Neu
 
+- Modus ANA für Differential- und Integralrechnung: exakte Ableitungen, Tangenten und Stammfunktionen mit Rechenweg, bestimmte und uneigentliche Integrale mit bewiesener Einschließung oder begründeter Divergenz, Formelsatz, Graph und LaTeX.
 - Live-Demo unter <https://wm87.github.io/calculator-js/>, veröffentlicht nach jedem erfolgreichen Prüflauf auf `main`.
 - Direktlinks öffnen einen Modus sofort, zum Beispiel `#mat` oder `#frac`.
 - MAT ist komplett neu: exakte Bruchrechnung, vier Matrizen, Ausdrücke wie `2A·B⁻¹ − 3E`, Rang, Zeilenstufenform, Kern, LU, QR, Eigenwerte und -vektoren, Gleichungssysteme, Rechenweg, Einfügen aus Tabellenkalkulationen sowie Kopieren als Tabelle oder LaTeX.
@@ -25,6 +26,8 @@
 
 ### Geändert
 
+- PLOT berechnet Ableitungen exakt statt über Differenzenquotienten: An Extremstellen steht nun `f' = 0` statt eines kleinen Rests, an Knicken kein erfundener Wert.
+- `·` gilt in allen Modi als Malzeichen, Ergebnisse aus ANA lassen sich damit überall weiterverwenden.
 - Codebasis auf striktes TypeScript umgestellt und nach Rechenlogik, Modi und Oberfläche getrennt.
 - `main.css` in Design-Tokens, Komponenten und Ansichten zerlegt; Cascade Layers ersetzen `!important` und Selektorketten.
 - STD zeigt Fehler unter dem Verlauf an und behält die Eingabe zur Korrektur.

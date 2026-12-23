@@ -1,4 +1,13 @@
-import { add, divide, multiply, negate, ONE, toNumber, ZERO, type Rational } from './rational.ts';
+import {
+    add,
+    divide,
+    multiply,
+    negate,
+    ONE,
+    toNumber,
+    ZERO,
+    type Rational,
+} from '../exact/rational.ts';
 
 /** Matrixeintrag: exakt als Bruch oder gerundet als Gleitkommazahl. */
 export type Entry = Rational | number;

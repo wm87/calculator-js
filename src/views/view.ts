@@ -1,7 +1,7 @@
 import type { AngleUnit } from '../core/expression/evaluator.ts';
 import type { TextField } from '../ui/text-field.ts';
 
-export type ViewId = 'view0' | 'view1' | 'view2' | 'view3' | 'view4' | 'view5' | 'view6';
+export type ViewId = 'view0' | 'view1' | 'view2' | 'view3' | 'view4' | 'view5' | 'view6' | 'view7';
 
 /** Ein Arbeitsmodus. Die App ruft diese Methoden nur auf, solange der Modus aktiv ist. */
 export interface View {

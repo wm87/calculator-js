@@ -53,7 +53,7 @@ export class MatrixSheet {
             'div',
             {
                 id: `matrix-panel-${name}`,
-                class: 'matrix-panel',
+                class: 'report-panel',
                 role: 'tabpanel',
                 'aria-labelledby': `matrix-tab-${name}`,
             },

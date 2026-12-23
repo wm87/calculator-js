@@ -133,6 +133,15 @@
     }
 }
 
+/* Acht Modi nebeneinander: auf schmalen Bildschirmen zählt jedes Pixel. */
+@media (max-width: 400px) {
+    .keypad .switchView {
+        padding-inline: 0;
+        font-size: 0.68rem;
+        letter-spacing: 0;
+    }
+}
+
 @media (max-width: 520px) {
     .keypad {
         --keypad-gap: 5px;

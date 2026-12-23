@@ -137,7 +137,7 @@ function renderDerivation(
     const count = steps.length === 1 ? '1 Schritt' : `${steps.length} Schritte`;
     return h(
         'details',
-        { class: 'matrix-details' },
+        { class: 'report-details' },
         h('summary', {}, `Rechenweg (${count})`),
         h(
             'ol',

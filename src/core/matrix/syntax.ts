@@ -1,6 +1,6 @@
 import { CalculatorError } from '../errors.ts';
 import type { Entry } from './field.ts';
-import { parseRational } from './rational.ts';
+import { parseRational } from '../exact/rational.ts';
 
 export const MATRIX_NAMES = ['A', 'B', 'C', 'D'] as const;
 export type MatrixName = (typeof MATRIX_NAMES)[number];

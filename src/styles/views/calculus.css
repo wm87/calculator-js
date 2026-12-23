@@ -1,0 +1,207 @@
+/* ANA (#view7): Ergebnis, Rechenweg und Graph; Reiter und Rahmen stehen in report.css */
+
+#view7 {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+    overflow: hidden;
+}
+
+/* Formeln: Schriften mit mathematischen Zeichen, je nach Betriebssystem */
+.formula {
+    line-height: 1.75;
+    overflow-wrap: anywhere;
+
+    & math {
+        font-family:
+            'Cambria Math', 'STIX Two Math', 'Latin Modern Math', 'Noto Sans Math', math, serif;
+        font-size: 1.12em;
+        line-height: normal;
+    }
+
+    & .is-bounded {
+        font-size: 1.7em;
+    }
+
+    &.is-result {
+        font-size: 1.08rem;
+    }
+}
+
+/* Überlange Formeln scrollen mit dem ganzen Bereich; er ist auch mit der Tastatur erreichbar. */
+.calculus-result {
+    min-width: min-content;
+    padding: 6px 8px;
+    border-left: 3px solid var(--rh-accent);
+    border-radius: 4px;
+    background: #eff6ff;
+}
+
+/* Zusatzangaben; Häkchen und Ausrufezeichen kennzeichnen Bewiesenes und Einschränkungen. */
+.calculus-facts {
+    display: grid;
+    grid-template-columns: minmax(6.5rem, max-content) minmax(0, 1fr);
+    gap: 5px 12px;
+    align-items: baseline;
+    margin: 2px 0;
+    font-size: 0.82rem;
+
+    & dt {
+        max-width: 9.5rem;
+        color: #475569;
+        font-size: 0.76rem;
+        font-weight: 600;
+
+        &.is-proof {
+            color: #166534;
+
+            &::before {
+                content: '✓ ';
+                content: '✓ ' / '';
+            }
+        }
+
+        &.is-warning {
+            color: #9a3412;
+
+            &::before {
+                content: '! ';
+                content: '! ' / '';
+            }
+        }
+    }
+
+    & dd {
+        margin: 0;
+    }
+}
+
+.calculus-steps {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0 0 0 1.5rem;
+    font-size: 0.86rem;
+
+    & li {
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--rh-border);
+
+        &::marker {
+            color: #475569;
+            font-size: 0.76rem;
+            font-weight: 700;
+        }
+    }
+
+    & p {
+        margin: 0;
+        color: var(--rh-muted);
+        font-size: 0.76rem;
+        font-weight: 700;
+    }
+}
+
+/* Beispiele, solange noch nichts berechnet wurde */
+.calculus-examples {
+    display: grid;
+    gap: 6px;
+    width: min(100%, 20rem);
+    margin: auto;
+
+    & p {
+        margin: 0 0 2px;
+    }
+
+    & button {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 32px;
+        font-size: 0.78rem;
+        text-align: left;
+    }
+
+    & small {
+        color: #475569;
+        font-size: 0.72rem;
+        font-weight: 600;
+    }
+}
+
+.calculus-graph {
+    padding: 6px;
+    border: 1px solid var(--rh-border);
+    border-radius: 8px;
+    background: var(--rh-surface);
+}
+
+.calculus-canvas {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+}
+
+/* Untermenü: Funktionsterm, Stellen, Operationen und Bausteine */
+#submenu.calculus-submenu {
+    display: grid;
+}
+
+.calculus-term,
+.calculus-bounds label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.calculus-term input {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 32px;
+    padding: 0 9px;
+    font-size: 0.88rem;
+}
+
+.calculus-bounds {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.calculus-keys {
+    display: grid;
+    gap: inherit;
+    min-width: 0;
+
+    & > div {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 6px;
+    }
+
+    & button {
+        padding: 0 1px;
+        overflow: hidden;
+    }
+}
+
+/* Auf sehr kleinen Bildschirmen zählt jede Zeile: beide Tastenreihen seitlich scrollen. */
+@media (max-width: 520px) and (max-height: 700px) {
+    .calculus-keys {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+
+        & > div {
+            flex: 0 0 auto;
+            grid-template-columns: repeat(6, 54px);
+        }
+    }
+}

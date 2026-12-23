@@ -128,6 +128,7 @@ test('öffnet jeden Modus über seinen Direktlink', async ({ page }) => {
     for (const [address, tab] of [
         ['#mat', 'MAT'],
         ['#plot', 'PLOT'],
+        ['#ana', 'ANA'],
         ['#frac', 'FRAC'],
     ] as const) {
         await page.goto(`/${address}`);
@@ -142,7 +143,7 @@ test('passt bei jeder Fensterhöhe vollständig ins Fenster', async ({ page, isM
     test.skip(isMobile, 'Fenstergrößen am Desktop');
     for (const height of [600, 720, 820, 821, 860, 900, 1000]) {
         await page.setViewportSize({ width: 1000, height });
-        for (const tab of ['STD', 'MAT', 'BIN', 'PLOT', 'TRIG', 'CONV', 'FRAC']) {
+        for (const tab of ['STD', 'MAT', 'BIN', 'PLOT', 'ANA', 'TRIG', 'CONV', 'FRAC']) {
             await openTab(page, tab);
             const bottom = await page
                 .locator('#execute')
@@ -166,7 +167,16 @@ test('schneidet im Untermenü keine Taste ab', async ({ page, isMobile }) => {
           ];
     for (const [width = 0, height = 0] of sizes) {
         await page.setViewportSize({ width, height });
-        for (const tab of ['MAT', 'BIN', 'PLOT', 'TRIG', 'FRAC']) {
+        const modes = await page
+            .getByRole('tablist', { name: 'Modi' })
+            .getByRole('tab')
+            .evaluateAll((tabs) =>
+                tabs
+                    .filter((tab) => tab.scrollWidth > tab.clientWidth)
+                    .map((tab) => tab.textContent.trim()),
+            );
+        expect(modes, `Modi bei ${width} px`).toEqual([]);
+        for (const tab of ['MAT', 'BIN', 'PLOT', 'ANA', 'TRIG', 'FRAC']) {
             await openTab(page, tab);
             const menu = page.locator('#submenu');
             await expect(menu.getByRole('button').first()).toBeVisible();

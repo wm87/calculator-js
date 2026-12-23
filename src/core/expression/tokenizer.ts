@@ -36,6 +36,7 @@ const SYMBOLS: ReadonlyMap<string, Token> = new Map<string, Token>([
     ['−', { type: 'operator', operator: '-' }],
     ['×', { type: 'operator', operator: '×' }],
     ['*', { type: 'operator', operator: '×' }],
+    ['·', { type: 'operator', operator: '×' }],
     ['÷', { type: 'operator', operator: '÷' }],
     ['/', { type: 'operator', operator: '÷' }],
     ['^', { type: 'operator', operator: '^' }],
@@ -68,7 +69,7 @@ const SYMBOLS: ReadonlyMap<string, Token> = new Map<string, Token>([
 // Der Exponent verlangt ein großes E: `2e+3` bleibt 2·e + 3, `2E+3` ist 2000.
 const NUMBER_PATTERN = /(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:E[+-]?\d+)?/y;
 const SYMBOL_PATTERN =
-    /sin⁻¹|cos⁻¹|tan⁻¹|asin|acos|atan|sinh|cosh|tanh|sin|cos|tan|log|ln|mod|ans|[√πe+\-−×÷*/^%()²³!]/iy;
+    /sin⁻¹|cos⁻¹|tan⁻¹|asin|acos|atan|sinh|cosh|tanh|sin|cos|tan|log|ln|mod|ans|[√πe+\-−×·÷*/^%()²³!]/iy;
 const WHITESPACE_PATTERN = /\s+/y;
 
 function matchAt(pattern: RegExp, source: string, index: number): string | null {

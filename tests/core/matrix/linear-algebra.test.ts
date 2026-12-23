@@ -38,7 +38,7 @@ import {
     squareRoot,
     toNumber,
     type Rational,
-} from '../../../src/core/matrix/rational.ts';
+} from '../../../src/core/exact/rational.ts';
 import {
     characteristicPolynomial,
     decomposeQr,

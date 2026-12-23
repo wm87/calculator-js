@@ -17,7 +17,11 @@ export default defineConfig(
         },
         rules: {
             '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
-            '@typescript-eslint/switch-exhaustiveness-check': 'error',
+            // Ein `default` ist eine bewusste Entscheidung für alle übrigen Fälle.
+            '@typescript-eslint/switch-exhaustiveness-check': [
+                'error',
+                { considerDefaultExhaustiveForUnions: true },
+            ],
             // tsconfig verlangt die Klammerschreibweise für Indexsignaturen.
             '@typescript-eslint/dot-notation': 'off',
             eqeqeq: ['error', 'always', { null: 'ignore' }],
@@ -48,6 +52,7 @@ export default defineConfig(
                                 '**/ui/**',
                                 '**/views/**',
                                 '**/plot/**',
+                                '**/src/calculus/**',
                                 '**/fractal/**',
                                 '**/*-view.ts',
                             ],

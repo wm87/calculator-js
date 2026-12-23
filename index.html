@@ -6,7 +6,7 @@
         <meta name="theme-color" content="#10131a" />
         <meta
             name="description"
-            content="Wissenschaftlicher Taschenrechner im Browser: Standardrechnung, Matrizen, Zahlensysteme, Funktionsplotter, Trigonometrie, Einheiten und Fraktale."
+            content="Wissenschaftlicher Taschenrechner im Browser: Ableitungen und Integrale mit Rechenweg, exakte Matrizen, Funktionsplotter, Zahlensysteme, Trigonometrie, Einheiten und Fraktale."
         />
         <link rel="canonical" href="https://wm87.github.io/calculator-js/" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -16,7 +16,7 @@
         <meta property="og:title" content="FX-007 · Wissenschaftlicher Taschenrechner" />
         <meta
             property="og:description"
-            content="Exakte Matrizen, Funktionsplotter, Zahlensysteme, Einheiten und Fraktale. Direkt im Browser, ohne Anmeldung."
+            content="Ableitungen, Integrale und Matrizen exakt mit Rechenweg, dazu Funktionsplotter, Zahlensysteme, Einheiten und Fraktale. Direkt im Browser, ohne Anmeldung."
         />
         <meta
             property="og:image"
@@ -26,7 +26,7 @@
         <meta property="og:image:height" content="640" />
         <meta
             property="og:image:alt"
-            content="FX-007 mit Matrizenrechner, Funktionsplotter und Fractal-Viewer"
+            content="FX-007 mit Integralrechner, Funktionsplotter und Fractal-Viewer"
         />
         <meta name="twitter:card" content="summary_large_image" />
         <title>FX-007 · Scientific Calculator</title>
@@ -67,7 +67,7 @@
                     </div>
                     <h1 class="boot-title">Scientific Instrument</h1>
                     <p class="boot-subtitle">
-                        Numerik, Lineare Algebra, Basen, Plot, Einheiten &amp; Fraktale
+                        Numerik, Lineare Algebra, Analysis, Basen, Plot, Einheiten &amp; Fraktale
                     </p>
                     <div class="boot-modules" role="list">
                         <div class="boot-module" role="listitem">
@@ -81,6 +81,9 @@
                         </div>
                         <div class="boot-module" role="listitem">
                             <code>PLOT</code><span>Funktionsplotter</span>
+                        </div>
+                        <div class="boot-module" role="listitem">
+                            <code>ANA</code><span>Ableiten &amp; Integrieren</span>
                         </div>
                         <div class="boot-module" role="listitem">
                             <code>TRIG</code><span>Trigonometrie</span>
@@ -107,6 +110,9 @@
                 <section id="view4" class="view-content" hidden></section>
                 <section id="view5" class="view-content" hidden></section>
                 <section id="view6" class="view-content" hidden>
+                    <p class="view-status" role="status" hidden></p>
+                </section>
+                <section id="view7" class="view-content" hidden>
                     <p class="view-status" role="status" hidden></p>
                 </section>
 
@@ -168,6 +174,17 @@
                         aria-selected="false"
                     >
                         PLOT
+                    </button>
+                    <button
+                        type="button"
+                        class="switchView"
+                        id="tab-view7"
+                        data-target="view7"
+                        aria-controls="content-wrapper"
+                        role="tab"
+                        aria-selected="false"
+                    >
+                        ANA
                     </button>
                     <button
                         type="button"

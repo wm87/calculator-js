@@ -1,5 +1,5 @@
 import { formatNumber } from '../core/number-format.ts';
-import type { PlotAnalysis, PlotPoint, PlotSample } from '../core/plot-analysis.ts';
+import type { CurvePoint, PlotAnalysis } from '../core/plot-analysis.ts';
 import { button, h } from '../ui/dom.ts';
 
 interface Row {
@@ -12,13 +12,6 @@ const format = (value: number | null | undefined, digits = 6): string =>
 
 function badge(code: 'HP' | 'N' | 'POL' | 'SP' | 'SPR' | 'TP'): HTMLElement {
     return h('span', { class: `badge-${code.toLowerCase()}` }, code);
-}
-
-function nearestSample({ samples }: PlotAnalysis, x: number): PlotSample | undefined {
-    const first = samples[0];
-    const second = samples[1];
-    if (first === undefined || second === undefined) return first;
-    return samples[Math.round((x - first.x) / (second.x - first.x))];
 }
 
 function describeExtremum(
@@ -34,21 +27,18 @@ function describeExtremum(
 }
 
 function stationaryRows(analysis: PlotAnalysis, name: string): Row[] {
-    const row = (point: PlotPoint, code: 'HP' | 'SP' | 'TP', description: string): Row => {
-        const sample = nearestSample(analysis, point.x);
-        return {
-            x: point.x,
-            cells: [
-                name,
-                badge(code),
-                format(point.x),
-                format(point.y),
-                format(sample?.slope, 4),
-                format(sample?.curvature, 4),
-                description,
-            ],
-        };
-    };
+    const row = (point: CurvePoint, code: 'HP' | 'SP' | 'TP', description: string): Row => ({
+        x: point.x,
+        cells: [
+            name,
+            badge(code),
+            format(point.x),
+            format(point.y),
+            format(point.slope, 4),
+            format(point.curvature, 4),
+            description,
+        ],
+    });
     return [
         ...analysis.extrema.map((point) =>
             row(point, point.kind === 'maximum' ? 'HP' : 'TP', describeExtremum(analysis, point)),
@@ -58,14 +48,14 @@ function stationaryRows(analysis: PlotAnalysis, name: string): Row[] {
 }
 
 function rootRows(analysis: PlotAnalysis, name: string): Row[] {
-    return analysis.roots.map(({ x, y, kind }) => ({
+    return analysis.roots.map(({ x, y, slope, kind }) => ({
         x,
         cells: [
             name,
             badge('N'),
             format(x),
             format(y),
-            format(nearestSample(analysis, x)?.slope, 4),
+            format(slope, 4),
             kind === 'touch'
                 ? 'Berühr-Nullstelle (gerade Vielfachheit)'
                 : kind === 'sign-change'

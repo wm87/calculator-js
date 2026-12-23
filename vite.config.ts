@@ -41,7 +41,7 @@ export default defineConfig({
             provider: 'v8',
             include: ['src/**/*.ts'],
             // Diese Ansichten brauchen ein echtes Canvas und werden mit Playwright geprüft.
-            exclude: ['src/main.ts', 'src/plot/**', 'src/fractal/**'],
+            exclude: ['src/main.ts', 'src/plot/**', 'src/fractal/**', 'src/calculus/graph.ts'],
             reporter: ['text', 'lcov', 'html'],
             thresholds: { statements: 95, branches: 90, functions: 95, lines: 95 },
         },

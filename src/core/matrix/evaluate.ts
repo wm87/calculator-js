@@ -35,7 +35,7 @@ import {
     trace,
     transpose,
 } from './matrix.ts';
-import { fromNumber, parseRational, rational, squareRoot, ZERO } from './rational.ts';
+import { fromNumber, parseRational, rational, squareRoot, ZERO } from '../exact/rational.ts';
 import {
     clearDenominators,
     decomposeQr,

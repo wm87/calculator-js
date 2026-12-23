@@ -19,7 +19,7 @@ import {
     reportToLatex,
     toLatex,
 } from '../../../src/core/matrix/format.ts';
-import { rational } from '../../../src/core/matrix/rational.ts';
+import { rational } from '../../../src/core/exact/rational.ts';
 import { MATRIX_NAMES, parse, print, type MatrixName } from '../../../src/core/matrix/syntax.ts';
 
 const read = (rows: string): Matrix =>

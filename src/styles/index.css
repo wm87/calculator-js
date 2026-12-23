@@ -20,7 +20,9 @@
 @import './views/intro.css' layer(views);
 @import './views/standard.css' layer(views);
 @import './views/panel.css' layer(views);
+@import './views/report.css' layer(views);
 @import './views/matrix.css' layer(views);
+@import './views/calculus.css' layer(views);
 @import './views/converter.css' layer(views);
 @import './views/number-base.css' layer(views);
 @import './views/plot.css' layer(views);

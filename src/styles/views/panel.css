@@ -1,11 +1,13 @@
 /*
- * Gemeinsames Aussehen der Formularansichten MAT (#view1), CONV (#view5) und PLOT (#view3).
+ * Gemeinsames Aussehen der Formularansichten MAT (#view1), PLOT (#view3), CONV (#view5) und
+ * ANA (#view7).
  * Ihre Flächen sind in beiden Themes hell.
  */
 
 #view1,
 #view3,
-#view5 {
+#view5,
+#view7 {
     --rh-surface: #ffffff;
     --rh-surface-elevated: #f1f5f9;
     --rh-border: #cbd5e1;
@@ -22,7 +24,7 @@
 }
 
 /* Ohne Spezifität, damit Klassen eine eigene Mindestbreite setzen können. */
-:where(#view1, #view3, #view5) * {
+:where(#view1, #view3, #view5, #view7) * {
     min-width: 0;
 }
 

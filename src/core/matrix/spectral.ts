@@ -13,14 +13,14 @@ import {
 } from './field.ts';
 import { integerIdentity, multiplyIntegers, toIntegers } from './integer.ts';
 import { add, build, columnsOf, entryAt, identity, multiply, scale, transpose } from './matrix.ts';
-import { findRoots, type Polynomial, type PolynomialRoot } from './polynomial.ts';
+import { findRoots, type Polynomial, type PolynomialRoot } from '../exact/polynomial.ts';
 import {
     fromNumber,
     greatestCommonDivisor,
     leastCommonMultiple,
     rational,
     type Rational,
-} from './rational.ts';
+} from '../exact/rational.ts';
 
 /** Relative Toleranz für Kerne zu gerundeten Eigenwerten. */
 const EIGENVECTOR_TOLERANCE = 1e-9;

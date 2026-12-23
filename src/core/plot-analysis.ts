@@ -1,4 +1,7 @@
 import { compile } from 'mathjs';
+import { derivativeOf } from './calculus/differentiate.ts';
+import { toFunction } from './calculus/numeric.ts';
+import { parseFunction } from './calculus/parse.ts';
 import { CalculatorError } from './errors.ts';
 
 export type PlotFunction = (x: number) => number | null;
@@ -6,6 +9,12 @@ export type PlotFunction = (x: number) => number | null;
 export interface PlotPoint {
     readonly x: number;
     readonly y: number;
+}
+
+/** Punkt mit den Ableitungen von f an dieser Stelle */
+export interface CurvePoint extends PlotPoint {
+    readonly slope: number | null;
+    readonly curvature: number | null;
 }
 
 export interface PlotSample {
@@ -21,9 +30,9 @@ export type RootKind = 'exact' | 'sign-change' | 'touch';
 export interface PlotAnalysis {
     readonly expression: string;
     readonly samples: readonly PlotSample[];
-    readonly roots: readonly (PlotPoint & { readonly kind: RootKind })[];
-    readonly extrema: readonly (PlotPoint & { readonly kind: 'maximum' | 'minimum' })[];
-    readonly saddlePoints: readonly PlotPoint[];
+    readonly roots: readonly (CurvePoint & { readonly kind: RootKind })[];
+    readonly extrema: readonly (CurvePoint & { readonly kind: 'maximum' | 'minimum' })[];
+    readonly saddlePoints: readonly CurvePoint[];
     readonly discontinuities: readonly { readonly x: number; readonly type: 'domain' | 'jump' }[];
     readonly minimum: PlotPoint | null;
     readonly maximum: PlotPoint | null;
@@ -45,6 +54,7 @@ export function normalizePlotExpression(source: string): string {
             .trim()
             .replace(/^(?:[a-z]\w*\s*\(\s*x\s*\)|y)\s*=(?!=)\s*/i, '')
             .replaceAll('×', '*')
+            .replaceAll('·', '*')
             .replaceAll('÷', '/')
             .replaceAll('−', '-')
             .replaceAll('π', ' pi ')
@@ -117,6 +127,46 @@ function secondDerivative(f: PlotFunction, x: number, h: number): number | null 
     const left = f(x - h);
     if (center === null || right === null || left === null) return null;
     return (right - 2 * center + left) / (h * h);
+}
+
+interface Derivatives {
+    readonly slope: PlotFunction;
+    readonly curvature: PlotFunction;
+}
+
+/** Stellen, an denen beide Lesarten einer Funktion verglichen werden */
+const PROBES = [-7.3, -2.1, -0.6, 0.4, 1.7, 3.9, 8.2];
+/** Kleinere Steigungen sind Rundungsreste der Nullstellensuche. */
+const FLAT = 1e-9;
+
+/**
+ * Exakt berechnete Ableitungen. Der Plotter versteht mehr Schreibweisen als die Analysis; bei
+ * unbekannten oder anders gelesenen Termen bleibt es beim Differenzenquotienten.
+ */
+function exactDerivatives(source: string, f: PlotFunction): Derivatives | null {
+    try {
+        const { term } = parseFunction(source);
+        const own = toFunction(term);
+        const isSame = PROBES.every((x) => {
+            const [value, other] = [f(x), own(x)];
+            if (value === null || Number.isNaN(other)) return value === null && Number.isNaN(other);
+            return Math.abs(value - other) <= 1e-9 * Math.max(1, Math.abs(value));
+        });
+        if (!isSame) return null;
+        const first = derivativeOf(term);
+        const [slope, curvature] = [first, derivativeOf(first)].map((derivative) => {
+            const evaluate = toFunction(derivative);
+            return (x: number): number | null => {
+                const value = evaluate(x);
+                if (Number.isNaN(value)) return null;
+                return Math.abs(value) < FLAT ? 0 : value;
+            };
+        });
+        return slope === undefined || curvature === undefined ? null : { slope, curvature };
+    } catch (error) {
+        if (error instanceof CalculatorError) return null;
+        throw error;
+    }
 }
 
 /** Bisektion; `null`, wenn kein Vorzeichenwechsel vorliegt oder `f` im Intervall undefiniert ist. */
@@ -224,6 +274,15 @@ export function analyzePlot(
     const span = end - start;
     const step = span / sampleCount;
     const h = Math.max(1e-5, Math.min(step * 0.1, 1e-3));
+    const exact = exactDerivatives(expression, f);
+    const slopeAt = (x: number): number | null => exact?.slope(x) ?? derivative(f, x, h);
+    const curvatureAt = (x: number): number | null =>
+        exact?.curvature(x) ?? secondDerivative(f, x, h);
+    /** An Knicken wie bei |x| gibt es keine Ableitung, der Differenzenquotient täuscht dort eine vor. */
+    const describe = (x: number, y: number): CurvePoint =>
+        exact === null
+            ? { x, y, slope: derivative(f, x, h), curvature: secondDerivative(f, x, h) }
+            : { x, y, slope: exact.slope(x), curvature: exact.curvature(x) };
 
     const samples = Array.from({ length: sampleCount + 1 }, (_, index): PlotSample => {
         const x = start + index * step;
@@ -231,15 +290,15 @@ export function analyzePlot(
         return {
             x,
             y,
-            slope: y === null ? null : derivative(f, x, h),
-            curvature: y === null ? null : secondDerivative(f, x, h),
+            slope: y === null ? null : slopeAt(x),
+            curvature: y === null ? null : curvatureAt(x),
         };
     });
 
     const roots: PlotAnalysis['roots'][number][] = [];
     const touches: PlotAnalysis['roots'][number][] = [];
     const extrema: PlotAnalysis['extrema'][number][] = [];
-    const saddlePoints: PlotPoint[] = [];
+    const saddlePoints: CurvePoint[] = [];
     const gaps: Gap[] = [];
     let minimum: PlotPoint | null = null;
     let maximum: PlotPoint | null = null;
@@ -271,10 +330,10 @@ export function analyzePlot(
             if (smoothBefore && smoothAfter && previous.y * next.y !== 0) {
                 kind = previous.y * next.y < 0 ? 'sign-change' : 'touch';
             }
-            roots.push({ x: current.x, y: 0, kind });
+            roots.push({ ...describe(current.x, 0), kind });
         } else if (smoothBefore && previous.y * current.y < 0) {
             const x = bisect(f, previous.x, current.x, 1e-12, 1e-12);
-            if (x !== null) roots.push({ x, y: f(x) ?? 0, kind: 'sign-change' });
+            if (x !== null) roots.push({ ...describe(x, f(x) ?? 0), kind: 'sign-change' });
         }
 
         if (!smoothBefore || !smoothAfter) continue;
@@ -286,29 +345,31 @@ export function analyzePlot(
 
         if (before * after < 0 || (current.slope === 0 && before * after <= 0)) {
             const x =
-                bisect((value) => derivative(f, value, h), previous.x, next.x, 1e-9, 1e-10) ??
+                bisect(slopeAt, previous.x, next.x, exact === null ? 1e-9 : 1e-13, 1e-12) ??
                 current.x;
             const y = f(x);
-            const curvature = secondDerivative(f, x, h);
+            const curvature = curvatureAt(x);
             if (y === null) continue;
+            const point = describe(x, y);
 
             if (curvature !== null && Math.abs(curvature) > 1e-5) {
-                extrema.push({ x, y, kind: curvature < 0 ? 'maximum' : 'minimum' });
+                extrema.push({ ...point, kind: curvature < 0 ? 'maximum' : 'minimum' });
             } else if (before * after < 0) {
                 // Flache Extrema wie bei x⁴: f'' verschwindet, der Vorzeichenwechsel von f' zählt.
-                extrema.push({ x, y, kind: before > 0 ? 'maximum' : 'minimum' });
+                extrema.push({ ...point, kind: before > 0 ? 'maximum' : 'minimum' });
             } else if (haveOppositeSigns(previous.curvature, next.curvature)) {
-                saddlePoints.push({ x, y });
+                saddlePoints.push(point);
             }
 
             // Doppelte Nullstellen liegen im Extremum und haben keinen Vorzeichenwechsel.
             const scale = Math.max(Math.abs(previous.y), Math.abs(next.y));
-            if (Math.abs(y) <= 1e-6 * Math.max(scale, 1e-6)) touches.push({ x, y, kind: 'touch' });
+            if (Math.abs(y) <= 1e-6 * Math.max(scale, 1e-6))
+                touches.push({ ...point, kind: 'touch' });
         } else if (
             Math.abs(current.slope) < 1e-3 &&
             haveOppositeSigns(previous.curvature, next.curvature)
         ) {
-            saddlePoints.push({ x: current.x, y: current.y });
+            saddlePoints.push(describe(current.x, current.y));
         }
     }
 

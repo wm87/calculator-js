@@ -25,7 +25,7 @@ const cell = (name: string, index: number): HTMLInputElement => {
     if (input === undefined) throw new Error(`Zelle ${index} fehlt`);
     return input;
 };
-const selectedTab = (): string => query('.matrix-tabs [aria-selected="true"]').id.slice(11);
+const selectedTab = (): string => query('.report-tabs [aria-selected="true"]').id.slice(11);
 const operate = (id: string): void => {
     click(`[data-matrix-operation="${id}"]`);
 };
@@ -140,7 +140,7 @@ describe('Matrizen eingeben', () => {
         expect(text('#matrix-tab-A')).toBe('A3×3');
         expect(paste(cell('A', 0), '42')).toBe(false);
         paste(cell('A', 8), '1 2 3 4 5 6 7');
-        expect(text('.matrix-message')).toContain('Höchstens 8×8');
+        expect(text('.report-message')).toContain('Höchstens 8×8');
     });
 
     it('belegt Matrizen vor und exportiert sie', async () => {
@@ -165,7 +165,7 @@ describe('Matrizen eingeben', () => {
         cell('B', 1).dispatchEvent(new Event('change'));
         expect(cell('B', 1).getAttribute('aria-invalid')).toBe('true');
         compute('A+B');
-        expect(text('.matrix-message')).toContain('B, Zeile 1, Spalte 2: „abc“');
+        expect(text('.report-message')).toContain('B, Zeile 1, Spalte 2: „abc“');
         expect(selectedTab()).toBe('B');
         expect(document.activeElement).toBe(cell('B', 1));
         fill('B', ['1', '2', '3', '4']);
@@ -184,7 +184,7 @@ describe('Rechnen', () => {
     ])('führt %s aus und zeigt sofort das Ergebnis', (id, label, rows) => {
         operate(id);
         expect(selectedTab()).toBe('result');
-        expect(text('.matrix-header h2')).toBe(label);
+        expect(text('.report-header h2')).toBe(label);
         expect(resultRows()).toEqual(rows);
     });
 
@@ -221,7 +221,7 @@ describe('Rechnen', () => {
         name('E');
         expect(query<HTMLInputElement>(EXPRESSION).value).toBe('A×A−2E');
         pressKeys('=');
-        expect(text('.matrix-header h2')).toBe('A·A − 2E');
+        expect(text('.report-header h2')).toBe('A·A − 2E');
         expect(resultRows()).toEqual(['5 10', '15 20']);
     });
 
@@ -246,7 +246,7 @@ describe('Rechnen', () => {
 
     it('erklärt den Rechenweg', () => {
         operate('inverse');
-        const steps = [...document.querySelectorAll('.matrix-details ol p')];
+        const steps = [...document.querySelectorAll('.report-details ol p')];
         expect(text('.matrix-content summary')).toBe('Rechenweg (3 Schritte)');
         expect(steps.map((step) => step.textContent)).toEqual([
             'Ausgangslage',
@@ -273,12 +273,12 @@ describe('Rechnen', () => {
     it('meldet Fehler, ohne das letzte Ergebnis zu verlieren', () => {
         operate('det');
         compute('A+');
-        expect(text('.matrix-message')).toBe('Ausdruck unvollständig');
+        expect(text('.report-message')).toBe('Ausdruck unvollständig');
         expect(text('.matrix-scalar')).toBe('-2');
         compute('');
-        expect(text('.matrix-message')).toContain('Bitte einen Ausdruck eingeben');
+        expect(text('.report-message')).toContain('Bitte einen Ausdruck eingeben');
         click('#matrix-tab-A');
-        expect(query('.matrix-message').hidden).toBe(true);
+        expect(query('.report-message').hidden).toBe(true);
     });
 });
 
@@ -309,7 +309,7 @@ describe('Weiterverwenden', () => {
         operate('inverse');
         operate('eigen');
         const entries = () => [
-            ...document.querySelectorAll<HTMLElement>('.matrix-details ul button'),
+            ...document.querySelectorAll<HTMLElement>('.report-details ul button'),
         ];
         expect(entries().map((entry) => entry.textContent)).toEqual([
             'eig(A)5.3722813; -0.37228132',
@@ -337,7 +337,7 @@ describe('Weiterverwenden', () => {
         });
         vi.stubGlobal('navigator', { language: 'de', clipboard: { writeText } });
         operate('inverse');
-        const buttons = [...document.querySelectorAll<HTMLElement>('.matrix-export button')];
+        const buttons = [...document.querySelectorAll<HTMLElement>('.report-export button')];
         buttons[0]?.click();
         buttons[1]?.click();
         expect(written[0]).toMatch(/^-2\t1\n1[.,]5\t-0[.,]5\n\n-2$/);
@@ -365,7 +365,7 @@ describe('Weiterverwenden', () => {
         expect(selectedTab()).toBe('A');
         expect(query<HTMLInputElement>(EXPRESSION).value).toBe('');
         click('#matrix-tab-result');
-        expect(text('.matrix-empty')).toContain('Noch kein Ergebnis');
+        expect(text('.report-empty')).toContain('Noch kein Ergebnis');
 
         click('#matrix-tab-A');
         cell('A', 1).focus();

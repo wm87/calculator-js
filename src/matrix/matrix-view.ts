@@ -9,7 +9,7 @@ import {
 } from '../core/matrix/evaluate.ts';
 import type { Matrix } from '../core/matrix/field.ts';
 import { reportToCells, reportToLatex, type NumberStyle } from '../core/matrix/format.ts';
-import { fromNumber } from '../core/matrix/rational.ts';
+import { fromNumber } from '../core/exact/rational.ts';
 import { MATRIX_NAMES, type MatrixName } from '../core/matrix/syntax.ts';
 import { createClipboard } from '../ui/clipboard.ts';
 import { button, downloadCsv, h, requireElement } from '../ui/dom.ts';
@@ -93,7 +93,7 @@ export function createMatrixView({ submenu, session }: ViewContext): View {
     let history: readonly HistoryEntry[] = [];
     let recalled: number | null = null;
 
-    const message = h('p', { class: 'matrix-message', role: 'alert', hidden: true });
+    const message = h('p', { class: 'report-message', role: 'alert', hidden: true });
     const announcement = h('p', { class: 'sr-only', role: 'status' });
     const showMessage = (text: string): void => {
         message.textContent = text;
@@ -118,7 +118,7 @@ export function createMatrixView({ submenu, session }: ViewContext): View {
 
     const resultPanel = h('div', {
         id: 'matrix-panel-result',
-        class: 'matrix-panel matrix-result',
+        class: 'report-panel report-result',
         role: 'tabpanel',
         'aria-labelledby': 'matrix-tab-result',
         tabindex: 0,
@@ -250,7 +250,7 @@ export function createMatrixView({ submenu, session }: ViewContext): View {
     );
     const title = h('h2', {});
     const content = h('div', { class: 'matrix-content' });
-    const historyDetails = h('details', { class: 'matrix-details' });
+    const historyDetails = h('details', { class: 'report-details' });
     const exportButtons = [
         button(
             'Tabelle',
@@ -282,7 +282,7 @@ export function createMatrixView({ submenu, session }: ViewContext): View {
     const resultBody = [
         h(
             'div',
-            { class: 'matrix-header' },
+            { class: 'report-header' },
             title,
             h(
                 'div',
@@ -293,7 +293,7 @@ export function createMatrixView({ submenu, session }: ViewContext): View {
         content,
         h(
             'div',
-            { class: 'matrix-export', role: 'group', 'aria-label': 'Ergebnis weitergeben' },
+            { class: 'report-export', role: 'group', 'aria-label': 'Ergebnis weitergeben' },
             ...exportButtons,
             clipboard.feedback,
         ),
@@ -329,7 +329,7 @@ export function createMatrixView({ submenu, session }: ViewContext): View {
             resultPanel.replaceChildren(
                 h(
                     'p',
-                    { class: 'matrix-empty' },
+                    { class: 'report-empty' },
                     'Noch kein Ergebnis. Wähle unten eine Operation oder gib einen Ausdruck ein.',
                 ),
             );
@@ -390,7 +390,7 @@ export function createMatrixView({ submenu, session }: ViewContext): View {
     requireElement('#view1 > [role="status"]', HTMLElement).before(
         h(
             'div',
-            { class: 'matrix-tabs', role: 'tablist', 'aria-label': 'Matrizen und Ergebnis' },
+            { class: 'report-tabs', role: 'tablist', 'aria-label': 'Matrizen und Ergebnis' },
             ...tabs.values(),
         ),
         message,
