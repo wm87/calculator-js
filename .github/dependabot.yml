@@ -11,6 +11,10 @@ updates:
       groups:
           minor-and-patch:
               update-types: [minor, patch]
+      # typescript-eslint verlangt TypeScript unter 6.1. Entfällt, sobald es Version 7 offiziell unterstützt.
+      ignore:
+          - dependency-name: typescript
+            versions: ['>=6.1.0']
     - package-ecosystem: github-actions
       directory: /
       schedule:
