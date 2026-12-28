@@ -4,10 +4,12 @@
  *   base         Seite, Fokus und allgemeine Zustände
  *   components   Gehäuse, Anzeige, Untermenü und Tastenfeld
  *   views        Inhalte der einzelnen Modi
+ *   states       Fehler, Ziel des Tastenfelds, große Schrift und erzwungene Farben, in jedem Modus gleich
+ *   print        Ergebnis auf Papier, ohne Gerät und Tasten
  *
  * Farben, die vom Theme abhängen, stehen ausschließlich in tokens.css.
  */
-@layer base, components, views;
+@layer base, components, views, states, print;
 
 @import './tokens.css';
 @import './base.css' layer(base);
@@ -28,3 +30,7 @@
 @import './views/plot.css' layer(views);
 @import './views/fractal.css' layer(views);
 @import './views/trigonometry.css' layer(views);
+
+@import './states.css' layer(states);
+
+@import './print.css' layer(print);

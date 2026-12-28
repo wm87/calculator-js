@@ -9,7 +9,10 @@
             content="Wissenschaftlicher Taschenrechner im Browser: Ableitungen und Integrale mit Rechenweg, exakte Matrizen, Funktionsplotter, Zahlensysteme, Trigonometrie, Einheiten und Fraktale."
         />
         <link rel="canonical" href="https://wm87.github.io/calculator-js/" />
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <!-- Safari kennt SVG-Symbole erst ab 26; alle anderen Browser nehmen das letzte passende. -->
+        <link rel="icon" href="/favicon.png" type="image/png" sizes="32x32" />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <meta property="og:type" content="website" />
         <meta property="og:locale" content="de_DE" />
         <meta property="og:url" content="https://wm87.github.io/calculator-js/" />
@@ -29,7 +32,21 @@
             content="FX-007 mit Integralrechner, Funktionsplotter und Fractal-Viewer"
         />
         <meta name="twitter:card" content="summary_large_image" />
-        <title>FX-007 · Scientific Calculator</title>
+        <link rel="license" href="./licenses.txt" />
+        <title>FX-007 · Wissenschaftlicher Taschenrechner</title>
+        <script>
+            // Vor dem ersten Bild, sonst erschiene das Gerät kurz dunkel. Schlüssel und Farbe stehen
+            // auch in src/ui/theme.ts; die Content-Security-Policy erlaubt das Skript über seine
+            // Prüfsumme, siehe vite.config.ts.
+            try {
+                if (localStorage.getItem('casio-fx-007-theme') === 'light') {
+                    document.documentElement.dataset.theme = 'light';
+                    document.querySelector('meta[name="theme-color"]').content = '#eef2f7';
+                }
+            } catch {
+                // Ist der Speicher gesperrt, bleibt es beim dunklen Theme.
+            }
+        </script>
     </head>
 
     <body>
@@ -41,10 +58,10 @@
                     role="img"
                     aria-label="Gerätestatus: Aus"
                 ></span>
-                <div class="brand">
+                <h1 class="brand">
                     <span class="brand-name">FX-007</span>
-                    <span class="brand-model">Scientific</span>
-                </div>
+                    <span class="brand-model" lang="en">Scientific</span>
+                </h1>
                 <div class="solar-cell" aria-hidden="true">
                     <span></span><span></span><span></span><span></span>
                 </div>
@@ -71,10 +88,10 @@
                         />
                     </svg>
                     <div class="boot-header">
-                        <span class="boot-badge">SYS BOOT</span>
+                        <span class="boot-badge" lang="en">SYS BOOT</span>
                         <span class="boot-meta">FX-007 // REV 3.0</span>
                     </div>
-                    <h1 class="boot-title">Scientific Instrument</h1>
+                    <p class="boot-title" lang="en">Scientific Instrument</p>
                     <ul class="boot-modules">
                         <li>
                             <span><b>M</b>atrizen &amp; Eigenwerte</span><code>MAT</code>
@@ -107,28 +124,39 @@
                     <div class="boot-progress" aria-hidden="true">
                         <div class="boot-progress-bar"></div>
                     </div>
+                    <noscript>
+                        <p class="boot-notice">
+                            FX-007 rechnet im Browser und braucht dafür JavaScript. Bitte in den
+                            Einstellungen erlauben und die Seite neu laden.
+                        </p>
+                    </noscript>
+                    <!-- Das Stylesheet zeigt den Hinweis erst nach einigen Sekunden, src/app.ts entfernt ihn. -->
+                    <p class="boot-notice boot-failure" role="alert">
+                        FX-007 lädt ungewöhnlich lange. Bitte die Verbindung prüfen und die Seite
+                        neu laden.
+                    </p>
                 </section>
 
                 <section id="view1" class="view-content" hidden>
-                    <p class="view-status" role="status" hidden></p>
+                    <p class="view-status" role="status"></p>
                 </section>
                 <section id="view2" class="view-content" hidden>
-                    <p class="view-status" role="status" hidden></p>
+                    <p class="view-status" role="status"></p>
                 </section>
                 <section id="view3" class="view-content" hidden>
-                    <p class="view-status" data-plot-status role="status" hidden></p>
+                    <p class="view-status" data-plot-status role="status"></p>
                 </section>
                 <section id="view4" class="view-content" hidden>
-                    <p class="view-status" role="status" hidden></p>
+                    <p class="view-status" role="status"></p>
                 </section>
                 <section id="view5" class="view-content" hidden>
-                    <p class="view-status" role="status" hidden></p>
+                    <p class="view-status" role="status"></p>
                 </section>
                 <section id="view6" class="view-content" hidden>
-                    <p class="view-status" role="status" hidden></p>
+                    <p class="view-status" role="status"></p>
                 </section>
                 <section id="view7" class="view-content" hidden>
-                    <p class="view-status" role="status" hidden></p>
+                    <p class="view-status" role="status"></p>
                 </section>
 
                 <div class="textarea-wrapper">
@@ -138,6 +166,8 @@
                         rows="2"
                         spellcheck="false"
                         autocomplete="off"
+                        autocapitalize="none"
+                        autocorrect="off"
                     ></textarea>
                 </div>
             </div>
@@ -242,7 +272,7 @@
                         type="button"
                         id="clear"
                         class="btn special"
-                        aria-label="AC – alles löschen"
+                        aria-label="AC – Eingabe löschen"
                     >
                         AC
                     </button>

@@ -1,8 +1,8 @@
-import type { FractalName, Family } from '../core/fractal/kinds.ts';
+import type { FractalName } from '../core/fractal/kinds.ts';
 import type { Component } from '../core/fractal/nucleus.ts';
 import type { PointReport } from '../core/fractal/point.ts';
 import type { FixedPoint, Reference, ReferenceRequest } from '../core/fractal/reference.ts';
-import type { Size } from '../core/fractal/region.ts';
+import type { Region, Size } from '../core/fractal/region.ts';
 import type { Scene, Tile } from '../core/fractal/scene.ts';
 
 /** Aufträge an die Worker, jeweils mit dem Typ ihrer Antwort */
@@ -20,14 +20,14 @@ export interface TileTask {
     /** Lage der Messpunkte innerhalb der Bildpunkte */
     readonly shift: { readonly x: number; readonly y: number };
     readonly limit: number;
-    /** Referenz, die jeder Worker vorher erhalten hat, und der Bereich, in dem sie gelten soll */
+    /** Referenz, die der Worker vorher erhalten hat, und der Bereich, in dem sie gelten soll */
     readonly reference: { readonly key: number; readonly reach: number } | null;
 }
 
 export interface SearchTask {
-    readonly family: Family;
-    readonly centers: readonly FixedPoint[];
-    readonly radius: number;
+    readonly fractal: FractalName;
+    readonly region: Region;
+    readonly size: Size;
     readonly limit: number;
 }
 
@@ -41,14 +41,21 @@ export interface PointTask {
 
 export type TaskName = keyof Tasks;
 
-export type Request =
-    | { readonly type: 'reference'; readonly key: number; readonly reference: Reference }
-    | {
-          readonly [Name in TaskName]: {
-              readonly type: Name;
-              readonly input: Tasks[Name]['input'];
-          };
-      }[TaskName];
+export type TaskRequest = {
+    readonly [Name in TaskName]: { readonly type: Name; readonly input: Tasks[Name]['input'] };
+}[TaskName];
 
-/** So viele Referenzen halten Oberfläche und Worker gleichzeitig vor. */
-export const MAX_REFERENCES = 4;
+/** Referenzbahn mit dem Schlüssel, unter dem Oberfläche und Worker sie kennen */
+export interface StoredReference {
+    readonly key: number;
+    readonly reference: Reference;
+}
+
+export type Request =
+    | TaskRequest
+    | (StoredReference & { readonly type: 'reference' })
+    | { readonly type: 'forget'; readonly key: number };
+
+/** `ready` meldet einmal, dass der Worker geladen ist. */
+export type Reply =
+    { readonly type: 'ready' } | { readonly type: 'result'; readonly result: unknown };

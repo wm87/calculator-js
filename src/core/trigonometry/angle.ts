@@ -1,31 +1,60 @@
-import { operator, parentheses, row, text, type Notation } from '../calculus/notation.ts';
 import {
-    call,
+    numeral,
+    operator,
+    parentheses,
+    row,
+    symbol,
+    text,
+    toText,
+    type Notation,
+} from '../calculus/notation.ts';
+import { areDistinct, certainFloor, preciseDecimal, undecidable } from '../calculus/precise.ts';
+import {
+    fraction,
+    HALF,
     integer,
     isNumber,
+    number,
     PI,
     product,
     quotient,
-    reciprocal,
     subtract,
+    sum,
     TWO,
     type Term,
 } from '../calculus/term.ts';
-import type { Value } from '../calculus/value.ts';
+import { fromTerm, type Value } from '../calculus/value.ts';
 import { CalculatorError } from '../errors.ts';
-import { add, fromNumber, rational, toNumber, type Rational } from '../exact/rational.ts';
+import {
+    absolute,
+    add,
+    fromNumber,
+    multiply,
+    negate,
+    rational,
+    toNumber,
+    type Rational,
+} from '../exact/rational.ts';
 import { FULL_TURN, type AngleUnit } from '../expression/evaluator.ts';
-import { applyFunction, fromRadians, toRadians } from '../expression/math-functions.ts';
-import { partsOf, type Expression } from '../expression/parser.ts';
-import type { FunctionName } from '../expression/tokenizer.ts';
-import { floorOf, fromRadianTerm, tidy, toRadianTerm, withExact } from '../standard/exact.ts';
+import { fromRadians, toRadians } from '../expression/math-functions.ts';
+import {
+    evaluateExactly,
+    floorOf,
+    fromRadianTerm,
+    tidy,
+    toRadianTerm,
+    withExact,
+} from '../standard/exact.ts';
 import {
     chain as equation,
+    markRounded,
     present,
+    splitApproximation,
     writeSexagesimal,
     type Presentation,
 } from '../standard/result.ts';
 import type { CalculationStep } from '../standard/steps.ts';
+import { exactly, signOfAngle } from './quantity.ts';
 
 export const ANGLE_FUNCTIONS = ['sin', 'cos', 'tan', 'cot', 'sec', 'csc'] as const;
 export type AngleFunction = (typeof ANGLE_FUNCTIONS)[number];
@@ -42,11 +71,11 @@ export interface AngleReport {
     readonly quadrant: Quadrant | null;
     /** Spitzer Winkel zur x-Achse; er bestimmt den Betrag aller Funktionswerte. */
     readonly reference: Value;
-    /** Ohne Wert, wo die Funktion eine Polstelle hat */
+    /** `null` an Polstellen; `NaN` heißt, dass sich der Wert nicht bestimmen lässt. */
     readonly functions: Readonly<Record<AngleFunction, Value | null>>;
 }
 
-const FULL_TERMS: Readonly<Record<AngleUnit, Term>> = {
+export const FULL_TERMS: Readonly<Record<AngleUnit, Term>> = {
     DEG: integer(360),
     RAD: product(TWO, PI),
     GON: integer(400),
@@ -57,93 +86,90 @@ const SIGNS = { sin: [1, 1, -1, -1], cos: [1, -1, -1, 1] } as const;
 
 export const quadrantName = (quadrant: Quadrant): string => QUADRANT_NAMES[quadrant - 1] ?? '';
 
-/** Anteil an einer vollen Umdrehung; exakt für alle rationalen Vielfachen von π */
-function shareOfTurn({ value, exact }: Value, unit: AngleUnit): Rational {
-    const ratio = exact === null ? null : tidy(quotient(exact, FULL_TERMS[unit]));
-    return ratio !== null && isNumber(ratio) ? ratio.value : fromNumber(value / FULL_TURN[unit]);
+/** So genau ist der Abstand zur nächsten Achse bekannt. */
+const DISTANCE_DIGITS = 17;
+
+/**
+ * Zahl der rechten Winkel, ganz nur auf einer Achse; exakt für alle rationalen Vielfachen von π. Von
+ * der nächsten Achse aus gemessen stehen auch bei riesigen Winkeln und dicht neben einer Achse
+ * genügend Ziffern fest.
+ */
+function quartersIn({ value, exact }: Value, unit: AngleUnit): Rational {
+    const angle = exact ?? number(fromNumber(value));
+    const quarters = tidy(quotient(product(integer(4), angle), FULL_TERMS[unit]));
+    if (isNumber(quarters)) return quarters.value;
+    // Liegt der Winkel mitten zwischen zwei Achsen, steht nur die kleinere fest.
+    const nearest = certainFloor(sum(quarters, HALF)) ?? certainFloor(quarters);
+    if (nearest === null) throw new CalculatorError('overflow', 'Winkel zu groß');
+    const offset = subtract(quarters, integer(nearest));
+    const distance = preciseDecimal(offset, DISTANCE_DIGITS);
+    if (distance !== null) return add(rational(nearest), distance);
+    const { sign, isProven } = signOfAngle(exactly(product(offset, HALF, PI)));
+    if (sign !== 0 || !isProven) throw undecidable();
+    return rational(nearest);
 }
 
-/** Abstand zur x-Achse im jeweiligen Quadranten, aus dem Winkel und einer halben Umdrehung */
-const REFERENCES: readonly ((angle: number, half: number) => number)[] = [
-    (angle) => angle,
-    (angle, half) => half - angle,
-    (angle, half) => angle - half,
-    (angle, half) => 2 * half - angle,
-];
-const REFERENCE_TERMS: readonly ((angle: Term, half: Term) => Term)[] = [
-    (angle) => angle,
-    (angle, half) => subtract(half, angle),
-    (angle, half) => subtract(angle, half),
-    (angle, half) => subtract(product(TWO, half), angle),
-];
+const PHI = 'φ';
 
-function referenceOf({ value, exact }: Value, index: number, unit: AngleUnit): Value {
-    const [compute, build] = [REFERENCES[index], REFERENCE_TERMS[index]];
-    if (compute === undefined || build === undefined) return { value, exact };
-    const reference = compute(value, FULL_TURN[unit] / 2);
-    if (exact === null) return { value: reference, exact };
-    return withExact(reference, () => build(exact, quotient(FULL_TERMS[unit], TWO)));
-}
-
-/** Exakter Term der Winkelfunktion; Kehrwerte entstehen aus Sinus und Kosinus. */
-export function functionTerm(name: AngleFunction, radians: Term): Term {
-    switch (name) {
-        case 'sin':
-        case 'cos':
-        case 'tan':
-            return call(name, radians);
-        case 'cot':
-            return quotient(call('cos', radians), call('sin', radians));
-        case 'sec':
-            return reciprocal(call('cos', radians));
-        case 'csc':
-            return reciprocal(call('sin', radians));
-    }
-}
-
+/** Rechnet wie die Ergebniszeile, damit beide auch bei riesigen Winkeln übereinstimmen. */
 function valueAt(name: AngleFunction, angle: Value, unit: AngleUnit): Value | null {
     try {
-        const value = applyFunction(name, [angle.value], unit);
-        const { exact } = angle;
-        if (exact === null) return { value, exact: null };
-        return withExact(value, () => functionTerm(name, toRadianTerm(exact, unit)));
+        return evaluateExactly(
+            { type: 'call', name, values: [{ type: 'variable', name: PHI }] },
+            { angleUnit: unit, ans: null, variables: new Map([[PHI, angle]]) },
+        );
     } catch (error) {
-        if (error instanceof CalculatorError) return null;
-        throw error;
+        if (!(error instanceof CalculatorError)) throw error;
+        return error.code === 'domain' ? null : { value: NaN, exact: null };
     }
 }
 
 export function convertAngle({ value, exact }: Value, from: AngleUnit, to: AngleUnit): Value {
     if (from === to) return { value, exact };
-    const converted = fromRadians(toRadians(value, from), to);
-    if (exact === null) return { value: converted, exact };
-    return withExact(converted, () => fromRadianTerm(toRadianTerm(exact, from), to));
+    const rounded = { value: fromRadians(toRadians(value, from), to), exact: null };
+    if (exact === null) return rounded;
+    const term = fromRadianTerm(toRadianTerm(exact, from), to);
+    const short = tidy(term);
+    return areDistinct(term, short) ? rounded : fromTerm(short);
 }
 
 export function describeAngle(angle: Value, unit: AngleUnit): AngleReport {
-    const share = shareOfTurn(angle, unit);
-    const turns = floorOf(share);
-    const rest = add(share, rational(-turns));
-    const quarters = rational(rest.n * 4n, rest.d);
-    const index = Number(floorOf(quarters));
-    const isOnAxis = quarters.d === 1n;
     const { exact } = angle;
-    const principal =
-        exact === null
-            ? { value: toNumber(rest) * FULL_TURN[unit], exact: null }
-            : withExact(toNumber(rest) * FULL_TURN[unit], () =>
-                  subtract(exact, product(integer(turns), FULL_TERMS[unit])),
-              );
+    const quarters = quartersIn(angle, unit);
+    const turns = floorOf(rational(quarters.n, quarters.d * 4n));
+    const rest = add(quarters, rational(-4n * turns));
+    const index = floorOf(rest);
+    const isOnAxis = rest.d === 1n;
+    /** Rechte Winkel als Zahl und, wenn der Winkel exakt bekannt ist, als Term */
+    const measure = (count: Rational, build: () => Term): Value => {
+        const value = (toNumber(count) / 4) * FULL_TURN[unit];
+        return exact === null ? { value, exact } : withExact(value, build);
+    };
+    const axis = (count: bigint): Term => product(fraction(count, 4n), FULL_TERMS[unit]);
+    const principal = measure(rest, () =>
+        isOnAxis || exact === null ? axis(index) : subtract(exact, axis(4n * turns)),
+    );
+    const { exact: term } = principal;
+    // Zur x-Achse führt in ungeraden Quadranten der Weg zurück, in geraden der Weg nach vorn.
+    const isBehind = index % 2n === 0n;
+    const start = isBehind ? index : index + 1n;
+    const distance = add(rest, rational(-start));
+    const reference = measure(isBehind ? distance : negate(distance), () => {
+        const position = term ?? axis(index);
+        return isBehind ? subtract(position, axis(start)) : subtract(axis(start), position);
+    });
+    // Auf den Achsen zeigt erst der gekürzte Winkel die Pole.
+    const source = isOnAxis ? principal : angle;
     const functions = Object.fromEntries(
-        ANGLE_FUNCTIONS.map((name) => [name, valueAt(name, principal, unit)]),
+        ANGLE_FUNCTIONS.map((name) => [name, valueAt(name, source, unit)]),
     ) as Record<AngleFunction, Value | null>;
     return {
         unit,
         angle,
         turns,
         principal,
-        quadrant: isOnAxis ? null : ((index + 1) as Quadrant),
-        reference: referenceOf(principal, index, unit),
+        quadrant: isOnAxis ? null : ((Number(index) + 1) as Quadrant),
+        reference,
         functions,
     };
 }
@@ -152,81 +178,218 @@ export function describeAngle(angle: Value, unit: AngleUnit): AngleReport {
 
 /** Auch lange Wurzelausdrücke wie sin 36° sind hier als exakter Wert willkommen. */
 const MAX_FUNCTION_COST = 34;
-export const presentFunction = (value: Value): Presentation => present(value, MAX_FUNCTION_COST);
 
-/** Winkel mit seinem Einheitenzeichen: 30°, 50 gon; das Bogenmaß hat keines. */
-export function writeAngle(angle: Value, unit: AngleUnit): Notation {
-    const { main } = present(angle);
-    if (unit === 'RAD') return main;
-    return row(main, text(unit === 'DEG' ? '°' : ' gon'));
+export function presentFunction(value: Value): Presentation {
+    if (value.exact !== null || !Number.isNaN(value.value))
+        return present(value, MAX_FUNCTION_COST);
+    return { main: text('nicht bestimmbar'), approximation: null, plain: '' };
 }
 
-/** Winkel in Grad, Minuten und Sekunden */
-export function writeDegrees({ value, exact }: Value): Notation {
-    const degrees = exact !== null && isNumber(exact) ? exact.value : fromNumber(value);
-    return writeSexagesimal(degrees);
+/** So viele Ziffern zeigt die Anzeige. */
+const SHOWN_DIGITS = 12;
+
+/** Beim Umrechnen entstehen Zahlen wie 10^36000·π/180, deren Ziffern sich nicht mehr angeben lassen. */
+export const isWritable = ({ value, exact }: Value): boolean =>
+    Number.isFinite(value) || (exact !== null && preciseDecimal(exact, SHOWN_DIGITS) !== null);
+
+const TOO_LARGE = text('zu groß');
+
+/** Hängt an ein exaktes Ergebnis die Näherung an, falls es eine braucht. */
+export const withApproximation = (exact: Notation, { approximation }: Presentation): Notation =>
+    approximation === null ? exact : row(exact, operator(' ≈ '), approximation);
+
+/** Wert exakt, falls bekannt, mit seiner Dezimalzahl dahinter: 1/3 ≈ 0.333333333333 */
+export function writeWithDecimal(value: Value): Notation {
+    if (!isWritable(value)) return TOO_LARGE;
+    const written = present(value);
+    return withApproximation(written.main, written);
+}
+
+export const UNIT_SIGNS: Readonly<Record<AngleUnit, string>> = { DEG: '°', RAD: '', GON: ' gon' };
+
+/** Ob auf oberster Ebene Summanden stehen, etwa in 180 − 100√3 */
+const isSum = (notation: Notation): boolean =>
+    notation.type === 'row' &&
+    notation.items.some((item) =>
+        item.type === 'operator' ? /^ [+−] $/.test(item.symbol) : isSum(item),
+    );
+const grouped = (notation: Notation): Notation =>
+    isSum(notation) ? parentheses(notation) : notation;
+
+/** Das Einheitenzeichen gehört zur ganzen Summe: (180 − 100√3)° */
+function withSign(measure: Notation, unit: AngleUnit): Notation {
+    if (unit === 'RAD') return measure;
+    // Nur in einer Zahl stellt LaTeX das Gradzeichen hoch.
+    const sign = unit === 'DEG' ? numeral(UNIT_SIGNS.DEG) : text(UNIT_SIGNS[unit]);
+    return row(grouped(measure), sign);
+}
+
+/** Winkel mit seinem Einheitenzeichen: 30°, 50 gon; das Bogenmaß hat keines. */
+export const writeAngle = (angle: Value, unit: AngleUnit): Notation =>
+    withSign(present(angle).main, unit);
+
+/** Exakter Winkel mit seiner Näherung, falls er eine braucht: (180/π)° ≈ 57.2957795131° */
+export function writeAngleWithDecimal(angle: Value, unit: AngleUnit): Notation {
+    if (!isWritable(angle)) return TOO_LARGE;
+    const { approximation } = present(angle);
+    const written = writeAngle(angle, unit);
+    if (approximation === null) return written;
+    return row(written, operator(' ≈ '), withSign(approximation, unit));
+}
+
+/** Darüber sagen Minuten und Sekunden nichts mehr aus. */
+const MAX_SEXAGESIMAL = 1e12;
+/** Zwölf Ziffern für ganze Grad und acht für Bruchteile bis zur Tausendstelsekunde */
+const SEXAGESIMAL_DIGITS = 20;
+const THOUSANDTHS_PER_DEGREE = rational(3_600_000n);
+
+/** Winkel in Grad, Minuten und Sekunden, auf Tausendstelsekunden gerundet */
+export function writeDegrees(angle: Value): Notation {
+    const { value, exact } = angle;
+    if (!isWritable(angle)) return TOO_LARGE;
+    if (!(Math.abs(value) < MAX_SEXAGESIMAL)) return writeAngle(angle, 'DEG');
+    const precise = exact === null ? null : preciseDecimal(exact, SEXAGESIMAL_DIGITS);
+    const degrees = precise ?? fromNumber(value);
+    const isWhole = multiply(degrees, THOUSANDTHS_PER_DEGREE).d === 1n;
+    const isExact = exact !== null && isNumber(exact) && isWhole;
+    const written = writeSexagesimal(degrees);
+    return isExact ? written : row(operator('≈ '), written);
 }
 
 const named = (name: string, argument: Notation): Notation =>
     row({ type: 'function', name }, parentheses(argument));
 
+/** Operand mitten in einer Formel: Dort steht kein ≈, dafür gilt die ganze Gleichung gerundet. */
+interface Operand {
+    readonly isRounded: boolean;
+    readonly written: Notation;
+}
+
+function operandOf(notation: Notation): Operand {
+    const [isRounded, written] = splitApproximation(notation);
+    return { isRounded, written };
+}
+
+/**
+ * So nah an einer Achse, gemessen in rechten Winkeln, bliebe vom Abstand in zwölf Ziffern nicht genug
+ * übrig, um damit nachzurechnen. Bei mehreren Umdrehungen ist es entsprechend mehr.
+ */
+const NEAR_AXIS = 1e-8;
+const QUARTERS_IN_TURN = 4;
+/** Weiter außen geben Gleitkommazahlen den Abstand zur Achse nicht mehr genau genug her. */
+const MAX_AXIS = 1e6;
+
+/**
+ * Winkel in einer Formel. Dicht neben einer Achse steht er als Achse und Abstand da:
+ * 90° + 1·10^(−13)°. Gerundet hieße es tan(90°) ≈ −tan(90°) ≈ −572957795131000.
+ */
+function angleOperand(angle: Value, unit: AngleUnit): Operand {
+    const plain = operandOf(writeAngle(angle, unit));
+    const quarters = (angle.value / FULL_TURN[unit]) * QUARTERS_IN_TURN;
+    const nearest = Math.round(quarters);
+    const reach = Math.max(QUARTERS_IN_TURN, Math.abs(nearest));
+    const isNear = Math.abs(quarters - nearest) < NEAR_AXIS * reach && reach <= MAX_AXIS;
+    if (!plain.isRounded || nearest === 0 || !isNear) return plain;
+    const axis = tidy(product(fraction(nearest, QUARTERS_IN_TURN), FULL_TERMS[unit]));
+    const position = angle.exact ?? number(fromNumber(angle.value));
+    const offset = preciseDecimal(tidy(subtract(position, axis)), DISTANCE_DIGITS);
+    if (offset === null || offset.n === 0n) return plain;
+    const size = { n: absolute(offset.n), d: offset.d };
+    const { value, exact } = fromTerm(number(size));
+    // Der Abstand eines gerundeten Winkels ist auch nur gerundet bekannt.
+    const isKnown = angle.exact !== null;
+    const distance = operandOf(writeAngle({ value, exact: isKnown ? exact : null }, unit));
+    const sign = operator(offset.n < 0n ? ' − ' : ' + ');
+    return {
+        isRounded: distance.isRounded,
+        written: row(writeAngle(fromTerm(axis), unit), sign, distance.written),
+    };
+}
+
+/** Gleichungskette, in der nach gerundeten Operanden nur noch ≈ steht */
+const relate = (isRounded: boolean, left: Notation, ...others: readonly Notation[]): Notation =>
+    equation(
+        left,
+        ...others.map((part) => (isRounded ? row(operator('≈ '), operandOf(part).written) : part)),
+    );
+
+const writeFull = (unit: AngleUnit): Notation =>
+    writeAngle({ value: FULL_TURN[unit], exact: FULL_TERMS[unit] }, unit);
+const writeHalf = (unit: AngleUnit): Notation =>
+    writeAngle({ value: FULL_TURN[unit] / 2, exact: tidy(quotient(FULL_TERMS[unit], TWO)) }, unit);
+
+/** Von größeren Winkeln fehlen in zwölf Ziffern die Stellen, auf die es nach dem Abziehen ankommt. */
+const MAX_ROUNDED_START = 1e6;
+
+function explainTurns({ unit, angle, turns, principal }: AngleReport): CalculationStep {
+    const start = angleOperand(angle, unit);
+    const count = operandOf(present(fromTerm(integer(absolute(turns)))).main);
+    const rest = angleOperand(principal, unit);
+    // Mit gerundeten Zahlen stimmte die Rechnung nicht; dann stehen Namen da.
+    const isNamed = start.isRounded && !(Math.abs(angle.value) < MAX_ROUNDED_START);
+    const left = row(
+        isNamed ? symbol(PHI) : start.written,
+        operator(turns < 0n ? ' + ' : ' − '),
+        count.isRounded ? symbol('k') : count.written,
+        operator(' · '),
+        writeFull(unit),
+    );
+    const formula = relate((start.isRounded && !isNamed) || rest.isRounded, left, rest.written);
+    return {
+        rule: 'Ganze Umdrehungen weglassen',
+        formula: count.isRounded
+            ? row(formula, text(' mit '), equation(symbol('k'), markRounded(count.written)))
+            : formula,
+    };
+}
+
+function explainReference(report: AngleReport, quadrant: 2 | 3 | 4): CalculationStep {
+    const { unit, principal, reference } = report;
+    const { isRounded, written } = angleOperand(principal, unit);
+    const difference = {
+        2: row(writeHalf(unit), operator(' − '), grouped(written)),
+        3: row(written, operator(' − '), writeHalf(unit)),
+        4: row(writeFull(unit), operator(' − '), grouped(written)),
+    }[quadrant];
+    const acute = angleOperand(reference, unit);
+    const result = acute.isRounded ? markRounded(acute.written) : acute.written;
+    const { approximation } = present(reference);
+    // 2π − 5 = 2π − 5 sagt nichts; dann zählt nur der Dezimalwert.
+    const isEcho = approximation !== null && toText(result) === toText(difference);
+    const shown = isEcho ? row(operator('≈ '), withSign(approximation, unit)) : result;
+    return {
+        rule: `Bezugswinkel im ${quadrantName(quadrant)}. Quadranten`,
+        formula: relate(isRounded, difference, shown),
+    };
+}
+
 /** Führt einen Funktionswert auf den Bezugswinkel im ersten Quadranten zurück. */
 export function explainFunction(report: AngleReport, name: AngleFunction): CalculationStep[] {
-    const { unit, angle, turns, principal, quadrant, reference, functions } = report;
-    const write = (value: Value): Notation => writeAngle(value, unit);
-    const full = write({ value: FULL_TURN[unit], exact: FULL_TERMS[unit] });
-    const steps: CalculationStep[] = [];
-    if (turns !== 0n) {
-        const count = String(turns < 0n ? -turns : turns);
-        steps.push({
-            rule: 'Ganze Umdrehungen weglassen',
-            formula: equation(
-                row(
-                    write(angle),
-                    operator(turns < 0n ? ' + ' : ' − '),
-                    { type: 'number', text: count },
-                    operator(' · '),
-                    full,
-                ),
-                write(principal),
-            ),
-        });
-    }
+    const { unit, turns, principal, quadrant, reference, functions } = report;
+    const start = turns === 0n ? [] : [explainTurns(report)];
+    const { isRounded, written } = angleOperand(principal, unit);
     const value = functions[name];
     const result = value === null ? text('nicht definiert') : presentFunction(value).main;
     if (quadrant === null) {
-        const reason = { rule: 'Der Schenkel liegt auf einer Achse' };
-        return [...steps, { ...reason, formula: equation(named(name, write(principal)), result) }];
-    }
-    const half = write({
-        value: FULL_TURN[unit] / 2,
-        exact: tidy(quotient(FULL_TERMS[unit], TWO)),
-    });
-    const written = [
-        write(principal),
-        row(half, operator(' − '), write(principal)),
-        row(write(principal), operator(' − '), half),
-        row(full, operator(' − '), write(principal)),
-    ][quadrant - 1];
-    if (quadrant !== 1 && written !== undefined) {
-        steps.push({
-            rule: `Bezugswinkel im ${quadrantName(quadrant)}. Quadranten`,
-            formula: equation(written, write(reference)),
-        });
+        const formula = relate(isRounded, named(name, written), result);
+        return [...start, { rule: 'Der Schenkel liegt auf einer Achse', formula }];
     }
     const sign = signOf(name, quadrant);
-    steps.push({
-        rule: `Im ${quadrantName(quadrant)}. Quadranten ist ${name} ${sign > 0 ? 'positiv' : 'negativ'}`,
-        formula: equation(
-            named(name, write(principal)),
-            // Im I. Quadranten ist der Winkel schon sein eigener Bezugswinkel.
-            ...(quadrant === 1
-                ? []
-                : [row(...(sign < 0 ? [operator('−')] : []), named(name, write(reference)))]),
-            result,
-        ),
-    });
-    return steps;
+    const rule = `Im ${quadrantName(quadrant)}. Quadranten ist ${name} ${sign > 0 ? 'positiv' : 'negativ'}`;
+    if (quadrant === 1) {
+        // Hier ist der Winkel schon sein eigener Bezugswinkel.
+        return [...start, { rule, formula: relate(isRounded, named(name, written), result) }];
+    }
+    const acute = angleOperand(reference, unit);
+    const reduced = row(...(sign < 0 ? [operator('−')] : []), named(name, acute.written));
+    return [
+        ...start,
+        explainReference(report, quadrant),
+        {
+            rule,
+            formula: relate(isRounded || acute.isRounded, named(name, written), reduced, result),
+        },
+    ];
 }
 
 export function signOf(name: AngleFunction, quadrant: Quadrant): 1 | -1 {
@@ -235,58 +398,4 @@ export function signOf(name: AngleFunction, quadrant: Quadrant): 1 | -1 {
     if (name === 'sin' || name === 'csc') return sin;
     if (name === 'cos' || name === 'sec') return cos;
     return sin * cos > 0 ? 1 : -1;
-}
-
-// --- Worum es im Ausdruck geht -------------------------------------------------------------------
-
-export interface Focus {
-    /** Winkel, den der Einheitskreis zeigt; `null`, wenn das Ergebnis selbst der Winkel ist */
-    readonly angle: Expression | null;
-    readonly name: AngleFunction | null;
-    /** Umkehrfunktion an oberster Stelle: arcsin(0.5) */
-    readonly inverse: 'cos' | 'sin' | 'tan' | null;
-    readonly argument: Expression | null;
-    /** Hyperbelfunktionen liefern Zahlen, keine Winkel. */
-    readonly isAngle: boolean;
-}
-
-const INVERSES: Readonly<Partial<Record<FunctionName, 'cos' | 'sin' | 'tan'>>> = {
-    asin: 'sin',
-    acos: 'cos',
-    atan: 'tan',
-};
-
-const isAngleFunction = (name: FunctionName): name is AngleFunction =>
-    (ANGLE_FUNCTIONS as readonly string[]).includes(name);
-
-const HYPERBOLIC: ReadonlySet<FunctionName> = new Set([
-    'sinh',
-    'cosh',
-    'tanh',
-    'asinh',
-    'acosh',
-    'atanh',
-]);
-
-/** Findet den Winkel, um den es geht: das Argument der ersten Winkelfunktion oder das Ergebnis. */
-export function focusOf(expression: Expression): Focus {
-    const nothing: Focus = {
-        angle: null,
-        name: null,
-        inverse: null,
-        argument: null,
-        isAngle: true,
-    };
-    if (expression.type === 'call') {
-        const inverse = INVERSES[expression.name] ?? null;
-        const [argument] = expression.values;
-        if (inverse !== null && argument !== undefined) return { ...nothing, inverse, argument };
-    }
-    const calls = partsOf(expression).filter((part) => part.type === 'call');
-    for (const { name, values } of calls) {
-        const [argument] = values;
-        if (argument === undefined || !isAngleFunction(name)) continue;
-        return { ...nothing, angle: argument, name, argument };
-    }
-    return { ...nothing, isAngle: !calls.some(({ name }) => HYPERBOLIC.has(name)) };
 }

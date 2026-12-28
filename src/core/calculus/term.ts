@@ -1,20 +1,25 @@
-import { CalculatorError } from '../errors.ts';
+import { spend } from '../budget.ts';
+import { CalculatorError, undefinedValue } from '../errors.ts';
 import {
     absolute,
     add,
+    bitLength,
     divide,
+    fromNumber,
     greatestCommonDivisor,
     leastCommonMultiple,
     multiply,
     negate as negateRational,
     ONE as RATIONAL_ONE,
     rational,
+    SMALLEST_NORMAL,
     squareRoot as exactRoot,
     toNumber,
     ZERO as RATIONAL_ZERO,
     type Rational,
 } from '../exact/rational.ts';
-import { factorize, pullRoot } from '../exact/factorization.ts';
+import { extract, factorize, pullRoot } from '../exact/factorization.ts';
+import { certainSign, isUndefined, preciseValue, undecidable } from './precise.ts';
 
 export type ConstantName = 'e' | 'γ' | 'π';
 
@@ -92,10 +97,16 @@ export type Term =
     ConstantTerm | FunctionTerm | NumberTerm | PowerTerm | ProductTerm | SumTerm | VariableTerm;
 
 /** Größere Potenzen wären weder lesbar noch in vertretbarer Zeit exakt zu berechnen. */
-const MAX_POWER_BITS = 20_000;
+const MAX_POWER_BITS = 32_000;
+/** Mehr Summanden entstehen beim Ausmultiplizieren nicht; das Produkt bleibt dann stehen. */
+const MAX_SUMMANDS = 200;
 
-function undefinedValue(message: string): CalculatorError {
-    return new CalculatorError('domain', message);
+/** Ab dieser Länge kosten Summen und Produkte spürbar Zeit, rund eine halbe Mikrosekunde je Glied. */
+const LONG = 16;
+
+/** Kurze Verknüpfungen sind in den Schritten der Umformungen enthalten, die sie bilden. */
+function spendOnLength(length: number): void {
+    if (length > LONG) spend(Math.ceil(length / 2));
 }
 
 // --- Bausteine -----------------------------------------------------------------------------------
@@ -107,6 +118,9 @@ export function number(value: Rational): NumberTerm {
 export function integer(value: number | bigint): NumberTerm {
     return number(rational(BigInt(value)));
 }
+
+/** Der genaue Wert einer Gleitkommazahl */
+export const numberAt = (value: number): NumberTerm => number(fromNumber(value));
 
 export function fraction(n: number | bigint, d: number | bigint): NumberTerm {
     return number(rational(BigInt(n), BigInt(d)));
@@ -283,8 +297,21 @@ export function splitPower(term: Term): readonly [base: Term, exponent: Term] {
 
 // --- Reihenfolge ---------------------------------------------------------------------------------
 
-/** Grad in der Variablen, soweit er sich ablesen lässt; nur für die Reihenfolge der Anzeige. */
+const degrees = new WeakMap<Term, number>();
+
+/**
+ * Grad in der Variablen, soweit er sich ablesen lässt; nur für die Reihenfolge der Anzeige. Er wird
+ * gemerkt, weil jede Summe nach ihm ordnet und ihre Teile dafür sonst jedes Mal ganz durchliefe.
+ */
 function displayDegree(term: Term): number {
+    const known = degrees.get(term);
+    if (known !== undefined) return known;
+    const degree = readDegree(term);
+    degrees.set(term, degree);
+    return degree;
+}
+
+function readDegree(term: Term): number {
     switch (term.type) {
         case 'number':
         case 'constant':
@@ -307,12 +334,18 @@ function compareKeys(a: Term, b: Term): number {
     return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 }
 
+interface Summand {
+    readonly rest: Term;
+    readonly coefficient: Rational;
+    readonly degree: number;
+}
+
 /** Summanden nach fallendem Grad, Konstanten zuletzt. */
-function compareSummands(a: Term, b: Term): number {
+function compareSummands(a: Summand, b: Summand): number {
     return (
-        Number(a.isConstant) - Number(b.isConstant) ||
-        displayDegree(b) - displayDegree(a) ||
-        compareKeys(a, b)
+        Number(a.rest.isConstant) - Number(b.rest.isConstant) ||
+        b.degree - a.degree ||
+        compareKeys(a.rest, b.rest)
     );
 }
 
@@ -351,11 +384,13 @@ export function sum(...summands: readonly Term[]): Term {
         }
     };
     summands.forEach(collect);
+    spendOnLength(collected.size);
 
     // Sortiert wird ohne die Zahlenfaktoren, damit die Reihenfolge nicht vom Vorzeichen abhängt.
     const terms = [...collected.values()]
         .filter(({ coefficient }) => coefficient.n !== 0n)
-        .sort((a, b) => compareSummands(a.rest, b.rest))
+        .map((entry): Summand => ({ ...entry, degree: displayDegree(entry.rest) }))
+        .sort(compareSummands)
         .map(({ rest, coefficient }) => scale(coefficient, rest));
     if (total.n !== 0n) terms.push(number(total));
     return rawSum(terms);
@@ -402,6 +437,66 @@ function absorbIntoAbsoluteValues(collected: Map<string, Factor>): boolean {
     return changed;
 }
 
+/**
+ * (1 + x/5000)^5000·(x + 5000) = 5000·(1 + x/5000)^5001: Sehr hohe Potenzen behalten den
+ * Zahlenfaktor ihrer Summe. Vielfache derselben Summe bekommen deshalb hier die gleiche Basis;
+ * zurück kommt, was dabei als Zahl übrig bleibt, oder `null`, wenn es nichts zu vereinen gibt.
+ */
+function uniteMultiples(collected: Map<string, Factor>): Rational | null {
+    const sums = [...collected.values()].flatMap(({ base, exponents }) =>
+        base.type === 'sum' ? [{ base, exponents }] : [],
+    );
+    if (sums.length < 2 || sums.every(({ base }) => hasUnitContent(base))) return null;
+    const entries = sums.flatMap(({ base, exponents }) => {
+        const exponent = sum(...exponents);
+        return isInteger(exponent) ? [{ base, exponent, content: contentOf(base) }] : [];
+    });
+    // Die höchste Potenz behält ihre Basis, so bleiben die Zahlen klein.
+    const heightOf = ({ exponent }: (typeof entries)[number]): number =>
+        Math.abs(toNumber(exponent.value));
+    entries.sort((a, b) => heightOf(b) - heightOf(a) || compareKeys(a.base, b.base));
+    const leaders = new Map<string, (typeof entries)[number]>();
+    let coefficient: Rational | null = null;
+    for (const entry of entries) {
+        const { key } = divideSum(entry.base, entry.content);
+        const leader = leaders.get(key);
+        if (leader === undefined) {
+            leaders.set(key, entry);
+            continue;
+        }
+        const ratio = divide(entry.content, leader.content);
+        if (sizeOfPower(ratio, heightOf(entry)) > MAX_POWER_BITS) continue;
+        const factor = integerPower(ratio, entry.exponent.value.n);
+        coefficient = multiply(coefficient ?? RATIONAL_ONE, factor);
+        collected.get(leader.base.key)?.exponents.push(entry.exponent);
+        collected.delete(entry.base.key);
+    }
+    return coefficient;
+}
+
+/**
+ * 1,0001·1,0001^9999 = 1,0001^10000: Steckt die Basis einer stehen gelassenen Potenz im Zahlenfaktor,
+ * gehört sie zum Exponenten. Entscheidend ist ihr größter Primfaktor, damit einfache Zahlen wie 1/2
+ * vor der Potenz bleiben.
+ */
+function absorbIntoPowers(coefficient: Rational, collected: Map<string, Factor>): Rational {
+    let rest = coefficient;
+    for (const { base, exponents } of collected.values()) {
+        const [exponent] = exponents;
+        if (!isNumber(base) || exponent === undefined || !isInteger(sum(...exponents))) continue;
+        const [largest] = [...factorize(base.value)].sort(([a], [b]) => (a < b ? 1 : -1));
+        if (largest === undefined) continue;
+        const [prime, multiplicity] = largest;
+        const count = extract(rest.n, prime)[1] - extract(rest.d, prime)[1];
+        const share = BigInt(count) / multiplicity;
+        if (share === 0n) continue;
+        // Herausgeteilt wird nur, was in der Zahl steckt; länger als sie wird dabei nichts.
+        rest = multiply(rest, exactPower(base.value, -share));
+        exponents.push(integer(share));
+    }
+    return rest;
+}
+
 export function product(...factors: readonly Term[]): Term {
     let coefficient = RATIONAL_ONE;
     const collected = new Map<string, Factor>();
@@ -425,7 +520,11 @@ export function product(...factors: readonly Term[]): Term {
     };
     factors.forEach(collect);
     if (coefficient.n === 0n) return ZERO;
+    spendOnLength(collected.size);
 
+    const united = uniteMultiples(collected);
+    if (united !== null) coefficient = multiply(coefficient, united);
+    coefficient = absorbIntoPowers(coefficient, collected);
     const isMerged =
         absorbIntoAbsoluteValues(collected) ||
         [...collected.values()].some(({ exponents }) => exponents.length > 1);
@@ -452,25 +551,71 @@ export function quotient(a: Term, b: Term): Term {
 
 // --- Potenz --------------------------------------------------------------------------------------
 
-function integerPower(value: Rational, exponent: bigint): Rational {
+/** Zweierlogarithmus des Betrags; bei langen Zahlen genügt ihre Stellenzahl. */
+const sizeOf = (value: bigint): number =>
+    bitLength(value) <= 53 ? Math.log2(Number(absolute(value))) : bitLength(value);
+
+/** Zweierlogarithmus des größeren Teils von `value` hoch `exponent` */
+const sizeOfPower = (value: Rational, exponent: number): number =>
+    Math.abs(exponent) * Math.max(sizeOf(value.n), sizeOf(value.d));
+
+function exactPower(value: Rational, exponent: bigint): Rational {
     const size = absolute(exponent);
-    const bits = Math.max(value.n.toString(2).length, value.d.toString(2).length);
-    if (size * BigInt(bits) > BigInt(MAX_POWER_BITS) && absolute(value.n) !== value.d) {
-        throw new CalculatorError('overflow', 'Zahl zu groß');
-    }
     if (exponent >= 0n) return { n: value.n ** size, d: value.d ** size };
     if (value.n === 0n) throw undefinedValue('Division durch null');
     return rational(value.d ** size, value.n ** size);
 }
 
+function integerPower(value: Rational, exponent: bigint): Rational {
+    const size = absolute(exponent);
+    // Der Kehrwert einer Zahl ist nicht länger als sie selbst.
+    if (size > 1n && sizeOfPower(value, Number(exponent)) > MAX_POWER_BITS) {
+        const isShrinking = absolute(value.n) < value.d === exponent > 0n;
+        throw new CalculatorError('overflow', isShrinking ? 'Zahl zu klein' : 'Zahl zu groß');
+    }
+    return exactPower(value, exponent);
+}
+
+/** Zweierlogarithmus der größten Werte, die sicher in eine Gleitkommazahl passen */
+const ORDINARY_BITS = 1000;
+
+/**
+ * 1,0001^10000 ist rund 2,7, der ausgerechnete Bruch hätte zweimal 40 000 Ziffern. Nur so lange
+ * Potenzen bleiben stehen, und zwar mit einer Basis über 1, die selbst keine Potenz ist: Kürzere
+ * sind Zahlen, damit 1,01·1,01^1000 = 1,01^1001 ohne Umwege gilt.
+ */
+function longPower(value: Rational, exponent: bigint): Term | null {
+    const isShort = sizeOfPower(value, Number(exponent)) <= MAX_POWER_BITS;
+    if (value.n === 0n || isShort || absolute(exponent) === 1n) return null;
+    const magnitude = { n: absolute(value.n), d: value.d };
+    const height = Math.log2(toNumber(magnitude)) * Number(exponent);
+    if (!(Math.abs(height) < ORDINARY_BITS)) return null;
+    const isSmall = magnitude.n < magnitude.d;
+    const root = pullRoot(isSmall ? divide(RATIONAL_ONE, magnitude) : magnitude);
+    const total = (isSmall ? -exponent : exponent) * root.exponent;
+    const isNegative = value.n < 0n && exponent % 2n !== 0n;
+    return scale(
+        isNegative ? { n: -1n, d: 1n } : RATIONAL_ONE,
+        rawPower(number(root.base), integer(total)),
+    );
+}
+
 /** Zahl hoch Bruch, zum Beispiel √12 = 2·√3 oder 1/√2 = ½·√2. Der Rest besteht aus Primzahlen. */
 function numericPower(value: Rational, exponent: Rational): Term {
-    if (exponent.d === 1n) return number(integerPower(value, exponent.n));
+    if (exponent.d === 1n) {
+        return longPower(value, exponent.n) ?? number(integerPower(value, exponent.n));
+    }
     if (value.n === 0n) {
         if (exponent.n < 0n) throw undefinedValue('Division durch null');
         return ZERO;
     }
     if (value.n < 0n) throw undefinedValue('Wurzel aus einer negativen Zahl');
+    const floor =
+        (exponent.n - (((exponent.n % exponent.d) + exponent.d) % exponent.d)) / exponent.d;
+    const whole = longPower(value, floor);
+    if (whole !== null) {
+        return product(whole, numericPower(value, add(exponent, { n: -floor, d: 1n })));
+    }
 
     let outside = RATIONAL_ONE;
     const roots: Term[] = [];
@@ -504,23 +649,73 @@ function divideSum(term: SumTerm, divisor: Rational): Term {
     return sum(...term.terms.map((part) => product(number(divide(RATIONAL_ONE, divisor)), part)));
 }
 
+/** Dieselbe Summe ohne gemeinsamen Zahlenfaktor; ihr Vorzeichen behält sie. */
+export function primitivePartOf(term: SumTerm): Term {
+    const { n, d } = contentOf(term);
+    return absolute(n) === d ? term : divideSum(term, { n: absolute(n), d });
+}
+
 function powerOfSum(base: SumTerm, exponent: Term): Term {
     const content = contentOf(base);
     const isWhole = isInteger(exponent);
     const factor = isWhole || content.n > 0n ? content : negateRational(content);
     if (factor.n === 1n && factor.d === 1n) return rawPower(base, exponent);
+    if (isNumber(exponent) && sizeOfPower(factor, toNumber(exponent.value)) > MAX_POWER_BITS) {
+        // Aus (1 + x/5000)^5000 käme eine zu lange Zahl heraus. Das Vorzeichen ist keine:
+        // (−1 − x/5000)^5001 = −(1 + x/5000)^5001
+        if (factor.n > 0n) return rawPower(base, exponent);
+        return product(power(MINUS_ONE, exponent), rawPower(negate(base), exponent));
+    }
     return product(power(number(factor), exponent), rawPower(divideSum(base, factor), exponent));
+}
+
+/**
+ * In (√365·√(x + 365)/365)^7517 wäre 365^7517 zu lang, 365^(−7517/2) aber nicht. Dann stehen die
+ * Primfaktoren von Zahl und Wurzeln zusammen da; `null`, wenn es auch so geht.
+ */
+function joinNumbers({ factors }: ProductTerm, exponent: Rational): readonly Term[] | null {
+    const [coefficient] = factors;
+    if (coefficient === undefined || !isNumber(coefficient)) return null;
+    if (sizeOfPower(coefficient.value, toNumber(exponent)) <= MAX_POWER_BITS) return null;
+    const counts = factorize(coefficient.value);
+    const joined = factors.flatMap((root) => {
+        const [base, own] = splitPower(root);
+        const isRoot = isNumber(base) && isNumber(own) && own.value.d !== 1n;
+        if (!isRoot || base.value.d !== 1n) return [];
+        const count = counts.get(base.value.n) ?? 0n;
+        return [{ root, prime: base.value.n, count, total: add(own.value, rational(count)) }];
+    });
+    if (joined.length === 0) return null;
+    const rest = joined.reduce(
+        (value, { prime, count }) => multiply(value, exactPower(rational(prime), -count)),
+        coefficient.value,
+    );
+    return [
+        number(rest),
+        ...joined.map(({ prime, total }) => rawPower(integer(prime), number(total))),
+        ...factors.slice(1).filter((part) => joined.every(({ root }) => root !== part)),
+    ];
 }
 
 /** Zieht aus einer nicht ganzzahligen Potenz heraus, was sicher nicht negativ ist. */
 function powerOfProduct(base: ProductTerm, exponent: Term): Term {
-    if (isInteger(exponent)) return product(...base.factors.map((part) => power(part, exponent)));
+    if (isInteger(exponent)) {
+        const parts = joinNumbers(base, exponent.value) ?? base.factors;
+        return product(...parts.map((part) => power(part, exponent)));
+    }
     const [coefficient] = splitCoefficient(base);
     const outside = base.factors.filter((part) => !isNumber(part) && isNonNegative(part));
     const inside = base.factors.filter((part) => !isNumber(part) && !isNonNegative(part));
     const magnitude = number({ n: absolute(coefficient.n), d: coefficient.d });
     const signed = product(coefficient.n < 0n ? MINUS_ONE : ONE, ...inside);
-    if (isOne(magnitude) && outside.length === 0) return rawPower(base, exponent);
+    // √(−x²) hat nur bei x = 0 einen Wert; herausgezogen bliebe √(−1), und den gäbe es nirgends.
+    const isRarelyDefined = inside.every((part) => part.isConstant) && certainSign(signed) === -1;
+    if (isOne(magnitude) && (outside.length === 0 || isRarelyDefined)) {
+        return rawPower(base, exponent);
+    }
+    if (isRarelyDefined) {
+        return product(power(magnitude, exponent), rawPower(product(signed, ...outside), exponent));
+    }
     return product(
         power(magnitude, exponent),
         ...outside.map((part) => power(part, exponent)),
@@ -546,19 +741,41 @@ function exponential(exponent: Term): Term {
     return product(...factors, power(E, sum(...rest)));
 }
 
+const zeroToTheZero = (): CalculatorError => undefinedValue('0⁰ ist nicht definiert');
+
+/** 0^v für v, die nicht schon als Zahl dastehen */
+function powerOfZero(exponent: Term): Term {
+    if (!exponent.isConstant) throw undefinedValue('Basis muss positiv sein');
+    switch (certainSign(exponent)) {
+        case 1:
+            return ZERO;
+        case 0:
+            throw zeroToTheZero();
+        case -1:
+            throw undefinedValue('Division durch null');
+        case null:
+            throw undecidable();
+    }
+}
+
 export function power(base: Term, exponent: Term): Term {
     if (isZero(exponent)) {
-        if (isZero(base)) throw undefinedValue('0⁰ ist nicht definiert');
+        if (isZero(base)) throw zeroToTheZero();
         return ONE;
     }
     if (isOne(exponent)) return base;
     if (isNumber(base)) {
         if (isNumber(exponent)) return numericPower(base.value, exponent.value);
         if (isOne(base)) return ONE;
-        if (base.value.n <= 0n) throw undefinedValue('Basis muss positiv sein');
+        if (isZero(base)) return powerOfZero(exponent);
+    }
+    if (base.isConstant && !isNumber(exponent) && certainSign(base) === -1) {
+        // Hinter sin²(1) + cos²(1) steckt eine ganze Zahl; auch dann hat die Potenz einen Wert.
+        const isOpen = exponent.isConstant && !isUndefined(rawPower(base, exponent));
+        if (!isOpen) throw undefinedValue('Basis muss positiv sein');
     }
     if (base.isConstant && isNumber(exponent) && !isInteger(exponent)) {
-        if (constantValue(base) < 0) throw undefinedValue('Wurzel aus einer negativen Zahl');
+        if (certainSign(base) === -1) throw undefinedValue('Wurzel aus einer negativen Zahl');
         const denested = exponent.value.d === 2n ? denest(base) : null;
         if (denested !== null) return power(denested, product(TWO, exponent));
     }
@@ -597,7 +814,7 @@ function denest(radicand: Term): Term | null {
     const half = (value: Rational): Term =>
         squareRoot(number(divide(add(whole.value, value), rational(2n))));
     const [larger, smaller] = [half(distance), half(negateRational(distance))];
-    return constantValue(root) > 0 ? sum(larger, smaller) : subtract(larger, smaller);
+    return certainSign(root) === 1 ? sum(larger, smaller) : subtract(larger, smaller);
 }
 
 export function squareRoot(term: Term): Term {
@@ -610,9 +827,9 @@ export function exp(term: Term): Term {
 
 // --- Vorzeichen ----------------------------------------------------------------------------------
 
-/** Zahlenwerte der Koeffizienten c, b, a eines quadratischen Terms */
-function quadraticCoefficients(term: SumTerm): readonly [number, number, number] | null {
-    const coefficients = [0, 0, 0];
+/** Koeffizienten c, b, a eines quadratischen Terms */
+function quadraticCoefficients(term: SumTerm): readonly [Term, Term, Term] | null {
+    const coefficients: readonly [Term[], Term[], Term[]] = [[], [], []];
     let name: string | null = null;
     for (const part of term.terms) {
         const [coefficient, rest] = splitConstant(part);
@@ -622,28 +839,53 @@ function quadraticCoefficients(term: SumTerm): readonly [number, number, number]
             if (base.type !== 'variable' || (name !== null && name !== base.name)) return null;
             name = base.name;
         }
-        const degree = Number(exponent.value.n);
-        coefficients[degree] = (coefficients[degree] ?? 0) + constantValue(coefficient);
+        coefficients[Number(exponent.value.n)]?.push(coefficient);
     }
-    const [c = 0, b = 0, a = 0] = coefficients;
-    return a === 0 ? null : [c, b, a];
+    const [c, b, a] = coefficients;
+    return a.length === 0 ? null : [sum(...c), sum(...b), sum(...a)];
 }
 
-/** Untere Schranke einer Summe aus beschränkten Summanden, etwa 3 − 2 = 1 für 3 + 2·sin x */
-function lowerBound(term: SumTerm): number {
-    return term.terms.reduce((total, part) => {
-        if (part.isConstant) return total + constantValue(part);
-        if (hasSign(part, false)) return total;
-        const [factor, rest] = splitConstant(part);
-        const isBounded = isFunction(rest, 'sin', 'cos', 'tanh', 'erf');
-        return isBounded ? total - Math.abs(constantValue(factor)) : -Infinity;
-    }, 0);
+/** Ob a·x² + b·x + c für jedes x positiv oder, wenn nicht streng gefragt ist, wenigstens nicht negativ ist */
+function isPositiveQuadratic(term: SumTerm, isStrict: boolean): boolean {
+    const coefficients = quadraticCoefficients(term);
+    if (coefficients === null) return false;
+    const [c, b, a] = coefficients;
+    const discriminant = subtract(product(integer(4), a, c), product(b, b));
+    return hasSign(a, true) && hasSign(discriminant, isStrict);
 }
+
+/**
+ * Untere Schranke einer Summe aus beschränkten Summanden, etwa 3 − 2 = 1 für 3 + 2·sin x. Sie bleibt
+ * ein genauer Term: Bei √2 + √11 − (√2 + √11)·sin x ist sie null und kein positiver Rundungsrest.
+ */
+function lowerBound(term: SumTerm): Term | null {
+    const parts: Term[] = [];
+    for (const part of term.terms) {
+        if (part.isConstant) {
+            parts.push(part);
+        } else if (!hasSign(part, false)) {
+            const [factor, rest] = splitConstant(part);
+            if (!isFunction(rest, 'sin', 'cos', 'tanh', 'erf')) return null;
+            parts.push(negate(call('abs', factor)));
+        }
+    }
+    return sum(...parts);
+}
+
+/** Ohne Gedächtnis fragte jede Ebene von √(1 + √(1 + …)) ihre Teile mehrmals, zusammen 3ⁿ-mal. */
+const KNOWN_SIGNS = { strict: new WeakMap<Term, boolean>(), weak: new WeakMap<Term, boolean>() };
 
 function hasSign(term: Term, isStrict: boolean): boolean {
+    const known = isStrict ? KNOWN_SIGNS.strict : KNOWN_SIGNS.weak;
+    const result = known.get(term) ?? findSign(term, isStrict);
+    known.set(term, result);
+    return result;
+}
+
+function findSign(term: Term, isStrict: boolean): boolean {
     if (term.isConstant) {
-        const value = constantValue(term);
-        return isStrict ? value > 0 : value >= 0;
+        const sign = certainSign(term);
+        return sign === 1 || (sign === 0 && !isStrict);
     }
     switch (term.type) {
         case 'number':
@@ -666,16 +908,14 @@ function hasSign(term: Term, isStrict: boolean): boolean {
                 return true;
             }
             const bound = lowerBound(term);
-            if (isStrict ? bound > 0 : bound >= 0) return true;
-            const quadratic = quadraticCoefficients(term);
-            if (quadratic === null) return false;
-            const [c, b, a] = quadratic;
-            // Rundungsreste dürfen eine doppelte Nullstelle nicht als positiv erscheinen lassen.
-            const discriminant = b * b - 4 * a * c;
-            const margin = isStrict ? 1e-12 * (b * b + Math.abs(4 * a * c)) : 0;
-            return a > 0 && (isStrict ? discriminant < -margin : discriminant <= 0);
+            return bound === null ? isPositiveQuadratic(term, isStrict) : hasSign(bound, isStrict);
         }
     }
+}
+
+/** Fester Exponent, mit dem auch die Potenz von 0 erklärt ist: 0^π = 0 */
+export function isPositiveConstant(term: Term): boolean {
+    return term.isConstant && certainSign(term) === 1;
 }
 
 /** Sicher nicht negativ, wo immer der Term definiert ist. */
@@ -694,7 +934,58 @@ const CONSTANTS: Readonly<Record<ConstantName, number>> = {
     γ: 0.577_215_664_901_532_9,
 };
 
-/** Gleitkommawert eines Terms ohne Variable; `NaN`, falls er Integralfunktionen enthält. */
+/** Bis zu diesem Zähler ist die potenzierte Wurzel genauer als die Potenz mit gerundetem Exponenten. */
+const MAX_ROOT_POWER = 2;
+
+/**
+ * Wurzel einer Gleitkommazahl. Der gerundete Exponent 1/5 macht jede etwas zu groß, immer in dieselbe
+ * Richtung; ein Newton-Schritt nimmt das zurück.
+ */
+function rootOf(base: number, degree: number): number {
+    if (degree === 3) return base < 0 ? NaN : Math.cbrt(Math.abs(base));
+    const root = base ** (1 / degree);
+    const check = root ** degree;
+    // Erst teilen, dann malnehmen: root · base liefe bei der fünften Wurzel schon ab 10²⁶⁸ über.
+    const rest = (base - check) / base;
+    const isUsable = check > SMALLEST_NORMAL && Math.abs(rest) < 0.5;
+    return isUsable ? root + (root * rest) / degree : root;
+}
+
+/** uⁿᐟᵈ, ohne dass der gerundete Exponent die Werte einseitig verschiebt */
+function fractionalPower({ n, d }: Rational): (base: number) => number {
+    const power = toNumber({ n, d });
+    const lost = Number.isFinite(power)
+        ? toNumber(add({ n, d }, negateRational(fromNumber(power))))
+        : 0;
+    const [count, degree] = [Number(n), Number(d)];
+    if (lost === 0) return (base) => base ** power;
+    if (Math.abs(count) <= MAX_ROOT_POWER) return (base) => rootOf(base, degree) ** count;
+    return (base) => {
+        const value = base ** power;
+        const correction = value * lost * Math.log(base);
+        return Number.isFinite(correction) ? value + correction : value;
+    };
+}
+
+/**
+ * uʳ in Gleitkommazahlen. Ab 2⁵³ sind sie alle gerade, der Exponent selbst vielleicht nicht, und
+ * 1 ** Infinity wäre NaN.
+ */
+export function powerFunction(exponent: Rational): (base: number) => number {
+    if (exponent.d !== 1n) return fractionalPower(exponent);
+    const power = toNumber(exponent);
+    if (Number.isSafeInteger(power)) return (base) => base ** power;
+    const isOdd = exponent.n % 2n !== 0n;
+    return (base) => {
+        const size = Math.abs(base) === 1 ? 1 : Math.abs(base) ** power;
+        return isOdd && base < 0 ? -size : size;
+    };
+}
+
+/**
+ * Schneller Gleitkommawert eines Terms ohne Variable. Auslöschung und Unterlauf können ihn verfälschen;
+ * nach dem Vorzeichen fragt man deshalb `certainSign`.
+ */
 export function constantValue(term: Term): number {
     switch (term.type) {
         case 'number':
@@ -707,8 +998,13 @@ export function constantValue(term: Term): number {
             return term.terms.reduce((total, part) => total + constantValue(part), 0);
         case 'product':
             return term.factors.reduce((total, part) => total * constantValue(part), 1);
-        case 'power':
-            return constantValue(term.base) ** constantValue(term.exponent);
+        case 'power': {
+            const { exponent } = term;
+            const base = constantValue(term.base);
+            return isNumber(exponent)
+                ? powerFunction(exponent.value)(base)
+                : base ** constantValue(exponent);
+        }
         case 'function': {
             const argument = constantValue(term.argument);
             switch (term.name) {
@@ -726,7 +1022,7 @@ export function constantValue(term: Term): number {
                 case 'ln':
                     return Math.log(argument);
                 default:
-                    return NaN;
+                    return preciseValue(term).value;
             }
         }
     }
@@ -819,7 +1115,7 @@ export function isNegative(term: Term): boolean {
 
 function absoluteValue(argument: Term): Term {
     if (isNonNegative(argument)) return argument;
-    if (argument.isConstant && constantValue(argument) < 0) return negate(argument);
+    if (argument.isConstant && certainSign(argument) === -1) return negate(argument);
     switch (argument.type) {
         case 'product': {
             const outside = argument.factors.filter(isNonNegative);
@@ -868,16 +1164,15 @@ function logarithm(argument: Term): Term {
         }
         if (isPositive(base)) return product(exponent, call('ln', base));
     }
-    if (argument.isConstant && constantValue(argument) <= 0) {
-        throw undefinedValue('Logarithmus nur für Werte > 0');
-    }
+    const sign = argument.isConstant ? certainSign(argument) : null;
+    if (sign === 0 || sign === -1) throw undefinedValue('Logarithmus nur für Werte > 0');
     return rawCall('ln', argument);
 }
 
 function arcsine(argument: Term): Term {
     const known = ARCSINES.get(argument.key);
     if (known !== undefined) return known;
-    if (argument.isConstant && Math.abs(constantValue(argument)) > 1) {
+    if (argument.isConstant && certainSign(subtract(ONE, call('abs', argument))) === -1) {
         throw undefinedValue('Arkussinus nur für Werte von −1 bis 1');
     }
     return rawCall('asin', argument);
@@ -916,6 +1211,16 @@ function composeWithInverse(name: FunctionName, argument: Term): Term | null {
         return squareRoot(subtract(ONE, square));
     }
     return null;
+}
+
+/** arcsin(sin ½) = ½: Zwischen −π/2 und π/2 ist der Winkel schon der Hauptwert. */
+function principalAngle(name: 'acos' | 'asin' | 'atan', argument: Term): Term | null {
+    if (!argument.isConstant || argument.type !== 'function') return null;
+    if (INVERSES[argument.name] !== name) return null;
+    const angle = argument.argument;
+    const quarter = product(HALF, PI);
+    const offset = name === 'acos' ? subtract(angle, quarter) : angle;
+    return certainSign(subtract(quarter, call('abs', offset))) === 1 ? angle : null;
 }
 
 export function call(name: FunctionName, argument: Term): Term {
@@ -985,15 +1290,26 @@ function generalCall(name: Exclude<FunctionName, 'abs'>, argument: Term): Term {
         case 'tan':
             return multiple === null ? rawCall(name, argument) : tangentOfPi(multiple);
         case 'asin':
-            return arcsine(argument);
+            return principalAngle(name, argument) ?? arcsine(argument);
         case 'acos': {
+            const principal = principalAngle(name, argument);
+            if (principal !== null) return principal;
             const complement = arcsine(argument);
             return isFunction(complement, 'asin')
                 ? rawCall(name, argument)
                 : subtract(product(HALF, PI), complement);
         }
         case 'atan':
-            return ARCTANGENTS.get(argument.key) ?? rawCall(name, argument);
+            return (
+                ARCTANGENTS.get(argument.key) ??
+                principalAngle(name, argument) ??
+                rawCall(name, argument)
+            );
+        case 'Ci':
+            if (argument.isConstant && certainSign(argument) === -1) {
+                throw undefinedValue('Ci nur für Werte > 0');
+            }
+            return rawCall(name, argument);
         default:
             return rawCall(name, argument);
     }
@@ -1026,26 +1342,28 @@ export function replace(term: Term, target: Term, replacement: Term): Term {
     return mapChildren(term, (child) => replace(child, target, replacement));
 }
 
-/** Ausmultipliziertes Produkt; Potenzen von Summen nur bis zu einer lesbaren Größe. */
+/** Ausmultipliziertes Produkt, solange dabei eine lesbare Zahl von Summanden entsteht */
 export function expand(term: Term): Term {
     const inner = mapChildren(term, expand);
     if (inner.type === 'power' && inner.base.type === 'sum' && isInteger(inner.exponent)) {
+        const { base } = inner;
         const exponent = Number(inner.exponent.value.n);
-        if (exponent > 1 && exponent * inner.base.terms.length <= 40) {
-            let result: Term = ONE;
-            for (let index = 0; index < exponent; index += 1) {
-                result = distribute(termsOf(result), inner.base.terms);
-            }
-            return result;
-        }
-        return inner;
+        const isReadable = exponent > 1 && exponent * base.terms.length <= 40;
+        if (!isReadable) return inner;
+        return distribute(Array.from({ length: exponent }, () => base)) ?? inner;
     }
-    if (inner.type !== 'product') return inner;
-    return inner.factors
-        .map(termsOf)
-        .reduce<Term>((result, terms) => distribute(termsOf(result), terms), ONE);
+    return inner.type === 'product' ? (distribute(inner.factors) ?? inner) : inner;
 }
 
-function distribute(a: readonly Term[], b: readonly Term[]): Term {
-    return sum(...a.flatMap((left) => b.map((right) => product(left, right))));
+/** Multipliziert Faktor für Faktor aus; `null`, wenn es zu viele Summanden werden. */
+function distribute(factors: readonly Term[]): Term | null {
+    let result: Term = ONE;
+    for (const factor of factors) {
+        const [left, right] = [termsOf(result), termsOf(factor)];
+        const count = left.length * right.length;
+        if (count > MAX_SUMMANDS) return null;
+        spend(count);
+        result = sum(...left.flatMap((a) => right.map((b) => product(a, b))));
+    }
+    return result;
 }

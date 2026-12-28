@@ -61,6 +61,108 @@ test('zeichnet Funktion, Stammfunktion und Fläche', async ({ page }) => {
     expect(await countPixels(page, ORANGE)).toBe(0);
 });
 
+/** Farbe eines Bildpunkts; die Lage ist ein Anteil von Breite und Höhe. */
+const colorAt = (page: Page, x: number, y: number) =>
+    page.locator('.calculus-canvas canvas').evaluate(
+        (canvas: HTMLCanvasElement, [left, top]) => {
+            const place = [left * canvas.width, top * canvas.height].map(Math.round);
+            const { data } = canvas
+                .getContext('2d')
+                ?.getImageData(place[0] ?? 0, place[1] ?? 0, 1, 1) ?? { data: [] };
+            return [...data].join(' ');
+        },
+        [x, y] as const,
+    );
+
+test('zeigt die ganze Fläche unter einer Glocke weit weg von null', async ({ page }) => {
+    await field(page, 'Untere Grenze a').fill('-∞');
+    await field(page, 'Obere Grenze b').fill('∞');
+    await compute(page, 'e^(-(x-100)²)', 'Bestimmtes Integral von a bis b');
+    await page.getByRole('tab', { name: 'Graph' }).click();
+    await expect.poll(() => countPixels(page, BLUE)).toBeGreaterThan(200);
+    // In der Mitte ist die Glocke hoch, am Rand läuft sie aus.
+    const [middle, side] = [await colorAt(page, 0.53, 0.6), await colorAt(page, 0.17, 0.4)];
+    expect(middle).not.toBe(side);
+});
+
+test('färbt die Fläche auch an einer senkrechten Tangente nur blass', async ({ page }) => {
+    await compute(page, 'arcsin(x)', 'Bestimmtes Integral von a bis b');
+    await page.getByRole('tab', { name: 'Graph' }).click();
+    await expect.poll(() => countPixels(page, BLUE)).toBeGreaterThan(200);
+    const canvas = page.locator('.calculus-canvas canvas');
+    // Dicht vor x = 1 drängen sich die Punkte der Linie; übereinander wäre die Fläche dort deckend.
+    const alpha = await canvas.evaluate((element: HTMLCanvasElement) => {
+        const { width, height } = element;
+        const { data } = element.getContext('2d')?.getImageData(0, 0, width, height) ?? {
+            data: [],
+        };
+        const row = Math.round(0.75 * height);
+        const values = Array.from({ length: width }, (_, x) => data[4 * (row * width + x) + 3]);
+        const filled = values.filter((value = 0) => value > 20 && value < 200);
+        const opaque = values.filter((value = 0) => value >= 200);
+        return { filled: filled.length / width, opaque: opaque.length };
+    });
+    expect(alpha.filled).toBeGreaterThan(0.2);
+    // Kurve, Achse und Gitterlinien dürfen die Zeile kreuzen, eine deckende Fläche nicht.
+    expect(alpha.opaque).toBeLessThan(40);
+});
+
+/** Kontrast der Farben im Graphen zu seinem wirklich sichtbaren Hintergrund */
+const contrastsOf = (page: Page) =>
+    page.locator('.calculus-canvas canvas').evaluate((canvas) => {
+        const channels = (color: string): number[] => {
+            const probe = document.createElement('canvas');
+            const context = probe.getContext('2d');
+            if (context === null) return [];
+            context.fillStyle = color;
+            context.fillRect(0, 0, 1, 1);
+            return [...context.getImageData(0, 0, 1, 1).data];
+        };
+        const luminance = (color: string): number => {
+            const [r = 0, g = 0, b = 0] = channels(color).map((channel) => {
+                const value = channel / 255;
+                return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+            });
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        let ground: Element | null = canvas;
+        while (ground !== null && channels(getComputedStyle(ground).backgroundColor)[3] === 0) {
+            ground = ground.parentElement;
+        }
+        const paper = luminance(getComputedStyle(ground ?? canvas).backgroundColor);
+        const styles = getComputedStyle(document.documentElement);
+        const contrastTo = (name: string): number => {
+            const ink = luminance(styles.getPropertyValue(`--chart-${name}`));
+            return (Math.max(ink, paper) + 0.05) / (Math.min(ink, paper) + 0.05);
+        };
+        return { text: contrastTo('text'), axis: contrastTo('axis'), line: contrastTo('1') };
+    });
+
+for (const [theme, contrast] of [
+    ['dunkler', 'light'],
+    ['heller', 'dark'],
+] as const) {
+    test(`bleibt mit ${theme} App und gegenteiligem Kontrastdesign lesbar`, async ({ page }) => {
+        if (theme === 'heller') await page.locator('#theme-toggle').click();
+        await page.emulateMedia({ forcedColors: 'active', colorScheme: contrast });
+        await compute(page, 'x²', 'Erste Ableitung');
+        await page.getByRole('tab', { name: 'Graph' }).click();
+        await expect(page.locator('.calculus-canvas canvas')).toBeVisible();
+        const { text, axis, line } = await contrastsOf(page);
+        expect(text).toBeGreaterThanOrEqual(4.5);
+        expect(axis).toBeGreaterThanOrEqual(3);
+        expect(line).toBeGreaterThanOrEqual(3);
+    });
+}
+
+test('rechnet mit der Taste = aus einem Grenzenfeld das Integral', async ({ page }) => {
+    await field(page, 'Funktionsterm f(x)').fill('x²');
+    await field(page, 'Obere Grenze b').fill('3');
+    await page.locator('#execute').click();
+    await expect(result(page)).toContainText('9');
+    await expect(page.locator('.report-facts')).toContainText('Stammfunktion');
+});
+
 test('erklärt Divergenz und fehlende Stammfunktionen', async ({ page }) => {
     await field(page, 'Untere Grenze a').fill('-1');
     await compute(page, '1/x', 'Bestimmtes Integral von a bis b');
@@ -91,6 +193,62 @@ test('bricht lange Formeln um, statt sie abzuschneiden', async ({ page }) => {
     const panel = page.locator('#calculus-panel-result');
     const overflow = await panel.evaluate((element) => element.scrollWidth - element.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test('trennt umbrochene Formelzeilen voneinander', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const source of ['x^x·sin(x)/(x²+1)', 'sin(x)/(x²+1)+cos(x)/(x+1)²+e^x/x']) {
+        await compute(page, source, 'Erste Ableitung');
+        const gap = await result(page)
+            .locator('math')
+            .evaluateAll((parts) => {
+                const boxes = parts.map((part) => part.getBoundingClientRect());
+                const gaps = boxes.flatMap((box, index) => {
+                    const next = boxes[index + 1];
+                    // Eine neue Zeile beginnt weiter links als die vorige aufhört.
+                    return next === undefined || next.left >= box.right - 1
+                        ? []
+                        : [next.top - box.bottom];
+                });
+                return gaps.length === 0 ? null : Math.min(...gaps);
+            });
+        expect(gap, source).not.toBeNull();
+        expect(gap, source).toBeGreaterThan(3);
+    }
+});
+
+test('nennt im Verlauf Grenzen und Stelle, auch auf schmalen Geräten ganz', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await field(page, 'Untere Grenze a').fill('-π/4+1/3');
+    await field(page, 'Obere Grenze b').fill('3π/4+√2/100');
+    await compute(page, 'x²·sin(3x)+cos(x)', 'Bestimmtes Integral von a bis b');
+    await compute(page, 'x²', 'Tangente und Normale bei x₀');
+    const history = page.locator('#view7 details');
+    await history.locator('summary').click();
+    const entries = history.getByRole('button');
+    await expect(entries.first()).toContainText('x² (bei 0)');
+    await expect(entries.last()).toContainText('(von -π/4+1/3 bis 3π/4+√2/100)');
+    const cut = await entries.evaluateAll((buttons) =>
+        Math.max(...buttons.map((entry) => entry.scrollWidth - entry.clientWidth)),
+    );
+    expect(cut).toBeLessThanOrEqual(0);
+    await entries.last().click();
+    await expect(field(page, 'Obere Grenze b')).toHaveValue('3π/4+√2/100');
+    // Der Verlauf bleibt offen und der Fokus in ihm.
+    await expect(entries.last()).toBeFocused();
+});
+
+test('führt bei einem Fehler zum Feld, das ihn enthält', async ({ page, isMobile }) => {
+    await field(page, 'Obere Grenze b').fill('2+');
+    await compute(page, 'x²', 'Bestimmtes Integral von a bis b');
+    const upper = field(page, 'Obere Grenze b');
+    await expect(page.getByRole('alert')).toHaveText('Obere Grenze b: Ausdruck unvollständig');
+    await expect(upper).toHaveAttribute('aria-invalid', 'true');
+    if (!isMobile) await expect(upper).toBeFocused();
+    await expectAccessible(page);
+    await upper.fill('2');
+    await expect(upper).not.toHaveAttribute('aria-invalid');
+    await expect(page.getByRole('alert')).toBeHidden();
 });
 
 for (const theme of ['dark', 'light'] as const) {

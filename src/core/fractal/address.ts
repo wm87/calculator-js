@@ -1,4 +1,4 @@
-import { formatFixed, parseFixed } from './fixed.ts';
+import { exactDecimals, formatFixed, parseFixed, type Fixed } from './fixed.ts';
 import { FRACTALS, isFractalName } from './kinds.ts';
 import { isPaletteName, type PaletteName } from './palette.ts';
 import type { FixedPoint } from './reference.ts';
@@ -12,8 +12,8 @@ export interface Picture extends Scene {
     readonly shading: Shading;
 }
 
-/** Die Julia-Konstante wird mit so vielen Stellen angezeigt und weitergegeben. */
-export const SEED_DECIMALS = 30;
+/** Schon die letzte Stelle der Julia-Konstante entscheidet, ob die Menge zusammenhängt. */
+const writeExactly = (value: Fixed): string => formatFixed(value, exactDecimals(value));
 
 export function toAddress({ fractal, region, seed, palette, shading }: Picture): string {
     const decimals = decimalsFor(region.span);
@@ -21,10 +21,10 @@ export function toAddress({ fractal, region, seed, palette, shading }: Picture):
         f: fractal,
         re: formatFixed(region.re, decimals),
         im: formatFixed(region.im, decimals),
-        d: String(Number(region.span.toPrecision(6))),
+        d: String(region.span),
         ...(FRACTALS[fractal].plane === 'dynamic' && {
-            cre: formatFixed(seed.re, SEED_DECIMALS),
-            cim: formatFixed(seed.im, SEED_DECIMALS),
+            cre: writeExactly(seed.re),
+            cim: writeExactly(seed.im),
         }),
         p: palette,
         s: shading,

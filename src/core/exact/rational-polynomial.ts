@@ -1,6 +1,9 @@
-import { findRoots } from './polynomial.ts';
+import { spend } from '../budget.ts';
+import { commonIntegerDivisor } from './modular.ts';
+import { findRoots, primitive } from './polynomial.ts';
 import {
     add,
+    bitLength,
     divide,
     fromNumber,
     leastCommonMultiple,
@@ -27,6 +30,18 @@ export interface PolynomialFactor {
 const MAX_DEGREE = 14;
 
 const isNull = ({ n }: Rational): boolean => n === 0n;
+
+/** Kürzere Brüche sind mit einem Schritt je Glied abgegolten. */
+const LONG_FRACTION_BITS = 256;
+
+/**
+ * Zählt, wie lange es dauert, einen Bruch mit `count` anderen zu verrechnen. Bei x⁹⁹⁹ : (7x² + x/365 + 3)
+ * bekommt der Quotient Zähler und Nenner mit tausenden Ziffern. Ganze Zahlen sind nicht zu kürzen.
+ */
+function spendOnFraction({ n, d }: Rational, count: number): void {
+    const bits = d === 1n ? 0 : bitLength(n) + bitLength(d);
+    if (bits > LONG_FRACTION_BITS) spend(Math.ceil(count * (bits / 17 + (bits / 460) ** 2)));
+}
 
 export function trim(polynomial: RationalPolynomial): RationalPolynomial {
     return polynomial.slice(0, polynomial.findLastIndex((value) => !isNull(value)) + 1);
@@ -57,24 +72,35 @@ export function multiplyPolynomials(
     b: RationalPolynomial,
 ): RationalPolynomial {
     if (a.length === 0 || b.length === 0) return [];
+    spend(a.length * b.length);
     const result = Array.from({ length: a.length + b.length - 1 }, () => ZERO);
     for (const [i, left] of a.entries()) {
+        if (isNull(left)) continue;
         for (const [j, right] of b.entries()) {
+            if (isNull(right)) continue;
             result[i + j] = add(result[i + j] ?? ZERO, multiply(left, right));
         }
     }
     return result;
 }
 
+/** Potenz mit ganzem Exponenten ab 0; ein Faktor xᵏ wird dabei nur verschoben. */
 export function powerOfPolynomial(
     polynomial: RationalPolynomial,
     exponent: number,
 ): RationalPolynomial {
+    const shift = Math.max(
+        0,
+        polynomial.findIndex((value) => !isNull(value)),
+    );
+    const factor = polynomial.slice(shift);
     let result: RationalPolynomial = [ONE];
     for (let index = 0; index < exponent; index += 1) {
-        result = multiplyPolynomials(result, polynomial);
+        result = multiplyPolynomials(result, factor);
     }
-    return result;
+    return result.length === 0
+        ? []
+        : [...Array.from({ length: shift * exponent }, () => ZERO), ...result];
 }
 
 export function dividePolynomials(
@@ -82,45 +108,45 @@ export function dividePolynomials(
     divisor: RationalPolynomial,
 ): { readonly quotient: RationalPolynomial; readonly rest: RationalPolynomial } {
     const lead = leadingOf(divisor);
-    let rest = dividend;
-    const quotient = Array.from(
-        { length: Math.max(0, dividend.length - divisor.length + 1) },
-        () => ZERO,
-    );
-    while (rest.length >= divisor.length) {
-        const shift = rest.length - divisor.length;
-        const factor = divide(leadingOf(rest), lead);
+    const offset = degreeOf(divisor);
+    const rest = [...dividend];
+    const quotient = Array.from({ length: Math.max(0, dividend.length - offset) }, () => ZERO);
+    spend(quotient.length * divisor.length);
+    for (let shift = quotient.length - 1; shift >= 0; shift -= 1) {
+        const current = rest[shift + offset] ?? ZERO;
+        if (isNull(current)) continue;
+        const factor = divide(current, lead);
         quotient[shift] = factor;
-        const subtrahend = [
-            ...Array.from({ length: shift }, () => ZERO),
-            ...scalePolynomial(divisor, negate(factor)),
-        ];
-        // Der Leitkoeffizient fällt exakt weg, der Grad sinkt also in jedem Schritt.
-        rest = addPolynomials(rest, subtrahend);
+        spendOnFraction(factor, divisor.length);
+        for (const [index, value] of divisor.entries()) {
+            if (isNull(value)) continue;
+            const subtrahend = multiply(factor, value);
+            rest[shift + index] = add(rest[shift + index] ?? ZERO, negate(subtrahend));
+        }
     }
-    return { quotient, rest };
+    return { quotient, rest: trim(rest.slice(0, offset)) };
 }
 
 export function toMonic(polynomial: RationalPolynomial): RationalPolynomial {
     return scalePolynomial(polynomial, divide(ONE, leadingOf(polynomial)));
 }
 
-/** Größter gemeinsamer Teiler mit Leitkoeffizient 1 (euklidischer Algorithmus). */
+/** Größter gemeinsamer Teiler mit Leitkoeffizient 1; zweier Nullpolynome ist er null. */
 export function commonDivisor(a: RationalPolynomial, b: RationalPolynomial): RationalPolynomial {
-    let [x, y] = [a, b];
-    while (y.length > 0) [x, y] = [y, dividePolynomials(x, y).rest];
-    return x.length === 0 ? x : toMonic(x);
+    if (a.length === 0 || b.length === 0) {
+        const other = a.length === 0 ? b : a;
+        return other.length === 0 ? [] : toMonic(other);
+    }
+    // Über den Brüchen wüchsen die Koeffizienten der Reste ins Uferlose.
+    const divisor = commonIntegerDivisor(
+        primitive(toIntegerPolynomial(a)),
+        primitive(toIntegerPolynomial(b)),
+    );
+    return toMonic(divisor.map((value) => rational(value)));
 }
 
 export function derivativeOf(polynomial: RationalPolynomial): RationalPolynomial {
     return polynomial.slice(1).map((value, index) => multiply(value, rational(BigInt(index + 1))));
-}
-
-export function evaluateAt(polynomial: RationalPolynomial, x: Rational): Rational {
-    return polynomial.reduceRight(
-        (value, coefficient) => add(multiply(value, x), coefficient),
-        ZERO,
-    );
 }
 
 /** Ganzzahliges Vielfaches, wie es die Nullstellensuche erwartet. */
@@ -131,8 +157,11 @@ export function toIntegerPolynomial(polynomial: RationalPolynomial): bigint[] {
 
 type Complex = readonly [re: number, im: number];
 
-/** Polynom mit den angegebenen Nullstellen, auf ganze Vielfache von 1/lead gerundet. */
-function fromRoots(roots: readonly Complex[], lead: bigint): RationalPolynomial {
+/**
+ * Polynom mit den angegebenen Nullstellen, auf ganze Vielfache von 1/lead gerundet; `null`, wenn die
+ * Koeffizienten zu groß für Gleitkommazahlen sind.
+ */
+function fromRoots(roots: readonly Complex[], lead: bigint): RationalPolynomial | null {
     let coefficients: Complex[] = [[1, 0]];
     for (const [re, im] of roots) {
         const next: Complex[] = Array.from({ length: coefficients.length + 1 }, () => [0, 0]);
@@ -144,6 +173,7 @@ function fromRoots(roots: readonly Complex[], lead: bigint): RationalPolynomial 
         }
         coefficients = next;
     }
+    if (!coefficients.every(([re]) => Number.isFinite(re))) return null;
     return coefficients.map(([re]) =>
         rational(round(multiply(fromNumber(re), rational(lead))), lead),
     );
@@ -178,7 +208,7 @@ function splitDistinct(polynomial: RationalPolynomial): RationalPolynomial[] {
     // Konjugierte Paare gehören zusammen, sonst wären die Koeffizienten nicht reell.
     let blocks = roots
         .filter(({ im }) => im >= 0)
-        .map(({ re, im }): readonly Complex[] =>
+        .map(({ re, im }): Block =>
             im === 0
                 ? [[re, 0]]
                 : [
@@ -190,12 +220,12 @@ function splitDistinct(polynomial: RationalPolynomial): RationalPolynomial[] {
     const factors: RationalPolynomial[] = [];
     // Von zwei Teilern enthält einer höchstens die Hälfte der Blöcke.
     for (let count = 1; count <= blocks.length / 2;) {
-        const selection = findSelection(blocks, count, rest, lead);
-        if (selection === null) {
+        const found = findFactor(blocks, count, rest, lead);
+        if (found === null) {
             count += 1;
             continue;
         }
-        const factor = fromRoots(selection.flat(), lead);
+        const { factor, selection } = found;
         factors.push(factor);
         rest = dividePolynomials(rest, factor).quotient;
         blocks = blocks.filter((block) => !selection.includes(block));
@@ -204,16 +234,45 @@ function splitDistinct(polynomial: RationalPolynomial): RationalPolynomial[] {
     return factors;
 }
 
-function findSelection(
-    blocks: readonly (readonly Complex[])[],
+/** Eine Nullstelle, bei komplexen zusammen mit ihrer konjugierten */
+type Block = readonly Complex[];
+
+/** Ein Teiler und die Nullstellen, aus denen er besteht */
+interface FoundFactor {
+    readonly selection: readonly Block[];
+    readonly factor: RationalPolynomial;
+}
+
+const valueAt = (polynomial: readonly bigint[], x: bigint): bigint =>
+    polynomial.reduceRight((value, coefficient) => value * x + coefficient, 0n);
+
+/**
+ * Nach Gauß teilt ein Teiler auch die ganzzahligen Vielfachen ohne gemeinsamen Faktor, sein Wert also
+ * an jeder ganzen Stelle den des Polynoms. Fast alle Vorschläge scheiden so ohne Division aus.
+ */
+function mayDivide(divisor: readonly bigint[], dividend: readonly bigint[]): boolean {
+    return [0n, 1n, -1n].every((x) => {
+        const [part, whole] = [valueAt(divisor, x), valueAt(dividend, x)];
+        return part === 0n ? whole === 0n : whole % part === 0n;
+    });
+}
+
+function findFactor(
+    blocks: readonly Block[],
     count: number,
     polynomial: RationalPolynomial,
     lead: bigint,
-): readonly (readonly Complex[])[] | null {
+): FoundFactor | null {
+    const integers = primitive(toIntegerPolynomial(polynomial));
     for (let start = 0; start + count <= blocks.length; start += 1) {
         for (const selection of selections(blocks.slice(start), count)) {
-            const candidate = fromRoots(selection.flat(), lead);
-            if (dividePolynomials(polynomial, candidate).rest.length === 0) return selection;
+            const factor = fromRoots(selection.flat(), lead);
+            if (factor === null || !mayDivide(primitive(toIntegerPolynomial(factor)), integers)) {
+                continue;
+            }
+            if (dividePolynomials(polynomial, factor).rest.length === 0) {
+                return { selection, factor };
+            }
         }
     }
     return null;

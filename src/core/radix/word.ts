@@ -1,3 +1,5 @@
+import { bitLength } from '../exact/rational.ts';
+
 /** Feste Wortbreiten in Bit */
 export const WORD_WIDTHS = [8, 16, 32, 64, 128] as const;
 export type WordWidth = (typeof WORD_WIDTHS)[number];
@@ -7,6 +9,10 @@ export interface WordFormat {
     readonly width: WordWidth | null;
     readonly isSigned: boolean;
 }
+
+/** `int8`, `uint64` oder `unbegrenzt` */
+export const nameOf = ({ width, isSigned }: WordFormat): string =>
+    width === null ? 'unbegrenzt' : `${isSigned ? 'int' : 'uint'}${width}`;
 
 export interface WordRange {
     readonly min: bigint;
@@ -36,12 +42,6 @@ export function smallestWidth(value: bigint, isSigned: boolean): WordWidth | nul
         return value >= min && value <= max;
     };
     return WORD_WIDTHS.find(fits) ?? null;
-}
-
-/** Zahl der Binärstellen des Betrags; 0 hat keine. */
-export function bitLength(value: bigint): number {
-    const magnitude = value < 0n ? -value : value;
-    return magnitude === 0n ? 0 : magnitude.toString(2).length;
 }
 
 /** Zahl der gesetzten Bits in einem Muster ohne Vorzeichen */
@@ -85,8 +85,9 @@ export function toGray(pattern: bigint): bigint {
     return pattern ^ (pattern >> 1n);
 }
 
+/** Jedes Bit ist die Parität aller Gray-Bits ab seiner Stelle; der Abstand verdoppelt sich je Schritt. */
 export function fromGray(gray: bigint): bigint {
-    let value = 0n;
-    for (let rest = gray; rest > 0n; rest >>= 1n) value ^= rest;
+    let value = gray;
+    for (let shift = 1n; value >> shift > 0n; shift *= 2n) value ^= value >> shift;
     return value;
 }

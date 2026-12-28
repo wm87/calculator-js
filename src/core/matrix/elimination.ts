@@ -1,4 +1,5 @@
-import type { Entry, Field, Matrix } from './field.ts';
+import { spend } from '../budget.ts';
+import { costOf, isExactZero, type Entry, type Field, type Matrix } from './field.ts';
 import { build, columnsOf, entryAt, identity, joinColumns, takeColumns } from './matrix.ts';
 
 /** Zeilenumformung; Zeilen sind ab 0 nummeriert. */
@@ -28,21 +29,41 @@ class Tableau<T extends Entry> {
         this.rows = [...matrix];
     }
 
-    /** Führt die Umformungen aus und hält sie als einen Schritt des Rechenwegs fest. */
-    record(...operations: readonly RowOperation<T>[]): void {
-        if (operations.length === 0) return;
-        for (const operation of operations) this.#apply(operation);
-        this.steps.push({ operations, matrix: [...this.rows] });
+    /**
+     * Führt Umformungen zum Pivot in `column` aus und hält sie als einen Schritt des Rechenwegs
+     * fest. Was nur Rundungsreste verschiebt, gehört nicht hinein, zählt aber für die Schranken.
+     */
+    record(column: number, operations: readonly RowOperation<T>[]): void {
+        for (const operation of operations) this.#apply(operation, column);
+        const visible = operations.filter((operation) => this.#isVisible(operation));
+        if (visible.length > 0) this.steps.push({ operations: visible, matrix: [...this.rows] });
     }
 
-    /** Beste Pivotzeile ab `start` oder `null`, wenn die Spalte dort nur Nullen enthält. */
-    findPivot(column: number, start: number): number | null {
+    /** Zieht die Zeile `source` von allen Zeilen `targets` ab, damit ihre Spalte null wird. */
+    eliminate(
+        column: number,
+        source: number,
+        targets: readonly number[],
+        factorOf: (value: T) => T,
+    ): void {
+        const operations = targets.flatMap((row): RowOperation<T>[] => {
+            const factor = factorOf(entryAt(this.rows, row, column));
+            return isExactZero(factor) ? [] : [{ type: 'subtract', row, factor, source }];
+        });
+        this.record(column, operations);
+    }
+
+    /**
+     * Beste Pivotzeile ab `start` oder `null`, wenn die Spalte dort nur Nullen enthält. Zur Zeile
+     * zählen nur die ersten `limit` Spalten; eine rechte Seite hat ihre eigene Größenordnung.
+     */
+    findPivot(column: number, start: number, limit: number): number | null {
         let best: number | null = null;
         let bestQuality = 0;
         for (let row = start; row < this.rows.length; row += 1) {
             const value = entryAt(this.rows, row, column);
             if (this.#field.isZero(value)) continue;
-            const quality = this.#field.pivotQuality(value);
+            const quality = this.#field.pivotQuality(value, (this.rows[row] ?? []).slice(0, limit));
             if (best === null || quality > bestQuality) {
                 best = row;
                 bestQuality = quality;
@@ -51,8 +72,28 @@ class Tableau<T extends Entry> {
         return best;
     }
 
-    #apply(operation: RowOperation<T>): void {
-        const { multiply, divide, negate, add, isZero, zero } = this.#field;
+    /** Ob ab `start` ein Eintrag der Spalte `column` steht, der nur im Rahmen der Rundung null ist */
+    isOpen(column: number, start: number): boolean {
+        return this.rows.some(
+            (_, row) => row >= start && !isExactZero(entryAt(this.rows, row, column)),
+        );
+    }
+
+    #isVisible(operation: RowOperation<T>): boolean {
+        const { add, isZero, negate, one } = this.#field;
+        switch (operation.type) {
+            case 'swap':
+                return true;
+            case 'divide':
+                return !isZero(add(operation.by, negate(one)));
+            case 'subtract':
+                return !isZero(operation.factor);
+        }
+    }
+
+    /** In der Spalte des Pivots steht das Ergebnis fest; gerechnet bliebe dort ein Rest. */
+    #apply(operation: RowOperation<T>, pivotColumn: number): void {
+        const { multiply, divide, negate, add, one, zero } = this.#field;
         const target = this.rows[operation.row] ?? [];
         switch (operation.type) {
             case 'swap':
@@ -60,14 +101,20 @@ class Tableau<T extends Entry> {
                 this.rows[operation.other] = target;
                 break;
             case 'divide':
-                this.rows[operation.row] = target.map((value) => divide(value, operation.by));
+                this.rows[operation.row] = target.map((value, column) => {
+                    if (column === pivotColumn) return one;
+                    spend(costOf(value, operation.by));
+                    return divide(value, operation.by);
+                });
                 break;
             case 'subtract': {
                 const source = this.rows[operation.source] ?? [];
                 const factor = negate(operation.factor);
                 this.rows[operation.row] = target.map((value, column) => {
-                    const next = add(value, multiply(factor, source[column] ?? zero));
-                    return isZero(next) ? zero : next;
+                    if (column === pivotColumn) return zero;
+                    const other = source[column] ?? zero;
+                    spend(costOf(value, factor, other));
+                    return add(value, multiply(factor, other));
                 });
                 break;
             }
@@ -78,6 +125,10 @@ class Tableau<T extends Entry> {
 export interface Reduction<T> {
     readonly matrix: Matrix<T>;
     readonly pivotColumns: readonly number[];
+    /** Ob eine Spalte nur im Rahmen der Rundung keinen Pivot hat; die Stufen stehen dann nicht fest. */
+    readonly isOpen: boolean;
+    /** Ob der Rang nur im Rahmen der Rundung nicht größer ist */
+    readonly isRankOpen: boolean;
     readonly steps: readonly Step<T>[];
 }
 
@@ -89,27 +140,33 @@ export function reduce<T extends Entry>(
 ): Reduction<T> {
     const tableau = new Tableau(field, matrix);
     const pivotColumns: number[] = [];
+    let isOpen = false;
 
     for (let column = 0; column < limit && pivotColumns.length < matrix.length; column += 1) {
         const target = pivotColumns.length;
-        const pivotRow = tableau.findPivot(column, target);
-        if (pivotRow === null) continue;
-        if (pivotRow !== target) tableau.record({ type: 'swap', row: target, other: pivotRow });
-
-        const pivot = entryAt(tableau.rows, target, column);
-        if (!field.isZero(field.add(pivot, field.negate(field.one)))) {
-            tableau.record({ type: 'divide', row: target, by: pivot });
+        const pivotRow = tableau.findPivot(column, target, limit);
+        if (pivotRow === null) {
+            isOpen ||= tableau.isOpen(column, target);
+            continue;
         }
-        tableau.record(
-            ...tableau.rows.flatMap((row, index): RowOperation<T>[] => {
-                const factor = row[column] ?? field.zero;
-                if (index === target || field.isZero(factor)) return [];
-                return [{ type: 'subtract', row: index, factor, source: target }];
-            }),
-        );
+        if (pivotRow !== target) {
+            tableau.record(column, [{ type: 'swap', row: target, other: pivotRow }]);
+        }
+        const by = entryAt(tableau.rows, target, column);
+        tableau.record(column, [{ type: 'divide', row: target, by }]);
+        const others = matrix.flatMap((_, index) => (index === target ? [] : index));
+        tableau.eliminate(column, target, others, (value) => value);
         pivotColumns.push(column);
     }
-    return { matrix: tableau.rows, pivotColumns, steps: tableau.steps };
+    return {
+        matrix: tableau.rows,
+        pivotColumns,
+        isOpen,
+        isRankOpen: !takeColumns(tableau.rows.slice(pivotColumns.length), 0, limit)
+            .flat()
+            .every(isExactZero),
+        steps: tableau.steps,
+    };
 }
 
 function swapItems(list: unknown[], a: number, b: number): void {
@@ -122,6 +179,10 @@ export interface LuDecomposition<T> {
     readonly lower: Matrix<T>;
     readonly upper: Matrix<T>;
     readonly swaps: number;
+    /** Teil rechts unten ab der ersten Spalte ohne Pivot; danach ist U keine Dreiecksmatrix mehr. */
+    readonly rest: Matrix<T>;
+    /** Ob eine Spalte nur im Rahmen der Rundung keinen Pivot hat */
+    readonly isOpen: boolean;
     readonly steps: readonly Step<T>[];
 }
 
@@ -135,27 +196,31 @@ export function decomposeLu<T extends Entry>(
     const order = matrix.map((_, index) => index);
     const factors = build(size, size, () => field.zero);
     let swaps = 0;
+    let rest: Matrix<T> = [];
+    let isOpen = false;
 
     for (let column = 0, target = 0; column < columnsOf(matrix) && target < size; column += 1) {
-        const pivotRow = tableau.findPivot(column, target);
-        if (pivotRow === null) continue;
+        const pivotRow = tableau.findPivot(column, target, columnsOf(matrix));
+        if (pivotRow === null) {
+            if (rest.length === 0) rest = takeColumns(tableau.rows.slice(target), column);
+            isOpen ||= tableau.isOpen(column, target);
+            continue;
+        }
         if (pivotRow !== target) {
-            tableau.record({ type: 'swap', row: target, other: pivotRow });
+            tableau.record(column, [{ type: 'swap', row: target, other: pivotRow }]);
             swapItems(order, target, pivotRow);
             swapItems(factors, target, pivotRow);
             swaps += 1;
         }
 
         const pivot = entryAt(tableau.rows, target, column);
-        const operations = tableau.rows.flatMap((row, index): RowOperation<T>[] => {
-            const value = row[column] ?? field.zero;
-            if (index <= target || field.isZero(value)) return [];
-            const factor = field.divide(value, pivot);
+        const below = matrix.flatMap((_, index) => (index <= target ? [] : index));
+        for (const index of below) {
             const factorRow = factors[index];
-            if (factorRow !== undefined) factorRow[target] = factor;
-            return [{ type: 'subtract', row: index, factor, source: target }];
-        });
-        tableau.record(...operations);
+            if (factorRow === undefined) continue;
+            factorRow[target] = field.divide(entryAt(tableau.rows, index, column), pivot);
+        }
+        tableau.eliminate(column, target, below, (value) => field.divide(value, pivot));
         target += 1;
     }
 
@@ -168,6 +233,8 @@ export function decomposeLu<T extends Entry>(
         ),
         upper: tableau.rows,
         swaps,
+        rest,
+        isOpen,
         steps: tableau.steps,
     };
 }
@@ -176,17 +243,19 @@ export function determinant<T extends Entry>(
     field: Field<T>,
     matrix: Matrix<T>,
 ): { readonly value: T; readonly steps: readonly Step<T>[] } {
-    const { upper, swaps, steps } = decomposeLu(field, matrix);
-    const product = upper.reduce(
+    const { upper, swaps, rest, steps } = decomposeLu(field, matrix);
+    const pivots = upper.slice(0, upper.length - rest.length);
+    const product = pivots.reduce(
         (result, _, index) => field.multiply(result, entryAt(upper, index, index)),
-        field.one,
+        rest.length === 0 ? field.one : field.openDeterminant(rest),
     );
     return { value: swaps % 2 === 0 ? product : field.negate(product), steps };
 }
 
-function kernelOf<T extends Entry>(
+/** Basis des Kerns als Spalten; ohne freie Unbekannte hat das Ergebnis keine Spalten. */
+export function kernelOf<T extends Entry>(
     field: Field<T>,
-    { matrix, pivotColumns }: Reduction<T>,
+    { matrix, pivotColumns }: Pick<Reduction<T>, 'matrix' | 'pivotColumns'>,
     unknowns: number,
 ): T[][] {
     const free = Array.from({ length: unknowns }, (_, column) => column).filter(
@@ -203,16 +272,16 @@ function kernelOf<T extends Entry>(
     );
 }
 
-/** Basis des Kerns als Spalten; ohne freie Unbekannte hat das Ergebnis keine Spalten. */
-export function kernel<T extends Entry>(field: Field<T>, matrix: Matrix<T>): T[][] {
-    return kernelOf(field, reduce(field, matrix), columnsOf(matrix));
-}
+export const kernel = <T extends Entry>(field: Field<T>, matrix: Matrix<T>): T[][] =>
+    kernelOf(field, reduce(field, matrix), columnsOf(matrix));
 
 export interface LinearSolution<T> {
     /** Eine spezielle Lösung oder `null`, wenn das System widersprüchlich ist. */
     readonly particular: Matrix<T> | null;
     /** Die Spalten spannen die Lösungen des homogenen Systems auf. */
     readonly kernel: Matrix<T>;
+    /** Ob das Ergebnis darauf beruht, dass etwas nur im Rahmen der Rundung null ist */
+    readonly isOpen: boolean;
     readonly steps: readonly Step<T>[];
 }
 
@@ -225,9 +294,8 @@ export function solve<T extends Entry>(
     const unknowns = columnsOf(a);
     const reduction = reduce(field, joinColumns(a, b), unknowns);
     const { matrix, pivotColumns, steps } = reduction;
-    const isConsistent = matrix
-        .slice(pivotColumns.length)
-        .every((row) => row.slice(unknowns).every(field.isZero));
+    const rest = matrix.slice(pivotColumns.length).flatMap((row) => row.slice(unknowns));
+    const isConsistent = rest.every(field.isZero);
     const particular = build(unknowns, columnsOf(b), (row, column) => {
         const pivotRow = pivotColumns.indexOf(row);
         return pivotRow === -1 ? field.zero : entryAt(matrix, pivotRow, unknowns + column);
@@ -235,6 +303,8 @@ export function solve<T extends Entry>(
     return {
         particular: isConsistent ? particular : null,
         kernel: kernelOf(field, reduction, unknowns),
+        // Ein Widerspruch steht fest, sobald eine Zeile links genau null ist und rechts sicher nicht.
+        isOpen: reduction.isRankOpen || (isConsistent && !rest.every(isExactZero)),
         steps,
     };
 }

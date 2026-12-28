@@ -20,7 +20,12 @@ const MAX_CENTER = toFixed(4);
 const ZOOM_FORMAT = new Intl.NumberFormat('de', {
     notation: 'compact',
     maximumSignificantDigits: 3,
+    // Der Tausenderpunkt sähe hier wie das Dezimalzeichen aus.
+    useGrouping: false,
 });
+
+export const isSamePoint = (a: FixedPoint, b: FixedPoint): boolean =>
+    a.re === b.re && a.im === b.im;
 
 const clamp = (value: number, minimum: number, maximum: number): number =>
     Math.min(maximum, Math.max(minimum, value));
@@ -83,6 +88,8 @@ export function zoomAt(region: Region, size: Size, x: number, y: number, factor:
 
 export const magnification = (name: FractalName, { span }: Region): number =>
     FRACTALS[name].home.span / span;
+/** Umkehrung von `magnification` */
+export const spanOf = (name: FractalName, zoom: number): number => FRACTALS[name].home.span / zoom;
 
 /** `2.72×`, `650 Mio.×` oder `1.3·10²⁸×` */
 export function writeZoom(zoom: number): string {
@@ -103,10 +110,23 @@ export function roundPoint({ re, im }: FixedPoint, span: number): FixedPoint {
     return { re: round(re), im: round(im) };
 }
 
+/**
+ * Der Ausschnitt mit den Stellen, die auch in der Adresse stehen. Bilder entstehen immer aus ihm:
+ * Schon ein Bruchteil eines Bildpunkts kann die Iterationsgrenze ändern, und ein Link zeigte dann
+ * ein anderes Bild.
+ */
+export const roundRegion = (region: Region): Region => ({
+    ...roundPoint(region, region.span),
+    span: region.span,
+});
+
 /** `−0.65 + 0.1i`, mit so vielen Stellen, wie der Ausschnitt braucht */
 export function writePoint({ re, im }: FixedPoint, decimals: number): string {
-    const write = (value: Fixed): string => formatFixed(value, decimals).replace('-', '−');
-    return `${write(re)} ${im < 0n ? '−' : '+'} ${write(im < 0n ? -im : im)}i`;
+    // Erst runden, dann das Zeichen wählen: Eine gerundete Null hat keines.
+    const imaginary = formatFixed(im, decimals);
+    const sign = imaginary.startsWith('-') ? '−' : '+';
+    const real = formatFixed(re, decimals).replace('-', '−');
+    return `${real} ${sign} ${imaginary.replace('-', '')}i`;
 }
 
 /**
@@ -121,7 +141,7 @@ export function interpolate(from: Region, to: Region, progress: number): Region 
     // Im größeren Bild zählt die Verschiebung, im kleineren wäre sie schon riesig.
     const rest = isInward ? 1 - progress : progress;
     const share = (rest * span) / start.span;
-    const shift = (a: Fixed, b: Fixed): Fixed =>
-        a + ((b - a) >> 40n) * BigInt(Math.round(share * 2 ** 40));
+    // Der Anteil fällt auf 10⁻²⁵⁰; als Gleitkommazahl behält die Verschiebung alle Stellen.
+    const shift = (a: Fixed, b: Fixed): Fixed => a + toFixed(toDouble(b - a) * share);
     return createRegion({ re: shift(anchor.re, start.re), im: shift(anchor.im, start.im) }, span);
 }

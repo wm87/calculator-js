@@ -45,10 +45,29 @@ describe('renderFormula', () => {
         expect(count('sin(x²+x+1)')).toBe(1);
     });
 
+    it('lässt ein Komma am Ende seiner Zeile stehen', () => {
+        const solutions = row(
+            symbol('a'),
+            operator(' = '),
+            symbol('b'),
+            operator(', '),
+            symbol('c'),
+        );
+        const sections = [...renderFormula(solutions).querySelectorAll('math')];
+        expect(sections.map(({ textContent }) => textContent)).toEqual(['a', '=b,', 'c']);
+    });
+
     it('lässt Text gewöhnlichen Text sein', () => {
         const formula = renderFormula(row(text('für '), symbol('x'), text(' > 0')));
-        expect(formula.textContent.replace('\u200B', '')).toBe('für x > 0');
+        expect(formula.textContent).toBe('für x > 0');
         expect(formula.querySelectorAll('mtext')).toHaveLength(0);
+    });
+
+    it('hält ein ≈ mit dem Text dahinter in einer Zeile', () => {
+        const formula = renderFormula(row(operator('≈ '), text('3.14159265358979')));
+        expect(formula.innerHTML).toBe('≈&nbsp;3.14159265358979');
+        const chained = renderFormula(row(symbol('x'), operator(' = '), text('jede Zahl')));
+        expect(chained.querySelectorAll('math')).toHaveLength(2);
     });
 
     it('setzt Integrale, Indizes und Text in Klammern', () => {
@@ -57,7 +76,7 @@ describe('renderFormula', () => {
             { type: 'integral', from: bound, to: symbol('∞') } as const,
             { type: 'integral' } as const,
             subscript(symbol('x'), bound),
-            parentheses(row(text('a'), operator('~'), operator('±'), operator(' → '))),
+            parentheses(row(text('a'), operator(' ~ '), operator('± '), operator(' → '))),
         ].map((notation) => renderFormula(notation).innerHTML);
         expect(html[0]).toContain(
             '<msubsup><mo largeop="true" stretchy="true" class="is-bounded">',

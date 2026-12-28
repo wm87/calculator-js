@@ -1,0 +1,37 @@
+name: Fehler melden
+description: Ein falsches Ergebnis, eine unverständliche Meldung oder etwas, das nicht reagiert
+labels: [bug]
+body:
+    - type: dropdown
+      id: mode
+      attributes:
+          label: Modus
+          options: [STD, MAT, BIN, PLOT, ANA, TRIG, CONV, FRAC, Gerät und Tastenfeld]
+      validations:
+          required: true
+    - type: textarea
+      id: input
+      attributes:
+          label: Eingabe
+          description: Was hast du eingegeben oder angeklickt? Bei Winkeln bitte auch DEG, RAD oder GON.
+          placeholder: 'sin(30) im Gradmaß, dann ='
+      validations:
+          required: true
+    - type: textarea
+      id: expected
+      attributes:
+          label: Erwartet
+      validations:
+          required: true
+    - type: textarea
+      id: actual
+      attributes:
+          label: Angezeigt
+          description: Gern mit Bildschirmfoto
+      validations:
+          required: true
+    - type: input
+      id: browser
+      attributes:
+          label: Browser und Gerät
+          placeholder: Firefox 128 unter Windows 11

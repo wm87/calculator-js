@@ -1,9 +1,9 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { CalculatorError } from '../../src/core/errors.ts';
-import { continueFromAns, describeWithAns } from '../../src/core/expression/ans.ts';
-import { evaluate } from '../../src/core/expression/evaluator.ts';
+import { continueFromAns, describeWithAns, mentionsAns } from '../../src/core/expression/ans.ts';
 import { formatNumber } from '../../src/core/number-format.ts';
+import { evaluate } from './float.ts';
 
 const RAD = { angleUnit: 'RAD' } as const;
 
@@ -160,17 +160,44 @@ describe('ANS', () => {
     });
 
     it('knüpft nur bei führendem Operator an das letzte Ergebnis an', () => {
-        expect(continueFromAns('×6', -3)).toBe('Ans×6');
-        expect(continueFromAns(' mod 4', 7)).toBe('Ansmod 4');
-        expect(continueFromAns('×6', null)).toBe('×6');
-        expect(continueFromAns('−3×6', -3)).toBe('−3×6');
-        expect(continueFromAns('5 mod 3', 2)).toBe('5 mod 3');
+        expect(continueFromAns('×6', true)).toBe('Ans×6');
+        expect(continueFromAns('·6', true)).toBe('Ans·6');
+        expect(continueFromAns('∙6', true)).toBe('Ans∙6');
+        expect(continueFromAns('⁻¹', true)).toBe('Ans⁻¹');
+        expect(continueFromAns('²³', true)).toBe('Ans²³');
+        expect(continueFromAns(' mod 4', true)).toBe('Ansmod 4');
+        expect(continueFromAns(' nCr 6', true)).toBe('AnsnCr 6');
+        expect(continueFromAns('nPr6', true)).toBe('AnsnPr6');
+        expect(continueFromAns('modul', true)).toBe('modul');
+        expect(continueFromAns('×6', false)).toBe('×6');
+        expect(continueFromAns('−3×6', true)).toBe('−3×6');
+        expect(continueFromAns('5 mod 3', true)).toBe('5 mod 3');
+        // Vor einer Wurzel ist die Hochzahl deren Exponent; hinter einem Rechenzeichen nicht.
+        for (const root of ['³√8', '²√9', '⁴ √(16)'])
+            expect(continueFromAns(root, true)).toBe(root);
+        expect(continueFromAns('²·√9', true)).toBe('Ans²·√9');
     });
 
     it('macht Verlaufseinträge selbsterklärend und erneut berechenbar', () => {
         expect(describeWithAns('Ans+ANS', '2')).toBe('(2)+(2)');
         expect(evaluate(describeWithAns('Ans×2', '1E+21'))).toBe(2e21);
         expect(describeWithAns('1+2', null)).toBe('1+2');
+    });
+
+    it.each([
+        ['2ans', '2(5)'],
+        ['xans', 'x(5)'],
+        ['AnsAns', '(5)(5)'],
+        ['sinAns', 'sin(5)'],
+        // Hier steht tan(s) und nicht t·Ans.
+        ['tans', 'tans'],
+        ['tansin(90)', 'tansin(90)'],
+        // Auch andere Sprachen und Unlesbares bleiben unberührt.
+        ['0xFF & Ans', '0xFF & (5)'],
+        ['# ans @ log3ans', '# (5) @ log3(5)'],
+    ])('erkennt ANS als eigenes Zeichen: %s wird zu %s', (source, expected) => {
+        expect(describeWithAns(source, '5')).toBe(expected);
+        expect(mentionsAns(source)).toBe(source !== expected);
     });
 
     it('liest jedes formatierte Ergebnis unverändert wieder ein', async () => {

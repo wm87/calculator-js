@@ -1,262 +1,324 @@
+import { buildFunction } from '../calculus/parse.ts';
+import { certainSign, isUndefined, preciseValue } from '../calculus/precise.ts';
+import { Ci, Ei, erf, erfi, fresnelC, fresnelS, Si } from '../calculus/special-functions.ts';
+import type { Term } from '../calculus/term.ts';
+import type { Value } from '../calculus/value.ts';
 import { CalculatorError } from '../errors.ts';
+import { SMALLEST_NORMAL } from '../exact/rational.ts';
+import {
+    applyBinary,
+    applyFunction,
+    applyPostfix,
+    modulo,
+    roundHalfAway,
+    toRadians,
+} from '../expression/math-functions.ts';
+import { hasVariable, partsOf, type Expression } from '../expression/parser.ts';
+import type { BinaryOperator, FunctionName, PostfixOperator } from '../expression/tokenizer.ts';
 
 export type RealFunction = (x: number) => number;
 
-type Apply = (...values: readonly number[]) => number;
+/**
+ * Wert oder `NaN`, wo die Funktion nicht definiert ist. JavaScript liefert an Polstellen ±∞; damit
+ * gerechnet, wäre 1/(1/x) bei 0 wieder eine gewöhnliche Zahl. ±∞ steht hier nur für Überlauf.
+ */
+export type Apply = (...values: readonly number[]) => number;
 
-interface FunctionDefinition {
-    readonly minimum: number;
-    readonly maximum: number;
-    readonly apply: Apply;
+const SMALLEST = Number.MIN_VALUE;
+
+/**
+ * Ein Ergebnis zu nah an null für eine Gleitkommazahl behält sein Vorzeichen. Als Nenner wäre die 0
+ * sonst ein Pol, den es nicht gibt, etwa in 1/(1 + 1/e^(−x²)) bei x = 30.
+ */
+const keepNonzero = (result: number): number => {
+    if (result !== 0) return result;
+    return Object.is(result, -0) ? -SMALLEST : SMALLEST;
+};
+
+const multiply = (a: number, b: number): number =>
+    a === 0 || b === 0 ? a * b : keepNonzero(a * b);
+
+function divide(a: number, b: number): number {
+    if (b === 0) return NaN;
+    return a === 0 ? a / b : keepNonzero(a / b);
 }
 
-const unary = (apply: (value: number) => number): FunctionDefinition => ({
-    minimum: 1,
-    maximum: 1,
-    apply: (value = NaN) => apply(value),
-});
+function raise(base: number, exponent: number): number {
+    // JavaScript rechnet NaN⁰ = 1; ein Teil ohne Wert hat aber auch als Potenz keinen.
+    if (Number.isNaN(base)) return NaN;
+    if (base === 0) return exponent > 0 ? 0 : NaN;
+    return keepNonzero(base ** exponent);
+}
 
-/** Teilerrest mit dem Vorzeichen des Teilers, wie in der Mathematik: −1 mod 3 = 2 */
-const modulo = (a: number, b: number): number => a - b * Math.floor(a / b);
+/** Von einem bloß unterschrittenen Argument ist nur bekannt, dass es nicht null ist. */
+const naturalLogarithm = (value: number): number => (value > SMALLEST ? Math.log(value) : NaN);
 
-const reciprocalOf =
-    (apply: (value: number) => number) =>
-    (value: number): number =>
-        1 / apply(value);
+function logarithm(value: number, base = 10): number {
+    if (!(value > SMALLEST) || !(base > SMALLEST) || base === 1) return NaN;
+    if (base === 10) return Math.log10(value);
+    return base === 2 ? Math.log2(value) : Math.log(value) / Math.log(base);
+}
 
-/** Alle Funktionen des Plotters, auch solche ohne Ableitungsregel wie Runden und Vorzeichen */
-const FUNCTIONS: Readonly<Record<string, FunctionDefinition>> = {
+/** Zählende Funktionen lehnen Brüche mit einer Meldung ab; im Graphen ist dort eine Lücke. */
+const orUndefined =
+    (apply: Apply): Apply =>
+    (...values) => {
+        try {
+            return apply(...values);
+        } catch (error) {
+            if (error instanceof CalculatorError) return error.code === 'overflow' ? Infinity : NaN;
+            throw error;
+        }
+    };
+
+const unary =
+    (apply: (value: number) => number): Apply =>
+    (value = NaN) =>
+        apply(value);
+
+export const FUNCTIONS: Readonly<Record<FunctionName, Apply>> = {
+    C: unary(fresnelC),
+    Ci: unary(Ci),
+    Ei: unary(Ei),
+    S: unary(fresnelS),
+    Si: unary(Si),
     abs: unary(Math.abs),
     acos: unary(Math.acos),
     acosh: unary(Math.acosh),
     asin: unary(Math.asin),
     asinh: unary(Math.asinh),
     atan: unary(Math.atan),
-    atanh: unary(Math.atanh),
-    cbrt: unary(Math.cbrt),
+    atanh: unary((value) => (Math.abs(value) < 1 ? Math.atanh(value) : NaN)),
     ceil: unary(Math.ceil),
     cos: unary(Math.cos),
     cosh: unary(Math.cosh),
-    cot: unary((value) => Math.cos(value) / Math.sin(value)),
-    csc: unary(reciprocalOf(Math.sin)),
-    exp: unary(Math.exp),
+    cot: unary((value) => divide(Math.cos(value), Math.sin(value))),
+    csc: unary((value) => divide(1, Math.sin(value))),
+    erf: unary(erf),
+    erfi: unary(erfi),
+    exp: unary((value) => keepNonzero(Math.exp(value))),
     floor: unary(Math.floor),
-    ln: unary(Math.log),
-    log: {
-        minimum: 1,
-        maximum: 2,
-        apply: (value = NaN, base = 10) =>
-            base === 10 ? Math.log10(value) : Math.log(value) / Math.log(base),
-    },
-    log10: unary(Math.log10),
-    log2: unary(Math.log2),
-    max: { minimum: 2, maximum: Infinity, apply: (...values) => Math.max(...values) },
-    min: { minimum: 2, maximum: Infinity, apply: (...values) => Math.min(...values) },
-    round: unary(Math.round),
-    sec: unary(reciprocalOf(Math.cos)),
+    ggT: orUndefined((...values) => applyFunction('ggT', values, 'RAD')),
+    kgV: orUndefined((...values) => applyFunction('kgV', values, 'RAD')),
+    ln: unary(naturalLogarithm),
+    log: (value = NaN, base) => logarithm(value, base),
+    max: Math.max,
+    min: Math.min,
+    round: unary(roundHalfAway),
+    sec: unary((value) => divide(1, Math.cos(value))),
     sign: unary(Math.sign),
     sin: unary(Math.sin),
     sinh: unary(Math.sinh),
-    sqrt: unary(Math.sqrt),
     tan: unary(Math.tan),
     tanh: unary(Math.tanh),
+    '√': unary(Math.sqrt),
+    '∛': unary(Math.cbrt),
 };
 
-const ALIASES: Readonly<Record<string, string>> = { lg: 'log', sgn: 'sign', '√': 'sqrt' };
+export const OPERATORS: Readonly<Record<BinaryOperator, (a: number, b: number) => number>> = {
+    '+': (a, b) => a + b,
+    '-': (a, b) => a - b,
+    '×': multiply,
+    '÷': divide,
+    '^': raise,
+    mod: (a, b) => (b === 0 ? NaN : modulo(a, b)),
+    nCr: orUndefined((a = NaN, b = NaN) => applyBinary('nCr', a, b)),
+    nPr: orUndefined((a = NaN, b = NaN) => applyBinary('nPr', a, b)),
+};
 
-const NUMBER_PATTERN = /(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d{1,3})?/y;
-const FUNCTION_PATTERN =
-    /ar[ck]?(?:sin|cos|tan)h?|a?(?:sin|cos|tan)h?|cot|sec|csc|sqrt|cbrt|abs|exp|log(?:10|2)(?=\s*\()|log|ln|lg|floor|ceil|round|sign|sgn|min|max|√/iy;
-const SPACE_PATTERN = /\s*/y;
-const MAX_NESTING_DEPTH = 100;
+export const SUFFIXES: Readonly<Record<PostfixOperator, Apply>> = {
+    '!': orUndefined((value = NaN) => applyPostfix('!', value)),
+    '%': unary((value) => value / 100),
+    '°': unary((value) => toRadians(value, 'DEG')),
+};
 
-const syntaxError = (message: string): CalculatorError => new CalculatorError('syntax', message);
+function constant(value: number): RealFunction {
+    if (Number.isFinite(value)) return () => value;
+    throw new CalculatorError('overflow', 'Zahl zu groß');
+}
+
+/** Eine Zahl wie 1E-400 gäbe es als Gleitkommazahl nicht; als 0 gerechnet stimmte kein Produkt. */
+function literal(text: string): RealFunction {
+    const value = Number(text);
+    const isLost = value < SMALLEST_NORMAL && /[1-9]/.test(text.replace(/E.*/i, ''));
+    if (isLost) throw new CalculatorError('overflow', 'Zahl zu klein');
+    return constant(value);
+}
+
+/** `null`, wo der exakte Kern an der Größe oder an einer offenen Entscheidung scheitert */
+function buildFixedTerm(expression: Expression, ans: Value | null): Term | null {
+    try {
+        return buildFunction(expression, ans).term;
+    } catch (error) {
+        const isOpen =
+            error instanceof CalculatorError &&
+            (error.code === 'overflow' || error.code === 'undecided');
+        if (isOpen) return null;
+        throw error;
+    }
+}
 
 /**
- * Übersetzt einen Term in eine Funktion. Er wird direkt aus den Zeichen gelesen:
- *
- *     sum     = product (('+' | '-') product)*
- *     product = signed (('·' | '/' | 'mod')? signed)*
- *     signed  = ('+' | '-') signed | power
- *     power   = operand ('²' | '³')* ('^' signed)?
+ * Wert einer Rechnung ohne x. Ein Sprung macht aus einem Rundungsfehler einen ganzen Schritt: Mit
+ * Gleitkommazahlen wäre floor(4,35·100) 434 statt 435.
  */
-class Compiler {
-    readonly #source: string;
-    readonly #ans: number | null;
-    #position = 0;
-    #depth = 0;
+export function fixedValue(expression: Expression, ans: Value | null): number | null {
+    const term = buildFixedTerm(expression, ans);
+    if (term === null) return null;
+    const { value } = preciseValue(term);
+    if (value === 0) return (certainSign(term) ?? 0) * SMALLEST;
+    return Number.isNaN(value) && !isUndefined(term) ? null : value;
+}
 
-    constructor(source: string, ans: number | null) {
-        this.#source = source;
-        this.#ans = ans;
+/** Ausdrücke ohne Teile */
+export const LEAVES: ReadonlySet<Expression['type']> = new Set([
+    'angle',
+    'ans',
+    'constant',
+    'number',
+]);
+
+/**
+ * Übersetzt den Syntaxbaum; er wird nur einmal durchlaufen, nicht für jede Stelle neu. Teile ohne x
+ * rechnet der exakte Kern aus, solange `isExact` gilt.
+ */
+function translate(expression: Expression, ans: Value | null, isExact = true): RealFunction {
+    if (isExact && !LEAVES.has(expression.type) && !hasVariable(expression)) {
+        const value = fixedValue(expression, ans);
+        return value === null ? translate(expression, ans, false) : () => value;
     }
-
-    compile(): RealFunction {
-        const result = this.#sum();
-        this.#skipSpace();
-        if (this.#position < this.#source.length) throw this.#unexpected();
-        return result;
-    }
-
-    #match(pattern: RegExp): string | null {
-        pattern.lastIndex = this.#position;
-        const text = pattern.exec(this.#source)?.[0] ?? null;
-        if (text !== null) this.#position += text.length;
-        return text;
-    }
-
-    #skipSpace(): void {
-        this.#match(SPACE_PATTERN);
-    }
-
-    #take(...symbols: readonly string[]): string | null {
-        this.#skipSpace();
-        const rest = this.#source.slice(this.#position, this.#position + 3).toLowerCase();
-        const found = symbols.find((symbol) => rest.startsWith(symbol));
-        if (found === undefined) return null;
-        this.#position += found.length;
-        return found;
-    }
-
-    #unexpected(): CalculatorError {
-        const rest = this.#source.slice(this.#position);
-        const word = /^[\p{L}\d]+/u.exec(rest)?.[0];
-        if (rest === '') return new CalculatorError('incomplete', 'Ausdruck unvollständig');
-        if (word !== undefined && /^\p{L}/u.test(word)) {
-            return syntaxError(`Unbekannter Name „${word}“. Die Variable heißt x.`);
+    const convert = (part: Expression): RealFunction => translate(part, ans, isExact);
+    switch (expression.type) {
+        case 'number':
+            return literal(expression.text);
+        case 'angle': {
+            const { degrees, minutes, seconds } = expression;
+            const total = Number(degrees) + Number(minutes) / 60 + Number(seconds) / 3600;
+            return constant(toRadians(total, 'DEG'));
         }
-        return syntaxError(`Nicht lesbar ab „${rest.slice(0, 8)}“`);
-    }
-
-    #nested<T>(parse: () => T): T {
-        this.#depth += 1;
-        if (this.#depth > MAX_NESTING_DEPTH) throw syntaxError('Ausdruck zu tief verschachtelt');
-        const result = parse();
-        this.#depth -= 1;
-        return result;
-    }
-
-    #sum(): RealFunction {
-        let left = this.#product();
-        for (;;) {
-            const operator = this.#take('+', '-', '−', '–');
-            if (operator === null) return left;
-            const [a, b] = [left, this.#product()];
-            left = operator === '+' ? (x) => a(x) + b(x) : (x) => a(x) - b(x);
-        }
-    }
-
-    #product(): RealFunction {
-        let left = this.#signed();
-        for (;;) {
-            const operator = this.#take('*', '×', '·', '/', '÷', 'mod', '%');
-            if (operator === null && !this.#startsFactor()) return left;
-            const [a, b] = [left, operator === null ? this.#power() : this.#signed()];
-            if (operator === '/' || operator === '÷') left = (x) => a(x) / b(x);
-            else if (operator === 'mod' || operator === '%') left = (x) => modulo(a(x), b(x));
-            else left = (x) => a(x) * b(x);
-        }
-    }
-
-    /** Ein Malzeichen darf fehlen: 2x, x(x+1), (x+1)sin(x) */
-    #startsFactor(): boolean {
-        this.#skipSpace();
-        const next = this.#source.charAt(this.#position);
-        return /[\p{L}(√]/u.test(next);
-    }
-
-    #signed(): RealFunction {
-        const sign = this.#take('+', '-', '−', '–');
-        if (sign === null) return this.#power();
-        const inner = this.#nested(() => this.#signed());
-        return sign === '+' ? inner : (x) => -inner(x);
-    }
-
-    #power(): RealFunction {
-        let base = this.#operand();
-        for (;;) {
-            const symbol = this.#take('²', '³');
-            if (symbol === null) break;
-            const inner = base;
-            const exponent = symbol === '²' ? 2 : 3;
-            base = (x) => inner(x) ** exponent;
-        }
-        if (this.#take('^') === null) return base;
-        const [inner, exponent] = [base, this.#nested(() => this.#signed())];
-        return (x) => inner(x) ** exponent(x);
-    }
-
-    #operand(): RealFunction {
-        this.#skipSpace();
-        const digits = this.#match(NUMBER_PATTERN);
-        if (digits !== null) {
-            const value = Number(digits);
-            return () => value;
-        }
-        const name = this.#match(FUNCTION_PATTERN);
-        if (name !== null) return this.#nested(() => this.#call(name.toLowerCase()));
-        const symbol = this.#take('ans', 'pi', 'π', 'x', 'e', '(', '|');
-        switch (symbol) {
-            case 'x':
-                return (x) => x;
-            case 'pi':
-            case 'π':
-                return () => Math.PI;
-            case 'e':
-                return () => Math.E;
-            case 'ans': {
-                const ans = this.#ans;
-                if (ans === null) {
-                    throw new CalculatorError('ans-unavailable', 'ANS ist noch nicht verfügbar');
-                }
-                return () => ans;
+        case 'constant':
+            return constant(expression.name === 'e' ? Math.E : Math.PI);
+        case 'variable':
+            return (x) => x;
+        case 'ans': {
+            if (ans === null || !Number.isFinite(ans.value)) {
+                throw new CalculatorError('ans-unavailable', 'ANS ist noch nicht verfügbar');
             }
-            case '(':
-                return this.#nested(() => this.#closed(this.#sum(), ')'));
-            case '|': {
-                const inner = this.#nested(() => this.#closed(this.#sum(), '|'));
-                return (x) => Math.abs(inner(x));
+            return constant(ans.value);
+        }
+        case 'group':
+            return convert(expression.body);
+        case 'negate': {
+            const operand = convert(expression.operand);
+            return (x) => -operand(x);
+        }
+        case 'binary': {
+            const apply = OPERATORS[expression.operator];
+            const [left, right] = [convert(expression.left), convert(expression.right)];
+            return (x) => apply(left(x), right(x));
+        }
+        case 'postfix': {
+            const apply = SUFFIXES[expression.operator];
+            const operand = convert(expression.operand);
+            return (x) => apply(operand(x));
+        }
+        case 'call': {
+            const apply = FUNCTIONS[expression.name];
+            const values = expression.values.map(convert);
+            const [first, second] = values;
+            if (values.length === 1 && first !== undefined) return (x) => apply(first(x));
+            // Für f′ von max(sin x; cos x) wird f sehr oft gebraucht; ohne Liste geht es doppelt so schnell.
+            if (values.length === 2 && first !== undefined && second !== undefined) {
+                return (x) => apply(first(x), second(x));
             }
-            default:
-                throw this.#unexpected();
+            return (x) => apply(...values.map((value) => value(x)));
         }
-    }
-
-    #closed<T>(result: T, symbol: string): T {
-        if (this.#take(symbol) === null) throw this.#unexpected();
-        return result;
-    }
-
-    #call(source: string): RealFunction {
-        const isInverse = this.#take('⁻¹') !== null;
-        const spelling = ALIASES[source] ?? source.replace(/^ar[ck]?(?=sin|cos|tan)/, 'a');
-        const name = `${isInverse ? 'a' : ''}${spelling}`;
-        const definition = Object.hasOwn(FUNCTIONS, name) ? FUNCTIONS[name] : undefined;
-        if (definition === undefined) throw syntaxError(`Unbekannter Name „${name}“`);
-        const values = this.#arguments();
-        const { minimum, maximum, apply } = definition;
-        if (values.length < minimum || values.length > maximum) {
-            const count = minimum === 1 ? 'ein Argument' : `mindestens ${minimum} Argumente`;
-            throw syntaxError(`${name} braucht ${count}`);
-        }
-        const [first] = values;
-        if (values.length === 1 && first !== undefined) return (x) => apply(first(x));
-        return (x) => apply(...values.map((value) => value(x)));
-    }
-
-    #arguments(): RealFunction[] {
-        // Ohne Klammer gilt die Funktion nur für den nächsten Faktor: sin x + 1
-        if (this.#take('(') === null) return [this.#power()];
-        const values = [this.#sum()];
-        while (this.#take(';', ',') !== null) values.push(this.#sum());
-        return this.#closed(values, ')');
     }
 }
 
-/** Liest einen Term in x und liefert `NaN`, wo er nicht reell ist. */
-export function compileFunction(source: string, ans: number | null = null): RealFunction {
-    return new Compiler(source, ans).compile();
+/** Zahlenwerte eines gelesenen Terms: `NaN`, wo er nicht definiert ist, ±∞ bei Überlauf */
+export function compileExpression(expression: Expression, ans: Value | null = null): RealFunction {
+    const evaluate = translate(expression, ans);
+    return (x) => {
+        const value = evaluate(x);
+        return Math.abs(value) < SMALLEST_NORMAL ? 0 : value;
+    };
 }
 
-/** Namen, die nur der Plotter kennt; für sie gibt es keine exakte Kurvendiskussion. */
-export const NUMERIC_ONLY = /cbrt|floor|ceil|round|sign|sgn|min|max|mod|%/i;
+/** Teile einer Eingabe, an denen sie springen oder abknicken kann */
+export interface Seams {
+    /** Stufenfunktionen ohne `levels` wie x!; die Funktion springt höchstens, wo eine von ihnen springt. */
+    readonly steps: readonly RealFunction[];
+    /** Ausdrücke, bei deren Vorzeichenwechsel ein Knick liegen kann: a − b in max(a; b), u in |u| */
+    readonly corners: readonly RealFunction[];
+    /** Nenner; wo einer null ist, hat die Funktion keinen Wert, auch wenn sonst nichts darauf hindeutet. */
+    readonly divisors: readonly RealFunction[];
+    /**
+     * Was eine Stufenfunktion rundet, wie u in floor(u). Sie springt nur, wo es eine ganze Zahl
+     * erreicht; berührt es sie bloß, wie sin x die 1, gibt es dort einen einzelnen Wert.
+     */
+    readonly levels: readonly RealFunction[];
+}
+export const NO_SEAMS: Seams = { steps: [], corners: [], divisors: [], levels: [] };
+
+const STEPS: ReadonlySet<BinaryOperator | FunctionName | PostfixOperator> = new Set<
+    BinaryOperator | FunctionName | PostfixOperator
+>(['!', 'ggT', 'kgV', 'nCr', 'nPr']);
+
+/** Umrechnung, nach der die Stufen bei ganzen Zahlen liegen */
+const LEVELS: Readonly<Partial<Record<FunctionName, (u: number) => number>>> = {
+    ceil: (u) => u,
+    floor: (u) => u,
+    round: (u) => u + 0.5,
+    sign: (u) => u / (1 + Math.abs(u)),
+};
+
+function levelsOf(part: Expression, ans: Value | null): readonly RealFunction[] {
+    const align = part.type === 'call' ? LEVELS[part.name] : undefined;
+    if (part.type === 'call' && align !== undefined) {
+        return part.values.slice(0, 1).map((value) => {
+            const u = translate(value, ans);
+            return (x: number) => align(u(x));
+        });
+    }
+    if (part.type !== 'binary' || part.operator !== 'mod') return [];
+    const [a, b] = [translate(part.left, ans), translate(part.right, ans)];
+    return [(x) => a(x) / b(x)];
+}
+
+function cornersOf(part: Expression, ans: Value | null): readonly RealFunction[] {
+    if (part.type !== 'call') return [];
+    const values = part.values.map((value) => translate(value, ans));
+    if (part.name === 'abs' || part.name === '∛') return values;
+    if (part.name !== 'max' && part.name !== 'min') return [];
+    return values.flatMap((a, index) =>
+        values.slice(index + 1).map(
+            (b): RealFunction =>
+                (x) =>
+                    a(x) - b(x),
+        ),
+    );
+}
+
+/** Sucht die Nähte einer Eingabe, etwa für x + floor(x)/1000, wo sie im Verlauf untergehen. */
+export function seamsOf(expression: Expression, ans: Value | null = null): Seams {
+    const moving = partsOf(expression).filter(hasVariable);
+    return {
+        steps: moving
+            .filter(
+                (part) =>
+                    (part.type === 'call' && STEPS.has(part.name)) ||
+                    ((part.type === 'binary' || part.type === 'postfix') &&
+                        STEPS.has(part.operator)),
+            )
+            .map((part) => translate(part, ans)),
+        corners: moving.flatMap((part) => cornersOf(part, ans)),
+        divisors: moving
+            .flatMap((part) =>
+                part.type === 'binary' && part.operator === '÷' ? [part.right] : [],
+            )
+            .filter(hasVariable)
+            .map((divisor) => translate(divisor, ans)),
+        levels: moving.flatMap((part) => levelsOf(part, ans)),
+    };
+}

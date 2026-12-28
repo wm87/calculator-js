@@ -1,376 +1,301 @@
-import { toCsv } from '../core/csv.ts';
-import { toUserMessage } from '../core/errors.ts';
-import {
-    evaluate,
-    parseEntry,
-    type Report,
-    type Scope,
-    type Value,
-} from '../core/matrix/evaluate.ts';
+import { CalculatorError } from '../core/errors.ts';
+import { ANGLE_UNITS, type AngleUnit } from '../core/expression/evaluator.ts';
+import { evaluate, parseEntry, type Scope } from '../core/matrix/evaluate.ts';
 import type { Matrix } from '../core/matrix/field.ts';
-import { reportToCells, reportToLatex, type NumberStyle } from '../core/matrix/format.ts';
-import { fromNumber } from '../core/exact/rational.ts';
 import { MATRIX_NAMES, type MatrixName } from '../core/matrix/syntax.ts';
-import { createClipboard } from '../ui/clipboard.ts';
-import { button, downloadCsv, h, requireElement } from '../ui/dom.ts';
-import { enableTabKeys, markSelectedTab } from '../ui/tabs.ts';
-import { insertText, setText } from '../ui/text-field.ts';
+import { button, h, requireElement, setFlag } from '../ui/dom.ts';
+import { keepFocus } from '../ui/focus.ts';
+import {
+    createReportMessage,
+    createTabbedReport,
+    remember,
+    type MessageTone,
+    type ReportTab,
+} from '../ui/report.ts';
+import { focusField } from '../ui/text-field.ts';
 import type { View, ViewContext } from '../views/view.ts';
-import { renderReport, summarize } from './report-view.ts';
-import { MatrixSheet } from './sheet.ts';
+import { MatrixAns } from './ans.ts';
+import type { Texts } from './content.ts';
+import {
+    changedMatrices,
+    describeAns,
+    headingOf,
+    titleOf,
+    usesAns,
+    type HistoryEntry,
+    type Inputs,
+} from './entry.ts';
+import { createExpressionInput } from './expression.ts';
+import { createOperationKeys } from './operations.ts';
+import { createResultView } from './result-view.ts';
+import { MatrixSheet, type SheetHandlers } from './sheet.ts';
+import { requestedStep } from './undo.ts';
 
 type TabName = MatrixName | 'result';
 
-interface HistoryEntry {
-    readonly source: string;
-    readonly report: Report;
-}
-
-interface Operation {
-    readonly id: string;
-    readonly title: string;
-    readonly label: (name: MatrixName, next: MatrixName) => string;
-    readonly source: (name: MatrixName, next: MatrixName) => string;
-}
-
-const MAX_HISTORY = 30;
-/** Tabellenkalkulationen erwarten das Dezimalzeichen der eingestellten Sprache. */
-const DECIMAL_SEPARATOR =
-    new Intl.NumberFormat(navigator.language)
-        .formatToParts(1.5)
-        .find(({ type }) => type === 'decimal')?.value ?? '.';
+const [FIRST_NAME, ...OTHER_NAMES] = MATRIX_NAMES;
+const sheetTab = (name: MatrixName): ReportTab<TabName> => ({
+    name,
+    label: name,
+    className: 'report-panel',
+});
 const EMPTY_EXPRESSION = 'Bitte einen Ausdruck eingeben, z. B. 2A + B⁻¹.';
-
-const OPERATIONS: readonly Operation[] = [
-    { id: 'det', title: 'Determinante', label: (n) => `det ${n}`, source: (n) => `det(${n})` },
-    { id: 'inverse', title: 'Inverse', label: (n) => `${n}⁻¹`, source: (n) => `${n}⁻¹` },
-    { id: 'transpose', title: 'Transponierte', label: (n) => `${n}ᵀ`, source: (n) => `${n}ᵀ` },
-    { id: 'rank', title: 'Rang', label: (n) => `rg ${n}`, source: (n) => `rg(${n})` },
-    { id: 'trace', title: 'Spur', label: (n) => `sp ${n}`, source: (n) => `sp(${n})` },
-    {
-        id: 'solve',
-        title: 'Gleichungssystem lösen',
-        label: (n, next) => `${n}·x=${next}`,
-        source: (n, next) => `solve(${n}, ${next})`,
-    },
-    {
-        id: 'rref',
-        title: 'Reduzierte Zeilenstufenform',
-        label: () => 'RREF',
-        source: (n) => `RREF(${n})`,
-    },
-    { id: 'kernel', title: 'Kern', label: () => 'Kern', source: (n) => `Kern(${n})` },
-    { id: 'lu', title: 'LU-Zerlegung', label: () => 'LU', source: (n) => `LU(${n})` },
-    { id: 'qr', title: 'QR-Zerlegung', label: () => 'QR', source: (n) => `QR(${n})` },
-    {
-        id: 'eigen',
-        title: 'Eigenwerte und Eigenvektoren',
-        label: () => 'λ, v',
-        source: (n) => `eig(${n})`,
-    },
-    {
-        id: 'condition',
-        title: 'Konditionszahl',
-        label: () => 'cond',
-        source: (n) => `cond(${n})`,
-    },
-];
-
-function nextName(name: MatrixName): MatrixName {
-    return MATRIX_NAMES[(MATRIX_NAMES.indexOf(name) + 1) % MATRIX_NAMES.length] ?? 'A';
-}
+const MESSAGE_ID = 'matrix-message';
+/** Zeichen des Tastenfelds, die nur in Zellen erlaubt sind; x gibt es auch dort nicht. */
+const CELL_KEYS: ReadonlySet<string> = new Set(['log(', 'ln(']);
 
 export function createMatrixView({ submenu, session }: ViewContext): View {
     const root = requireElement('#view1', HTMLElement);
-    const clipboard = createClipboard();
-
-    let selected: TabName = 'A';
-    let activeName: MatrixName = 'A';
+    const ans = new MatrixAns(session);
+    let activeName: MatrixName = FIRST_NAME;
     let isExpressionActive = false;
-    let style: NumberStyle = 'fraction';
-    let current: Report | null = null;
-    let ans: Value | null = null;
     let history: readonly HistoryEntry[] = [];
-    let recalled: number | null = null;
 
-    const message = h('p', { class: 'report-message', role: 'alert', hidden: true });
+    // --- Meldungen ---
+
+    const message = createReportMessage('alert', { id: MESSAGE_ID });
     const announcement = h('p', { class: 'sr-only', role: 'status' });
-    const showMessage = (text: string): void => {
-        message.textContent = text;
-        message.hidden = text === '';
+
+    /**
+     * Zeigt eine Meldung und kennzeichnet den Ausdruck, wenn sie von ihm handelt. Ein leerer Text
+     * nimmt beides zurück.
+     */
+    const showMessage = (text: string, tone: MessageTone = 'error', isAboutExpression = false) => {
+        setFlag(expression.field, 'aria-invalid', isAboutExpression);
+        if (isAboutExpression) expression.field.setAttribute('aria-describedby', MESSAGE_ID);
+        else expression.field.removeAttribute('aria-describedby');
+        message.show(text, tone);
+    };
+    const clearMessage = (): void => {
+        showMessage('');
+    };
+    /** Welches ANS gilt, sieht man einem Ausdruck aus dem Verlauf nicht an. */
+    const hintAtAns = (): void => {
+        const recalled = expression.recalledAns();
+        const hint = recalled === null ? '' : `${recalled.text} wie in der früheren Rechnung`;
+        // Unverändert würde der Hinweis sonst mit jedem Tastendruck noch einmal vorgelesen.
+        if (hint === '' || message.element.textContent !== hint) showMessage(hint, 'info');
     };
 
-    const sheets = Object.fromEntries(
-        MATRIX_NAMES.map((name) => [
-            name,
-            new MatrixSheet(name, {
-                parse: (source) => parseEntry(source, session.angleUnit),
-                onResize: () => {
-                    updateTabs();
-                },
-                onFocus: () => {
-                    isExpressionActive = false;
-                },
-                onMessage: showMessage,
-            }),
-        ]),
-    ) as Record<MatrixName, MatrixSheet>;
+    // --- Winkelmaß ---
 
-    const resultPanel = h('div', {
-        id: 'matrix-panel-result',
-        class: 'report-panel report-result',
-        role: 'tabpanel',
-        'aria-labelledby': 'matrix-tab-result',
-        tabindex: 0,
-    });
-
-    const createTab = (name: TabName): HTMLButtonElement =>
-        button(
+    const unitKeys: HTMLButtonElement[] = [];
+    /** Winkelmaß, zu dem Tasten und Prüfung der Zellen gehören; STD und TRIG ändern es auch. */
+    let shownUnit: AngleUnit | null = null;
+    const setUnit = (unit: AngleUnit): void => {
+        session.angleUnit = unit;
+        shownUnit = unit;
+        for (const key of unitKeys) {
+            key.textContent = unit;
+            key.setAttribute('aria-label', `Winkelmaß umschalten: ${unit}`);
+        }
+        for (const sheet of Object.values(sheets)) sheet.validate();
+        clearMessage();
+    };
+    /** STD, TRIG und MAT teilen sich das Winkelmaß; jedes Blatt zeigt es und schaltet es um. */
+    const createUnitKey = (): HTMLButtonElement => {
+        const key = button(
             '',
             () => {
-                showMessage('');
-                select(name);
+                const next = ANGLE_UNITS.indexOf(session.angleUnit) + 1;
+                setUnit(ANGLE_UNITS[next % ANGLE_UNITS.length] ?? 'DEG');
             },
             {
-                id: `matrix-tab-${name}`,
-                role: 'tab',
-                'aria-controls': `matrix-panel-${name}`,
+                title: 'Winkel in Zellen wie sin(30) in Grad, Bogenmaß oder Gon',
+                'data-matrix-angle': true,
             },
         );
-    const tabs = new Map<TabName, HTMLButtonElement>(
-        ([...MATRIX_NAMES, 'result'] as const).map((name) => [name, createTab(name)]),
-    );
-    enableTabKeys([...tabs.values()]);
-
-    const updateTabs = (): void => {
-        for (const name of MATRIX_NAMES) {
-            tabs.get(name)?.replaceChildren(name, h('small', {}, sheets[name].size));
-        }
-        tabs.get('result')?.replaceChildren('Ergebnis');
+        unitKeys.push(key);
+        return key;
     };
 
-    const operationButtons = OPERATIONS.map(({ id, title, source }) =>
-        button(
-            '',
-            () => {
-                const expressionText = source(activeName, nextName(activeName));
-                expression.value = expressionText;
-                compute(expressionText);
-            },
-            { title, 'data-matrix-operation': id },
-        ),
-    );
+    // --- Eingaben ---
 
-    const select = (name: TabName): void => {
-        selected = name;
-        if (name !== 'result') activeName = name;
-        isExpressionActive = name === 'result';
-        const tab = tabs.get(name);
-        if (tab !== undefined) markSelectedTab([...tabs.values()], tab);
-        for (const sheet of Object.values(sheets)) sheet.panel.hidden = sheet.name !== name;
-        resultPanel.hidden = name !== 'result';
-        OPERATIONS.forEach(({ title, label }, index) => {
-            const element = operationButtons[index];
-            if (element === undefined) return;
-            element.textContent = label(activeName, nextName(activeName));
-            element.setAttribute('aria-label', `${title}: ${element.textContent} (${activeName})`);
-        });
-    };
-
-    const expression = h('input', {
-        type: 'text',
-        autocomplete: 'off',
-        spellcheck: 'false',
-        placeholder: 'z. B. 2A·B⁻¹ + E',
-        'aria-label': 'Matrix-Ausdruck',
-        'data-matrix-expression': true,
+    const expression = createExpressionInput({
+        history: () => history,
+        onSubmit: (source) => {
+            compute(source);
+        },
+        onChange: hintAtAns,
     });
 
-    const scope: Scope = {
-        get ans(): Value | null {
-            if (ans !== null || session.ans === null) return ans;
-            return { type: 'scalar', value: fromNumber(session.ans) };
-        },
-        matrix: (name) => {
-            try {
-                return sheets[name].read();
-            } catch (error) {
-                // Die fehlerhafte Zelle soll sichtbar sein, bevor die Meldung erscheint.
-                select(name);
-                throw error;
+    const createSheet = (name: MatrixName): MatrixSheet => {
+        const handlers: SheetHandlers = {
+            parse: (source) => parseEntry(source, session.angleUnit),
+            // Eine Meldung gilt nur für den Inhalt, zu dem sie erschienen ist.
+            onChange: clearMessage,
+            onResize: () => {
+                labelTabs();
+            },
+            onFocus: () => {
+                isExpressionActive = false;
+            },
+            onMessage: (text) => {
+                showMessage(text);
+            },
+            onRestore: (direction) => {
+                const outcome = direction === 'undo' ? 'zurückgenommen' : 'wiederholt';
+                announcement.textContent = `Änderung an ${name} ${outcome}`;
+            },
+        };
+        return new MatrixSheet(name, handlers, createUnitKey());
+    };
+    const sheets = Object.fromEntries(
+        MATRIX_NAMES.map((name) => [name, createSheet(name)]),
+    ) as Record<MatrixName, MatrixSheet>;
+    const inputs = (): Inputs => ({
+        unit: session.angleUnit,
+        textsOf: (name) => sheets[name].texts,
+    });
+
+    const operations = createOperationKeys((source) => {
+        expression.show(source);
+        compute(source);
+    });
+
+    // --- Reiter ---
+
+    const { panels, select, selected, tablist, tabs } = createTabbedReport<TabName>(
+        'matrix',
+        'Matrizen und Ergebnis',
+        [sheetTab(FIRST_NAME), ...OTHER_NAMES.map(sheetTab), { name: 'result', label: 'Ergebnis' }],
+        (name) => {
+            clearMessage();
+            isExpressionActive = name === 'result';
+            if (name === 'result') result.refresh();
+            else {
+                activeName = name;
+                operations.label(name);
             }
         },
+    );
+    for (const name of MATRIX_NAMES) panels[name].append(...sheets[name].elements);
+    const labelTabs = (): void => {
+        for (const name of MATRIX_NAMES) {
+            tabs[name].replaceChildren(name, h('small', {}, sheets[name].size));
+        }
     };
 
-    const show = (report: Report): void => {
-        current = report;
-        showMessage('');
-        renderResult();
-        select('result');
-        resultPanel.scrollTop = 0;
-        announcement.textContent = `${report.label}: ${summarize(report, style)}`;
+    // --- Rechnen ---
+
+    /** Liest eine Matrix. Eine fehlerhafte Zelle soll zu sehen sein, bevor die Meldung erscheint. */
+    const readMatrix = (name: MatrixName): Matrix => {
+        try {
+            return sheets[name].read();
+        } catch (error) {
+            select(name);
+            sheets[name].focusCell();
+            throw error;
+        }
+    };
+
+    const calculate = (source: string): HistoryEntry => {
+        const matrices = new Map<MatrixName, Texts>();
+        const recalled = expression.recalledAns();
+        const known = recalled?.value ?? ans.value;
+        const scope: Scope = {
+            ans: known,
+            matrix: (name) => {
+                matrices.set(name, sheets[name].texts);
+                return readMatrix(name);
+            },
+        };
+        const report = evaluate(source, scope);
+        const usesAngle = [...matrices.keys()].some((name) => sheets[name].usesAngle);
+        return {
+            source,
+            report,
+            matrices,
+            unit: usesAngle ? session.angleUnit : null,
+            ans: known === null || !usesAns(report) ? null : (recalled ?? describeAns(known)),
+        };
     };
 
     const compute = (source: string): void => {
-        recalled = null;
         if (source.trim() === '') {
-            showMessage(EMPTY_EXPRESSION);
+            showMessage(EMPTY_EXPRESSION, 'error', true);
             return;
         }
         try {
-            const report = evaluate(source, scope);
-            history = [{ source, report }, ...history].slice(0, MAX_HISTORY);
-            ans = report.value ?? ans;
-            show(report);
+            const entry = calculate(source);
+            expression.release();
+            history = remember(history, entry);
+            ans.save(entry.report.value);
+            show(entry, headingOf(entry));
         } catch (error) {
-            showMessage(toUserMessage(error));
+            // Fehler dieser Art stammen aus einer Zelle; sie ist dann schon gekennzeichnet.
+            const isInCell = error instanceof CalculatorError && error.code === 'input';
+            showMessage(session.explain(error), 'error', !isInCell);
         }
     };
 
-    const store = (name: MatrixName, rows: Matrix): void => {
-        sheets[name].write(rows);
-        select(name);
-        announcement.textContent = `In ${name} gespeichert`;
+    // --- Ergebnis ---
+
+    const show = (entry: HistoryEntry, heading: string): void => {
+        result.show(entry);
+        select('result');
+        announcement.textContent = `${heading}: ${result.summarize(entry)}`;
     };
 
-    const styleButtons = (
-        [
-            ['fraction', 'Bruch'],
-            ['decimal', 'Dezimal'],
-        ] as const
-    ).map(([value, label]) =>
-        button(
-            label,
-            () => {
-                style = value;
-                renderResult();
-            },
-            { 'data-matrix-style': value },
-        ),
-    );
-    const title = h('h2', {});
-    const content = h('div', { class: 'matrix-content' });
-    const historyDetails = h('details', { class: 'report-details' });
-    const exportButtons = [
-        button(
-            'Tabelle',
-            () => {
-                if (current === null) return;
-                const cells = reportToCells(current).map((row) =>
-                    row.map((cell) => cell.replace('.', DECIMAL_SEPARATOR)).join('\t'),
-                );
-                void clipboard.copy(cells.join('\n'));
-            },
-            { title: 'Für Tabellenkalkulationen kopieren' },
-        ),
-        button(
-            'LaTeX',
-            () => {
-                if (current !== null) void clipboard.copy(reportToLatex(current, style));
-            },
-            { title: 'Als LaTeX kopieren' },
-        ),
-        button(
-            'CSV',
-            () => {
-                if (current === null) return;
-                downloadCsv(toCsv(reportToCells(current)), 'matrix-ergebnis.csv');
-            },
-            { title: 'Als CSV-Datei speichern' },
-        ),
-    ];
-    const resultBody = [
-        h(
-            'div',
-            { class: 'report-header' },
-            title,
-            h(
-                'div',
-                { class: 'segmented', role: 'group', 'aria-label': 'Zahlendarstellung' },
-                ...styleButtons,
-            ),
-        ),
-        content,
-        h(
-            'div',
-            { class: 'report-export', role: 'group', 'aria-label': 'Ergebnis weitergeben' },
-            ...exportButtons,
-            clipboard.feedback,
-        ),
-        historyDetails,
-    ];
-
-    const renderHistory = (): void => {
-        historyDetails.replaceChildren(
-            h('summary', {}, `Verlauf (${history.length})`),
-            h(
-                'ul',
-                {},
-                ...history.map(({ source, report }) => {
-                    const item = button('', () => {
-                        expression.value = source;
-                        show(report);
-                    });
-                    item.append(
-                        h('span', {}, report.label),
-                        h('strong', {}, summarize(report, style)),
-                    );
-                    return h('li', {}, item);
-                }),
-            ),
-        );
-    };
-
-    const renderResult = (): void => {
-        for (const element of styleButtons) {
-            element.setAttribute('aria-pressed', String(element.dataset['matrixStyle'] === style));
-        }
-        if (current === null) {
-            resultPanel.replaceChildren(
-                h(
-                    'p',
-                    { class: 'report-empty' },
-                    'Noch kein Ergebnis. Wähle unten eine Operation oder gib einen Ausdruck ein.',
-                ),
+    const result = createResultView(panels.result, {
+        history: () => history,
+        inputs,
+        onStore: (name, rows) => {
+            keepFocus(
+                () => {
+                    sheets[name].write(rows);
+                    select(name);
+                },
+                () => tabs[name],
             );
-            return;
-        }
-        // Aufgeklappte Abschnitte bleiben beim Wechsel der Darstellung offen.
-        const wasOpen = content.querySelector('details')?.open ?? false;
-        title.textContent = current.label;
-        content.replaceChildren(...renderReport(current, style, store));
-        const derivation = content.querySelector('details');
-        if (derivation !== null) derivation.open = wasOpen;
-        renderHistory();
-        if (!resultPanel.contains(title)) resultPanel.replaceChildren(...resultBody);
+            announcement.textContent = `In ${name} gespeichert`;
+        },
+        onChoose: (entry) => {
+            keepFocus(
+                () => {
+                    show(entry, titleOf(entry, inputs()));
+                    expression.show(entry.source, entry.ans);
+                },
+                () => panels.result,
+            );
+        },
+        onRestore: (entry) => {
+            keepFocus(
+                () => {
+                    for (const [name, texts] of changedMatrices(entry, inputs())) {
+                        sheets[name].replace(texts);
+                    }
+                    if (entry.unit !== null) setUnit(entry.unit);
+                    result.refresh();
+                },
+                () => panels.result,
+            );
+            announcement.textContent = 'Damalige Eingaben eingesetzt';
+        },
+    });
+
+    /** Verwirft das Ergebnis; unsichtbar bliebe es sonst für den Lesecursor stehen. */
+    const discardResult = (): void => {
+        result.show(null);
+        announcement.textContent = '';
+        if (selected() === 'result') select(activeName);
+        else clearMessage();
     };
 
-    expression.addEventListener('focus', () => {
-        isExpressionActive = true;
-    });
-    expression.addEventListener('input', () => {
-        recalled = null;
-        showMessage('');
-    });
-    expression.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
-            compute(expression.value);
-            return;
-        }
-        const step = { ArrowUp: 1, ArrowDown: -1 }[event.key];
-        if (step === undefined || history.length === 0) return;
-        event.preventDefault();
-        const index = Math.min(history.length - 1, (recalled ?? -1) + step);
-        setText(expression, history[index]?.source ?? '');
-        recalled = index < 0 ? null : index;
-    });
+    // --- Aufbau ---
 
+    requireElement('#view1 > [role="status"]', HTMLElement).before(
+        tablist,
+        message.element,
+        ...Object.values(panels),
+        announcement,
+    );
     const nameKeys = [...MATRIX_NAMES, 'E'].map((name) =>
         button(
             name,
             () => {
                 isExpressionActive = true;
-                insertText(expression, name);
+                expression.insert(name);
             },
             {
                 class: 'matrix-name-key',
@@ -379,60 +304,84 @@ export function createMatrixView({ submenu, session }: ViewContext): View {
         ),
     );
     const controls = [
-        h('div', { class: 'matrix-expression' }, expression, ...nameKeys),
-        h(
-            'div',
-            { class: 'matrix-operations', role: 'group', 'aria-label': 'Operationen' },
-            ...operationButtons,
-        ),
+        h('div', { class: 'matrix-expression' }, expression.field, ...nameKeys),
+        operations.element,
     ];
 
-    requireElement('#view1 > [role="status"]', HTMLElement).before(
-        h(
-            'div',
-            { class: 'report-tabs', role: 'tablist', 'aria-label': 'Matrizen und Ergebnis' },
-            ...tabs.values(),
-        ),
-        message,
-        ...Object.values(sheets).map(({ panel }) => panel),
-        resultPanel,
-        announcement,
-    );
-
-    const discardResult = (): void => {
-        current = null;
-        showMessage('');
-        renderResult();
-        select(activeName);
+    expression.field.addEventListener('focus', () => {
+        isExpressionActive = true;
+        for (const sheet of Object.values(sheets)) sheet.forgetBrowserHistory();
+    });
+    /** Strg+Z wirkt auf das offene Blatt, auch wenn gerade eine Taste oder nichts den Fokus hat. */
+    const handleUndo = (event: InputEvent | KeyboardEvent): void => {
+        const direction = requestedStep(event);
+        const { target } = event;
+        const isHere =
+            target === document.body || (target instanceof Node && root.contains(target));
+        if (direction === null || root.hidden || !isHere || selected() === 'result') return;
+        event.preventDefault();
+        sheets[activeName][direction]();
     };
+    window.addEventListener('keydown', handleUndo);
+    window.addEventListener('beforeinput', handleUndo);
 
-    updateTabs();
-    discardResult();
+    labelTabs();
+    operations.label(activeName);
+    result.show(null);
 
     return {
-        field: () => (isExpressionActive ? expression : sheets[activeName].cell),
+        field: () => (isExpressionActive ? expression.field : sheets[activeName].cell),
+        accepts: (value) => {
+            if (value === 'x') return false;
+            if (isExpressionActive) return !CELL_KEYS.has(value);
+            return value !== 'Ans' || ans.scalar !== null;
+        },
+        handleKey: () => {
+            (isExpressionActive ? expression : sheets[activeName]).beforeKey();
+            return false;
+        },
+        translateKey: (value) => {
+            const isForCell = value === 'Ans' && !isExpressionActive;
+            return (isForCell ? ans.writeInto(sheets[activeName].cell) : null) ?? value;
+        },
         activate: () => {
+            if (session.angleUnit !== shownUnit) setUnit(session.angleUnit);
+            result.refresh();
             submenu.replaceChildren(...controls);
             submenu.classList.add('matrix-submenu');
             submenu.hidden = false;
         },
         // Beim Ausfüllen einer Matrix führt „=“ zur nächsten Zelle, sonst wird gerechnet.
         execute: () => {
-            if (isExpressionActive) compute(expression.value);
+            if (isExpressionActive) compute(expression.field.value);
             else sheets[activeName].advance();
         },
+        /**
+         * Leert den Ausdruck und, wenn sie an der Reihe ist, die Zelle. Die übrigen Einträge bleiben:
+         * A bis D sind gespeicherte Werte wie die Variablen in STD.
+         */
+        clearFields: () => {
+            const wasExpressionActive = isExpressionActive;
+            const cleared = expression.clear();
+            if (wasExpressionActive) focusField(expression.field);
+            else sheets[activeName].clearCell(cleared);
+            return true;
+        },
         clear: () => {
-            if (selected === 'result') discardResult();
-            else showMessage('');
+            const wasExpressionActive = isExpressionActive;
+            discardResult();
+            // Dabei öffnet sich womöglich ein Blatt; die nächste Ziffer gehört trotzdem in das Feld,
+            // das AC gerade geleert hat.
+            isExpressionActive = wasExpressionActive;
         },
         reset: () => {
             for (const sheet of Object.values(sheets)) sheet.reset();
             history = [];
-            ans = null;
-            style = 'fraction';
-            expression.value = '';
-            activeName = 'A';
-            discardResult();
+            ans.reset();
+            expression.show('');
+            result.reset();
+            announcement.textContent = '';
+            select(FIRST_NAME);
             root.scrollTop = 0;
         },
     };

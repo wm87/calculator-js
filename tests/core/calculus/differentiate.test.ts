@@ -40,6 +40,9 @@ describe('derivativeOf', () => {
         ['sin²(x)+cos²(x)', '0'],
         ['ln(x+√(x²+1))', '1/√(x^2 + 1)'],
         ['log(x)', '1/(x·ln(10))'],
+        // Das Quadrat des Arguments wäre zu groß, nötig ist es hier nicht.
+        ['ln(10^5000·x)', '1/x'],
+        ['ln(x/10^5000)', '1/x'],
     ])('(%s)′ = %s', (source, expected) => {
         const derivative = derivativeOf(term(source));
         expect(compareTerms(derivative, term(expected))).toBe('proven');
@@ -72,8 +75,9 @@ describe('derivativeOf', () => {
                 const isReliable = [3e-4, 2e-5].every(
                     (h) => Math.abs(slope(h) - numeric) < 0.1 * tolerance,
                 );
+                // Ein Knick verfälscht den Quotienten um höchstens die Hälfte dieses Werts.
                 const bend = Math.abs(f(x + 2e-5) - 2 * f(x) + f(x - 2e-5)) / 2e-5;
-                fc.pre(Number.isFinite(exact) && isReliable && bend < 1e-2);
+                fc.pre(Number.isFinite(exact) && isReliable && bend < tolerance);
                 expect(Math.abs(numeric - exact)).toBeLessThan(tolerance);
             }),
             { numRuns: 150 },
@@ -106,8 +110,35 @@ describe('explainDerivative', () => {
         ['sin(x²)', ['Kettenregel', 'Potenzregel', 'Zusammenfassen']],
         ['3^x', ['Exponentialregel']],
         ['x^x', ['Logarithmisches Ableiten', 'Produktregel', 'Grundableitung', 'Zusammenfassen']],
+        ['5', ['Konstantenregel']],
+        ['π', ['Konstantenregel']],
+        ['x', ['Potenzregel']],
+        ['x²/3-2x', ['Potenzregel']],
+        // Die Potenzregel gilt für Summen von Potenzen, nicht für Produkte von Summen.
+        ['x·(x+1)', ['Produktregel', 'Potenzregel', 'Zusammenfassen']],
+        ['(x²+1)·(x³-2)', ['Produktregel', 'Potenzregel', 'Potenzregel', 'Zusammenfassen']],
+        [
+            '(x-1)²·(x+2)³',
+            [
+                'Produktregel',
+                'Kettenregel',
+                'Potenzregel',
+                'Kettenregel',
+                'Potenzregel',
+                'Zusammenfassen',
+            ],
+        ],
     ])('begründet %s', (source, expected) => {
         expect(rules(source)).toEqual(expected);
+    });
+
+    it.each([
+        ['(x²+1)²', '((x^2 + 1)^2)′ = 2·(x^2 + 1)·(x^2 + 1)′'],
+        ['(3x-1)²', '((3·x − 1)^2)′ = 2·(3·x − 1)·(3·x − 1)′'],
+        ['(x+1)^5', '((x + 1)^5)′ = 5·(x + 1)^4·(x + 1)′'],
+    ])('schreibt bei %s die äußere Ableitung als Potenz', (source, expected) => {
+        const [first] = explainDerivative(term(source));
+        expect(first === undefined ? '' : toText(first.formula)).toBe(expected);
     });
 
     it('schreibt die Gleichungen aus', () => {

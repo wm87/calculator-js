@@ -98,11 +98,120 @@ describe('IEEE 754', () => {
     });
 
     it('ist für jedes Bitmuster einer 16-Bit-Zahl umkehrbar', () => {
+        const changed: string[] = [];
         for (let bits = 0n; bits < 0x1_0000n; bits += 1n) {
             const { value, kind } = decodeFloat(bits, half);
             if (value === null || (kind === 'zero' && bits !== 0n)) continue;
-            if (encodeFloat(value, half).bits !== bits) expect.fail(`0x${bits.toString(16)}`);
+            if (encodeFloat(value, half).bits !== bits) changed.push(`0x${bits.toString(16)}`);
         }
+        expect(changed).toEqual([]);
+    });
+
+    it('rundet in jedem Format auf die nächste Zahl', async () => {
+        const value = fc
+            .tuple(
+                fc.bigInt({ min: 1n, max: 1n << 200n }),
+                fc.bigInt({ min: 1n, max: 1n << 200n }),
+                fc.integer({ min: -40, max: 40 }),
+            )
+            .map(([n, d, shift]) =>
+                shift >= 0 ? rational(n << BigInt(shift), d) : rational(n, d << BigInt(-shift)),
+            );
+        await fc.assert(
+            fc.property(value, fc.constantFrom(...FLOAT_FORMATS), (wanted, format) => {
+                const stored = encodeFloat(wanted, format);
+                const [error, spacing] = [roundingError(stored, wanted), spacingOf(stored)];
+                if (error === null || spacing === null) return;
+                // Höchstens ein halber Abstand, in ganzen Zahlen verglichen
+                const magnitude = error.n < 0n ? -error.n : error.n;
+                expect(2n * magnitude * spacing.d <= spacing.n * error.d).toBe(true);
+            }),
+        );
+    });
+
+    const describeBits = (bits: bigint, format: FloatFormat): Map<string, string> =>
+        new Map(
+            describeFloat(decodeFloat(bits, format), null).map(({ label, text }) => [label, text]),
+        );
+    /** Liest `−3·2⁻⁵` oder `1.5·10⁻⁷` zurück. */
+    const readPower = (text: string): Rational => {
+        const [, sign, factor = '1', base = '', exponent = '0'] =
+            /^(−?)(?:([\d.]+)(?:·|$))?(?:(2|10)([⁻⁰¹²³⁴-⁹]+))?$/.exec(text) ?? [];
+        const digits = exponent
+            .replace('⁻', '-')
+            .replace(/[⁰¹²³⁴-⁹]/g, (digit) => String('⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(digit)));
+        const size = BigInt(base === '' ? 1 : base) ** BigInt(Math.abs(Number(digits)));
+        const { n, d } = exact(factor);
+        const signed = sign === '−' ? -n : n;
+        return digits.startsWith('-') ? rational(signed, d * size) : rational(signed * size, d);
+    };
+
+    it('nennt zu jedem Bitmuster den genauen Wert und kennzeichnet Gerundetes', async () => {
+        const pattern = fc
+            .constantFrom(...FLOAT_FORMATS)
+            .chain((format) =>
+                fc.tuple(
+                    fc.bigInt({ min: 0n, max: (1n << BigInt(widthOf(format))) - 1n }),
+                    fc.constant(format),
+                ),
+            );
+        await fc.assert(
+            fc.property(pattern, ([bits, format]) => {
+                const { value, exponent, isNegative } = decodeFloat(bits, format);
+                const facts = describeBits(bits, format);
+                if (value === null || value.n === 0n) {
+                    expect(facts.has('Exakt')).toBe(false);
+                    return;
+                }
+                expect(readPower(facts.get('Exakt') ?? '')).toEqual(value);
+                const stored = facts.get('Gespeichert') ?? '';
+                if (!stored.startsWith('≈')) expect(readPower(stored)).toEqual(value);
+                const { n, d } = readPower(facts.get('Mantisse') ?? '');
+                const power = 1n << BigInt(Math.abs(exponent));
+                const magnitude = exponent >= 0 ? rational(n * power, d) : rational(n, d * power);
+                expect(isNegative ? { ...magnitude, n: -magnitude.n } : magnitude).toEqual(value);
+            }),
+        );
+    });
+
+    it.each([
+        ['2**300', double, rational(1n << 300n), String(1n << 300n), '2³⁰⁰'],
+        ['5', half, rational(5n), '5', '5·2⁰'],
+        ['−6', half, rational(-6n), '−6', '−3·2¹'],
+        ['1', half, rational(1n), '1', '2⁰'],
+    ])('schreibt %s vollständig', (_name, format, value, digits, power) => {
+        const facts = describeBits(encodeFloat(value, format).bits, format);
+        const stored = readPower(facts.get('Gespeichert') ?? '');
+        expect(stored).toEqual(readPower(digits));
+        expect(facts.get('Exakt')).toBe(power);
+    });
+
+    it('zeigt quad in voller Länge und nur die längsten Zahlen gerundet', () => {
+        const quad = formatOf('binary128');
+        const tenth = describeBits(encodeFloat(exact('0.1'), quad).bits, quad);
+        expect(tenth.get('Exakt')).toBe('4153837486827862102824397063376077·2⁻¹¹⁵');
+        expect(tenth.get('Gespeichert')?.replace(/^0\.0*/, '')).toHaveLength(115);
+        expect(tenth.get('Mantisse')).toMatch(/^1\.60+77037\d+5$/);
+        const smallest = describeBits(1n, quad);
+        expect(smallest.get('Gespeichert')).toMatch(/^≈ 6\.4751751194380251\d+·10⁻⁴⁹⁶⁶$/);
+        expect(smallest.get('Exakt')).toBe('2⁻¹⁶⁴⁹⁴');
+    });
+
+    it('setzt beim Abstand = nur vor genaue Werte', () => {
+        const spacing = (value: bigint, format: FloatFormat): string | undefined =>
+            describeBits(encodeFloat(rational(value), format).bits, format).get('Abstand (ulp)');
+        expect(spacing(65_504n, half)).toBe('2⁵ = 32');
+        expect(spacing(1n << 71n, double)).toBe('2¹⁹ = 524288');
+        expect(spacing(1n, double)).toBe('2⁻⁵² ≈ 2.22045·10⁻¹⁶');
+    });
+
+    it('speichert auch riesige und winzige Brüche', () => {
+        const huge = rational(9n ** 5000n);
+        expect(encodeFloat(huge, double).kind).toBe('infinity');
+        const quad = encodeFloat(huge, formatOf('binary128'));
+        expect(quad.exponent).toBe(15_849);
+        const tiny = encodeFloat(rational(2n ** 12_000n, 3n ** 12_600n), formatOf('binary128'));
+        expect(tiny.kind).toBe('normal');
     });
 
     it('erklärt die Felder', () => {
@@ -119,7 +228,8 @@ describe('IEEE 754', () => {
         expect(facts.get('Gespeichert')).toBe(
             '0.1000000000000000055511151231257827021181583404541015625',
         );
-        expect(facts.get('Rundungsfehler')).toBe('5.55112·10⁻¹⁸');
+        expect(facts.get('Exakt')).toBe('3602879701896397·2⁻⁵⁵');
+        expect(facts.get('Rundungsfehler')).toBe('≈ 5.55112·10⁻¹⁸');
         expect(facts.get('Abstand (ulp)')).toBe('2⁻⁵⁶ ≈ 1.38778·10⁻¹⁷');
 
         const smallest = describeFloat(decodeFloat(1n, double), rational(0n));

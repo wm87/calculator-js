@@ -1,11 +1,23 @@
-import { absolute, add, multiply, negate, rational, type Rational } from '../exact/rational.ts';
-import { displayRational, toSuperscript } from '../exact/decimal.ts';
+import {
+    absolute,
+    add,
+    bitLength,
+    multiply,
+    negate,
+    rational,
+    type Rational,
+} from '../exact/rational.ts';
+import { displayRational, isExactWith, toSuperscript } from '../exact/decimal.ts';
 import type { RadixFact } from './inspect.ts';
 import { digitOf } from './positional.ts';
-import { bitLength } from './word.ts';
 
-/** Genug für jede double-Zahl üblicher Größe in voller Länge */
-const STORED_DIGITS = 60;
+/** Die Mantisse einer quad-Zahl hat 112 Nachkommabits, also höchstens 113 geltende Ziffern. */
+const MANTISSA_DIGITS = 113;
+/** Genug für jede quad-Zahl üblicher Größe in voller Länge; die längste hätte 11 563 Ziffern. */
+const STORED_DIGITS = 160;
+/** So viele Ziffern legen auch eine quad-Zahl eindeutig fest. */
+const ROUNDED_DIGITS = 40;
+const ERROR_DIGITS = 6;
 
 /** Binäres Gleitkommaformat nach IEEE 754 */
 export interface FloatFormat {
@@ -79,11 +91,16 @@ function floorLog2({ n, d }: Rational): number {
     return n * power.d >= power.n * d ? estimate : estimate - 1;
 }
 
-/** Rundet zur nächsten ganzen Zahl, genau in der Mitte zur geraden. */
-function roundHalfEven({ n, d }: Rational): bigint {
-    const whole = n / d;
-    const twice = 2n * (n % d);
-    const isUp = twice > d || (twice === d && whole % 2n === 1n);
+/**
+ * Rundet n/d · 2ᵉ zur nächsten ganzen Zahl, genau in der Mitte zur geraden. Der Bruch bleibt dabei
+ * ungekürzt, denn Kürzen kostet bei Tausenden Stellen weit mehr als das Runden.
+ */
+function roundScaled({ n, d }: Rational, exponent: number): bigint {
+    const shift = BigInt(Math.abs(exponent));
+    const [dividend, divisor] = exponent >= 0 ? [n << shift, d] : [n, d << shift];
+    const whole = dividend / divisor;
+    const twice = 2n * (dividend % divisor);
+    const isUp = twice > divisor || (twice === divisor && whole % 2n === 1n);
     return isUp ? whole + 1n : whole;
 }
 
@@ -95,7 +112,7 @@ export function encodeFloat(value: Rational, format: FloatFormat): FloatNumber {
     const magnitude = { n: absolute(value.n), d: value.d };
     const bias = biasOf(format);
     const exponent = Math.max(floorLog2(magnitude), 1 - bias);
-    const significand = roundHalfEven(multiply(magnitude, powerOfTwo(fractionBits - exponent)));
+    const significand = roundScaled(magnitude, fractionBits - exponent);
     // Die führende Eins und ein Übertrag beim Runden erhöhen den Exponenten von selbst.
     const field = BigInt(exponent + bias - 1) << BigInt(fractionBits);
     const infinity = ((1n << BigInt(exponentBits)) - 1n) << BigInt(fractionBits);
@@ -112,6 +129,19 @@ export function roundingError(stored: FloatNumber, wanted: Rational): Rational |
 export function spacingOf({ kind, exponent, format }: FloatNumber): Rational | null {
     if (kind === 'infinity' || kind === 'nan') return null;
     return powerOfTwo(exponent - format.fractionBits);
+}
+
+/** Dezimalzahl mit `≈`, sobald Ziffern fehlen */
+function writeRounded(value: Rational, digits: number): string {
+    return `${isExactWith(value, digits) ? '' : '≈ '}${displayRational(value, digits)}`;
+}
+
+/** Jede endliche Gleitkommazahl außer 0 ist eine ungerade Zahl mal einer Zweierpotenz: −3·2⁵ */
+function writeOddMultiple({ n, d }: Rational): string {
+    // Bei einem Bruch ist der Zähler schon ungerade.
+    const power = d === 1n ? n & -n : 1n;
+    const exponent = d === 1n ? bitLength(power) - 1 : 1 - bitLength(d);
+    return `${n / power}·2${toSuperscript(exponent)}`.replace('-', '−').replace(/^(−?)1·/, '$1');
 }
 
 const KIND_LABELS: Readonly<Record<FloatKind, string>> = {
@@ -143,20 +173,28 @@ export function describeFloat(stored: FloatNumber, wanted: Rational | null): Rad
                     ? `${exponentField} − ${biasOf(format)} = ${power}`
                     : `0, gilt als ${power}`,
         },
-        { label: 'Mantisse', text: displayRational(significand, STORED_DIGITS) },
-        { label: 'Gespeichert', text: displayRational(value, STORED_DIGITS) },
+        { label: 'Mantisse', text: displayRational(significand, MANTISSA_DIGITS) },
+        {
+            label: 'Gespeichert',
+            text: isExactWith(value, STORED_DIGITS)
+                ? displayRational(value, STORED_DIGITS)
+                : writeRounded(value, ROUNDED_DIGITS),
+        },
     );
+    if (value.n !== 0n) facts.push({ label: 'Exakt', text: writeOddMultiple(value) });
     const error = wanted === null ? null : roundingError(stored, wanted);
     if (error !== null) {
-        const text = error.n === 0n ? 'keiner, der Wert ist exakt' : displayRational(error, 6);
+        const text =
+            error.n === 0n ? 'keiner, der Wert ist exakt' : writeRounded(error, ERROR_DIGITS);
         facts.push({ label: 'Rundungsfehler', text });
     }
     const spacing = spacingOf(stored);
     if (spacing !== null) {
         const size = toSuperscript(exponent - format.fractionBits);
+        const sign = isExactWith(spacing, ERROR_DIGITS) ? '=' : '≈';
         facts.push({
             label: 'Abstand (ulp)',
-            text: `2${size} ≈ ${displayRational(spacing, 6)}`,
+            text: `2${size} ${sign} ${displayRational(spacing, ERROR_DIGITS)}`,
         });
     }
     return facts;

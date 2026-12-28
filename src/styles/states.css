@@ -1,0 +1,290 @@
+/*
+ * Zustände, die in jedem Modus gleich aussehen und deshalb gegen dessen eigene Regeln gewinnen:
+ * falsche Eingaben, Ziel des Tastenfelds, große Schrift und erzwungene Farben
+ */
+
+/* Der Umriss bleibt für den Fokus frei; ein falsches Feld zeigt beides. */
+[aria-invalid='true'] {
+    border-color: var(--bad-text);
+    box-shadow: inset 0 0 0 1px var(--bad-text);
+}
+
+/* Zellen haben keinen eigenen Rahmen. */
+.matrix-grid input[aria-invalid='true'] {
+    box-shadow: inset 0 0 0 2px var(--bad-text);
+}
+
+/* Schreibmarke im Feld, das den Fokus auf Touchgeräten nicht bekommt; die Maße setzt ui/key-target.ts. */
+.is-key-target {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+    background-image: linear-gradient(currentcolor, currentcolor);
+    background-position: var(--mark-left) var(--mark-top);
+    background-repeat: no-repeat;
+    background-size: 2px var(--mark-height);
+
+    &.has-key-selection {
+        background-image: linear-gradient(var(--selection), var(--selection));
+        background-size: var(--mark-width) var(--mark-height);
+    }
+}
+
+.matrix-grid input.is-key-target {
+    outline-offset: -2px;
+    background-color: var(--panel-highlight);
+}
+
+/*
+ * Große Schrift: Die Breiten zählen in rem, also in Schriftgrößen. Mit der üblichen Schrift ist kein
+ * unterstütztes Gerät so schmal; bei 200 % sind es alle. Reihen brechen dann um, Felder wachsen mit.
+ */
+@container device (max-width: 17.5rem) {
+    #content-wrapper {
+        min-height: 17rem;
+    }
+
+    .led-container {
+        flex: 0 0 auto;
+    }
+}
+
+/* In zwei Spalten ist die Anzeige nur halb so breit wie das Gerät, unter 605 Pixeln also immer schmal. */
+@media (min-width: 521px) and (max-height: 710px) {
+    @container device (max-width: 37rem) {
+        #content-wrapper {
+            min-height: 17rem;
+        }
+    }
+}
+
+@container header (max-width: 16rem) {
+    .theme-label,
+    .solar-cell {
+        display: none;
+    }
+}
+
+/* Neben der Taste zum Leeren fehlten ANS sonst die letzten Ziffern. */
+@container display (max-width: 18rem) {
+    .std-status {
+        flex-wrap: wrap;
+        row-gap: 4px;
+        justify-content: flex-end;
+    }
+
+    .std-store {
+        flex-basis: 100%;
+    }
+}
+
+@container display (max-width: 17rem) {
+    .report-tabs {
+        flex-wrap: wrap;
+
+        & [role='tab'] {
+            flex: 1 1 auto;
+        }
+    }
+
+    .view-content {
+        overflow: hidden auto;
+    }
+
+    /* STD rollt nicht im Ganzen; dort teilt sich der Verlauf die Höhe mit der Vorschau. */
+    .view-content .report-panel,
+    .fractal-stage {
+        min-height: 9rem;
+    }
+
+    .report-examples button {
+        flex-wrap: wrap;
+        row-gap: 0;
+    }
+
+    /* Bezeichnung über dem Wert; im Dreieck ist sie nur ein Buchstabe und bleibt daneben. */
+    :not(.triangle-parts) > .report-facts {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 0;
+
+        & dt {
+            max-width: none;
+        }
+
+        & dd {
+            margin-bottom: 6px;
+        }
+    }
+
+    /* Neben den Tasten bliebe vom Feld für die Stelle x fast nichts zu sehen. */
+    .plot-toolbar {
+        flex-wrap: wrap;
+        row-gap: 4px;
+        justify-content: flex-end;
+    }
+
+    .plot-inspect-x {
+        flex-basis: 100%;
+        max-width: none;
+    }
+
+    .view-content :is(input, select) {
+        height: auto;
+        min-height: 1.9rem;
+    }
+
+    .matrix-grid input {
+        max-width: 5.25rem;
+    }
+
+    .fractal-tools {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        max-width: calc(100% - 16px);
+    }
+
+    .fractal-tools button {
+        width: 1.9rem;
+        height: 1.9rem;
+    }
+}
+
+/* Sechs Tasten auf halber Breite: Ihre Beschriftung wächst, so weit der Platz reicht. */
+@container keypad (max-width: 10rem) {
+    .keypad .btn:is(.func, .special) {
+        font-size: 7.5cqi;
+    }
+}
+
+@container submenu (max-width: 17rem) {
+    #submenu :is(input, select) {
+        height: auto;
+        min-height: 2rem;
+    }
+
+    .submenu-keys > div,
+    .conv-keys {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    /* Auf kleinen Telefonen eine Reihe, die seitlich rollt */
+    .matrix-operations button {
+        flex-basis: 3.5rem;
+    }
+
+    .radix-format {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .trig-parts,
+    .plot-range {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .trig-units {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .plot-range button,
+    .trig-units button:last-child {
+        grid-column: 1 / -1;
+    }
+
+    .fractal-row {
+        flex-wrap: wrap;
+
+        & > * {
+            flex-basis: 40%;
+        }
+
+        /* „Burning Ship“ passt nicht auf die halbe Breite. */
+        & > [data-fractal-kind] {
+            flex-basis: 100%;
+        }
+
+        & > button {
+            min-width: max-content;
+        }
+    }
+}
+
+@container submenu (max-width: 11.5rem) {
+    .matrix-operations {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@container submenu (max-width: 8.5rem) {
+    .submenu-keys > div,
+    .matrix-operations {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Erzwungene Farben ersetzen Flächen und Schatten; Auswahl und Tasten brauchen andere Zeichen. */
+@media (forced-colors: active) {
+    body::before {
+        display: none;
+    }
+
+    /* Bilder behalten ihre Farben, denn ihre Linien und Schriften rechnen mit ihrem Hintergrund. */
+    .led,
+    .unit-circle,
+    .triangle-frame,
+    canvas {
+        forced-color-adjust: none;
+    }
+
+    .unit-circle {
+        background: var(--panel-surface);
+    }
+
+    .keypad button,
+    #submenu button,
+    .segmented button,
+    .fractal-tools button {
+        border: 1px solid ButtonBorder;
+    }
+
+    .std-entry.is-selected {
+        outline: 2px solid Highlight;
+    }
+
+    [aria-selected='true'],
+    [aria-pressed='true'],
+    .is-set {
+        &,
+        & small {
+            border-color: Highlight;
+            background: Highlight;
+            box-shadow: none;
+            color: HighlightText;
+            forced-color-adjust: none;
+        }
+
+        &:disabled {
+            border-color: GrayText;
+            background: ButtonFace;
+            color: GrayText;
+        }
+    }
+
+    /* Gestrichelt, denn Farbe und Schatten eines Fehlers gehen verloren und der Umriss zeigt den Fokus. */
+    [aria-invalid='true'] {
+        border: 2px dashed FieldText;
+    }
+
+    /* In Zellen liegt der Umriss innen; der Rahmen schaut darunter hervor. */
+    .matrix-grid input[aria-invalid='true'] {
+        border-width: 4px;
+    }
+
+    .is-key-target,
+    .matrix-grid input.is-key-target {
+        --selection: Highlight;
+
+        outline-color: Highlight;
+        background-color: Field;
+        color: FieldText;
+        forced-color-adjust: none;
+    }
+}

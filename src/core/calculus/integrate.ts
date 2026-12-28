@@ -1,53 +1,76 @@
+import { spend, withBudget } from '../budget.ts';
 import { CalculatorError } from '../errors.ts';
 import { differentiate, type Step } from './differentiate.ts';
-import { compareTerms, type Agreement } from './identity.ts';
+import { compareTerms, provenSign, type Agreement } from './identity.ts';
 import {
     equation,
+    looksLike,
     operator,
     reduced,
+    solved,
+    solveSummand,
+    symbol,
     writeAsFactor,
     writeIntegral,
+    writeIntegrals,
     writeTerm,
     type Context,
     type Integral,
-    type Notation,
     type Obstacle,
     type Strategy,
 } from './integration/common.ts';
 import { byChebyshev } from './integration/binomial.ts';
+import { isProvablyNonElementary } from './integration/elementary.ts';
 import {
     byFresnel,
     byIntegralFunctions,
     byLiouville,
     byRepeatedParts,
 } from './integration/exponential.ts';
-import { byParts, byPolynomialParts } from './integration/parts.ts';
-import { byQuadraticRadical } from './integration/radical.ts';
-import { byConstantQuadratic, byPartialFractions } from './integration/rational.ts';
 import {
+    byAbsoluteFactor,
     byAbsoluteValue,
+    byReflection,
+    resolveAbsolutes,
+    withoutKnownAbsolutes,
+} from './integration/absolute.ts';
+import { byParts, byPolynomialParts } from './integration/parts.ts';
+import { byQuadraticRadical, bySquareRoot, withoutSquareRoots } from './integration/radical.ts';
+import {
+    byConstantQuadratic,
+    byLinearFactors,
+    byPartialFractions,
+} from './integration/rational.ts';
+import { byReduction } from './integration/reduction.ts';
+import {
     byDerivativeDivides,
     byInverseFunction,
+    byLogarithmShift,
+    byPowerSubstitution,
     byRootSubstitution,
 } from './integration/substitution.ts';
 import { byPowerRule, byTable } from './integration/table.ts';
 import {
     byAdditionTheorems,
     byBioche,
+    byMultiplyingOut,
     byTangent,
     withoutTangent,
 } from './integration/trigonometric.ts';
-import { condenseLogarithms } from './logarithms.ts';
+import { collectLogarithms, condenseLogarithms } from './logarithms.ts';
+import { formatTerm, toText } from './notation.ts';
+import { coefficientsOf } from './polynomials.ts';
+import { certainSign } from './precise.ts';
 import { costOf, simplify } from './simplify.ts';
 import {
     call,
-    constantValue,
     equals,
     exp,
     expand,
     factorsOf,
     HALF,
     hasSpecialFunction,
+    integer,
     isExponential,
     isFunction,
     isNegative,
@@ -55,12 +78,12 @@ import {
     mapChildren,
     MINUS_ONE,
     negate,
-    ONE,
     power,
     product,
     quotient,
     replace,
     splitConstant,
+    splitPower,
     subtermsOf,
     subtract,
     sum,
@@ -77,28 +100,43 @@ export type { Obstacle } from './integration/common.ts';
 const MAX_DEPTH = 9;
 /** Obergrenze für die Zahl untersuchter Teilintegrale, damit die Suche sicher endet */
 const MAX_ATTEMPTS = 120;
+/** Rechenschritte der ganzen Suche; meistens genügen 10 000, für x²⁰⁰·eˣ sind es 264 000. */
+const MAX_STEPS = 280_000;
 /** Teilintegrale, die viel umfangreicher sind als die Aufgabe, führen nicht zum Ziel. */
 const MAX_GROWTH = 5;
 const COST_ALLOWANCE = 40;
+/**
+ * Zeichen im Schlüssel eines Teilergebnisses, die einen Schritt kosten. Es wird noch mit Faktoren
+ * multipliziert, eingesetzt und vereinfacht; bei ln(x)⁶⁰⁰ sind das jedes Mal Hunderte langer Zahlen.
+ */
+const RESULT_PER_STEP = 20;
 const VARIABLE_NAMES = ['u', 'v', 'w', 't', 's', 'r', 'q', 'p', 'z'] as const;
 
 /** Reihenfolge von eindeutigen zu aufwendigen Verfahren */
 const STRATEGIES: readonly Strategy[] = [
     byTable,
+    byPowerSubstitution,
     byPowerRule,
     byPartialFractions,
     byConstantQuadratic,
+    byLinearFactors,
     bySum,
     byRepeatedParts,
     byLiouville,
     byIntegralFunctions,
     byFresnel,
     byAbsoluteValue,
+    byAbsoluteFactor,
+    byReduction,
+    byLogarithmShift,
     byDerivativeDivides,
+    byMultiplyingOut,
     byAdditionTheorems,
+    bySquareRoot,
     byQuadraticRadical,
     byChebyshev,
     byParts,
+    byReflection,
     byBioche,
     byTangent,
     byRootSubstitution,
@@ -108,24 +146,18 @@ const STRATEGIES: readonly Strategy[] = [
 ];
 
 /** Linearität: Jeder Summand wird für sich integriert. */
-function bySum(integrand: Term, { x, integrate }: Context): Integral | null {
+function bySum(integrand: Term, { x, integrate }: Pick<Context, 'integrate' | 'x'>) {
     if (integrand.type !== 'sum') return null;
     const parts: Integral[] = [];
     for (const term of integrand.terms) {
-        const part = integrate(term);
+        const part = solveSummand(term, integrate);
         if (part === null) return null;
         parts.push(part);
     }
-    const right = integrand.terms.flatMap((term, index): Notation[] => {
-        const isMinus = isNegative(term);
-        const sign = isMinus ? (index === 0 ? '−' : ' − ') : index === 0 ? '' : ' + ';
-        const integral = writeIntegral(isMinus ? negate(term) : term, x);
-        return sign === '' ? [integral] : [operator(sign), integral];
-    });
     return {
         term: sum(...parts.map(({ term }) => term)),
         steps: [
-            reduced('Summenregel', integrand, x, ...right),
+            reduced('Summenregel', integrand, x, writeIntegrals(integrand.terms, x)),
             ...parts.flatMap(({ steps }) => steps),
         ],
     };
@@ -163,6 +195,26 @@ function byRewriting(integrand: Term, { x, integrate }: Context): Integral | nul
     return null;
 }
 
+/** Faktorregel: Konstante Faktoren stehen vor dem Integral. */
+function withoutFactor(
+    integrand: Term,
+    x: VariableTerm,
+    solve: (rest: Term) => Integral | null,
+): Integral | null {
+    if (integrand.isConstant) return solved('Potenzregel', integrand, x, product(integrand, x));
+    const [factor, rest] = splitConstant(integrand);
+    const result = solve(rest);
+    if (result === null || isOne(factor)) return result;
+    const term = product(factor, result.term);
+    // ∫ 3x dx löst die Potenzregel auch mit Faktor in einer Zeile.
+    if (rest.type === 'variable') return solved('Potenzregel', integrand, x, term);
+    const outside = equals(factor, MINUS_ONE)
+        ? [operator('−')]
+        : [writeAsFactor(factor, true), operator('·')];
+    const step = reduced('Faktorregel', integrand, x, ...outside, writeIntegral(rest, x));
+    return { term, steps: [step, ...result.steps] };
+}
+
 class Integrator {
     readonly obstacles = new Set<Obstacle>();
     readonly #known = new Map<string, Integral | null>();
@@ -174,33 +226,18 @@ class Integrator {
     }
 
     solve(integrand: Term, x: VariableTerm, depth: number): Integral | null {
-        const [factor, rest] = splitConstant(integrand);
-        if (integrand.isConstant) {
-            const term = product(integrand, x);
-            return {
-                term,
-                steps: [
-                    {
-                        rule: 'Potenzregel',
-                        formula: equation(writeIntegral(integrand, x), writeTerm(term)),
-                    },
-                ],
-            };
-        }
-        const result = this.#search(rest, x, depth);
-        if (result === null || isOne(factor)) return result;
-        const step = reduced(
-            'Faktorregel',
-            product(factor, rest),
-            x,
-            writeAsFactor(factor),
-            operator('·'),
-            writeIntegral(rest, x),
-        );
-        return {
-            term: product(factor, result.term),
-            steps: rest.type === 'variable' ? result.steps : [step, ...result.steps],
-        };
+        return withoutFactor(integrand, x, (rest) => this.#search(rest, x, depth));
+    }
+
+    /**
+     * Summe aus lauter Grundintegralen. Vereinfacht stünde sie auf einem gemeinsamen Nenner, und
+     * der Weg führte über Umwege.
+     */
+    solveTermwise(integrand: Term, x: VariableTerm): Integral | null {
+        const context = this.#createContext(x, 0);
+        const integrate = (term: Term): Integral | null =>
+            withoutFactor(term, x, (rest) => byTable(rest, context) ?? byPowerRule(rest, context));
+        return bySum(integrand, { x, integrate });
     }
 
     #search(integrand: Term, x: VariableTerm, depth: number): Integral | null {
@@ -216,6 +253,7 @@ class Integrator {
         for (const strategy of STRATEGIES) {
             const result = strategy(integrand, context);
             if (result === null) continue;
+            spend(Math.floor(result.term.key.length / RESULT_PER_STEP));
             this.#known.set(integrand.key, result);
             return result;
         }
@@ -232,13 +270,12 @@ class Integrator {
             report: (obstacle) => {
                 if (depth === 0) this.obstacles.add(obstacle);
             },
-            substitute: (target, solve) => {
+            substitute: (integrand, target, solve) => {
                 const result = solve(this.#createContext(nextVariable, depth + 1));
                 if (result === null) return null;
-                return {
-                    term: replace(result.term, nextVariable, target),
-                    steps: result.steps,
-                };
+                const { conclusion = 'Rücksubstitution', steps } = result;
+                const term = replace(result.term, nextVariable, target);
+                return { term, steps: [...steps, ...solved(conclusion, integrand, x, term).steps] };
             },
         };
     }
@@ -251,7 +288,35 @@ export interface Antiderivative {
     readonly proof: Exclude<Agreement, 'refuted'>;
     /** Enthält keine Integralfunktionen wie erf oder Si */
     readonly isElementary: boolean;
+    /** Bewiesen, dass es keine elementare Schreibweise gibt */
+    readonly isNonElementary: boolean;
+    /** Entsteht erst beim Lesen: Ihn zu schreiben gehört zur Anzeige und nicht mehr zur Suche. */
     readonly steps: readonly Step[];
+}
+
+/**
+ * Ob im Nenner eine Konstante steht, die null sein könnte wie ln 2 + ln 3 − ln 6. Beim Ableiten kürzt
+ * sie sich weg, die Probe bemerkt sie also nicht.
+ */
+const mayDivideByZero = (term: Term): boolean =>
+    subtermsOf(term).some(
+        (part) =>
+            part.type === 'power' &&
+            part.base.isConstant &&
+            isNegative(part.exponent) &&
+            (provenSign(part.base) ?? 0) === 0,
+    );
+
+/**
+ * Probe F′ = f. Bei Polynomen genügt der Vergleich der Koeffizienten: Für (x² − 3)³⁵ sind die
+ * Zahlen dem allgemeinen Beweis zu groß, und an einzelnen Stellen heben sie sich zu stark auf.
+ */
+function verify(antiderivative: Term, integrand: Term): Agreement {
+    if (mayDivideByZero(antiderivative)) return 'refuted';
+    const derivative = withoutSquareRoots(differentiate(antiderivative), X);
+    const expected = withoutSquareRoots(integrand, X);
+    const isSamePolynomial = coefficientsOf(subtract(derivative, expected))?.length === 0;
+    return isSamePolynomial ? 'proven' : compareTerms(derivative, expected);
 }
 
 export type IntegrationResult =
@@ -270,8 +335,9 @@ function dropConstants(term: Term): Term {
                 const [scale, argument] = splitConstant(rest.argument);
                 if (isOne(scale)) return part;
                 // Nur der Betrag des Faktors geht in C auf, sein Vorzeichen gehört zum Argument.
-                const sign = constantValue(scale) < 0 ? MINUS_ONE : ONE;
-                return product(constant, call('ln', product(sign, argument)));
+                const sign = certainSign(scale);
+                if (sign === null || sign === 0) return part;
+                return product(constant, call('ln', product(integer(sign), argument)));
             }),
     );
 }
@@ -306,26 +372,74 @@ function asHyperbolics(term: Term): Term {
     return sum(...result);
 }
 
+const hasDenominator = (term: Term): boolean =>
+    factorsOf(term).some((factor) => isNegative(splitPower(factor)[1]));
+
+/** Vereinfacht den Integranden vorab; der Rechenweg beginnt trotzdem mit der Aufgabe. */
+function solveSimplified(integrator: Integrator, integrand: Term): Integral | null {
+    const simplified = simplify(integrand);
+    if (simplified.type !== 'sum') {
+        const termwise = integrator.solveTermwise(integrand, X);
+        if (termwise !== null) return termwise;
+    }
+    const result = integrator.solve(simplified, X, 0);
+    if (result === null || looksLike(integrand, simplified)) return result;
+    const isCancelled = hasDenominator(integrand) && !hasDenominator(simplified);
+    const rule = isCancelled ? 'Kürzen' : 'Umformen';
+    return {
+        term: result.term,
+        steps: [reduced(rule, integrand, X, writeIntegral(simplified, X)), ...result.steps],
+    };
+}
+
+/** Letzte Zeile mit der ganzen Stammfunktion, falls sie nicht schon dort steht */
+function conclude(steps: readonly Step[], integrand: Term, term: Term): readonly Step[] {
+    const last = steps.at(-1);
+    if (last === undefined || toText(last.formula).endsWith(` = ${formatTerm(term)}`)) return steps;
+    const formula = equation(
+        writeIntegral(integrand, X),
+        writeTerm(term),
+        operator(' + '),
+        symbol('C'),
+    );
+    return [...steps, { rule: 'Zusammenfassen', formula }];
+}
+
+/** Schreibweisen der gefundenen Stammfunktion, die kürzeste zuerst */
+function spellingsOf(antiderivative: Term, integrand: Term): readonly Term[] {
+    const plain = dropConstants(withoutKnownAbsolutes(antiderivative, integrand));
+    const isHyperbolic = subtermsOf(integrand).some((part) => isFunction(part, 'sinh', 'cosh'));
+    const readable = isHyperbolic ? asHyperbolics(plain) : plain;
+    const short = condenseLogarithms(dropConstants(simplify(readable)));
+    return [dropConstants(collectLogarithms(short)), plain];
+}
+
 /** Sucht eine Stammfunktion und bestätigt sie durch Ableiten. */
-export function findAntiderivative(integrand: Term): IntegrationResult {
-    const integrator = new Integrator(integrand);
-    let result: Integral | null = null;
+export const findAntiderivative = (integrand: Term): IntegrationResult =>
+    withBudget(
+        MAX_STEPS,
+        () => search(integrand),
+        () => ({ type: 'unknown', obstacle: null }),
+    );
+
+function search(integrand: Term): IntegrationResult {
+    // Beides sind dieselben Funktionen, wo der Integrand definiert ist.
+    const { term: plainIntegrand, steps: preparation } = resolveAbsolutes(integrand);
+    const integrator = new Integrator(plainIntegrand);
+    let found: { readonly steps: readonly Step[]; readonly terms: readonly Term[] } | null = null;
     try {
-        result = integrator.solve(simplify(integrand), X, 0);
+        const result = solveSimplified(integrator, plainIntegrand);
+        found = result && { ...result, terms: spellingsOf(result.term, plainIntegrand) };
     } catch (error) {
         // Zu große Zahlen oder nicht definierte Konstanten beenden nur diese Suche.
         if (!(error instanceof CalculatorError)) throw error;
     }
     const obstacle = [...integrator.obstacles][0] ?? null;
-    if (result === null) return { type: 'unknown', obstacle };
+    if (found === null) return { type: 'unknown', obstacle };
 
-    const plain = dropConstants(result.term);
-    const isHyperbolic = subtermsOf(integrand).some((part) => isFunction(part, 'sinh', 'cosh'));
-    const readable = isHyperbolic ? asHyperbolics(plain) : plain;
-    const tidy = dropConstants(condenseLogarithms(dropConstants(simplify(readable))));
-    const candidates = [tidy, plain];
-    for (const term of candidates) {
-        const proof = compareTerms(differentiate(term), integrand);
+    const { terms, steps } = found;
+    for (const term of terms) {
+        const proof = verify(term, plainIntegrand);
         if (proof === 'refuted') continue;
         return {
             type: 'found',
@@ -333,7 +447,10 @@ export function findAntiderivative(integrand: Term): IntegrationResult {
                 term,
                 proof,
                 isElementary: !hasSpecialFunction(term),
-                steps: result.steps,
+                isNonElementary: isProvablyNonElementary(term),
+                get steps() {
+                    return conclude([...preparation, ...steps], integrand, term);
+                },
             },
         };
     }

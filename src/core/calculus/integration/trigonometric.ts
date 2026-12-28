@@ -32,8 +32,10 @@ import {
 import { isProvablyZero } from '../identity.ts';
 import { simplify } from '../simplify.ts';
 import {
+    looksLike,
     operator,
     reduced,
+    solved,
     writeAssignment,
     writeIntegral,
     type Context,
@@ -43,6 +45,8 @@ import {
 import { smoothTangents } from './continuity.ts';
 
 const MAX_HARMONIC = 12;
+/** sin(kθ) hat ausgeschrieben Grad k; für cos(1,001x) neben cos(x) wäre schon k = 1001. */
+const MAX_MULTIPLE = 24;
 
 type Wave = Extract<Term, { type: 'function' }> & { readonly name: 'cos' | 'sin' };
 
@@ -108,6 +112,40 @@ export const byAdditionTheorems: Strategy = (integrand, { x, integrate }) => {
     };
 };
 
+/** Grad als Polynom in Sinus und Kosinus; Infinity, wenn noch etwas anderes von x abhängt */
+function degreeInWaves(term: Term): number {
+    if (term.isConstant) return 0;
+    if (isWave(term)) return 1;
+    switch (term.type) {
+        case 'sum':
+            return Math.max(...term.terms.map(degreeInWaves));
+        case 'product':
+            return term.factors.reduce((degree, factor) => degree + degreeInWaves(factor), 0);
+        case 'power':
+            return isInteger(term.exponent) && term.exponent.value.n > 0n
+                ? Number(term.exponent.value.n) * degreeInWaves(term.base)
+                : Infinity;
+        default:
+            return Infinity;
+    }
+}
+
+/** (1 + cos x)²: Ausmultipliziert bleiben einzelne Potenzen, die einfacher sind als t = tan(x/2). */
+export const byMultiplyingOut: Strategy = (integrand, { x, integrate }) => {
+    const hasSum = factorsOf(integrand).some((factor) => splitPower(factor)[0].type === 'sum');
+    if (!hasSum || degreeInWaves(integrand) > MAX_HARMONIC) return null;
+    const expanded = expand(integrand);
+    const result = expanded.type === 'sum' ? integrate(expanded) : null;
+    if (result === null) return null;
+    return {
+        term: result.term,
+        steps: [
+            reduced('Ausmultiplizieren', integrand, x, writeIntegral(expanded, x)),
+            ...result.steps,
+        ],
+    };
+};
+
 /** sinᵐ·cosⁿ mit einer ungeraden Potenz löst eine Substitution übersichtlicher. */
 function hasOddPower(integrand: Term): boolean {
     const powers = factorsOf(integrand).map(splitPower);
@@ -166,11 +204,15 @@ function multipleAngle(count: number, sine: Term, cosine: Term): readonly [Term,
     return [s, c];
 }
 
+/** k für den Winkel kθ */
+function multipleOf({ argument }: Wave, angle: Term): number {
+    const ratio = quotient(argument, angle);
+    return isInteger(ratio) ? Number(ratio.value.n) : 1;
+}
+
 function reduceAngles(term: Term, angle: Term, sine: Term, cosine: Term): Term {
     if (isWave(term)) {
-        const ratio = quotient(term.argument, angle);
-        const count = isInteger(ratio) ? Number(ratio.value.n) : 1;
-        const [s, c] = multipleAngle(count, sine, cosine);
+        const [s, c] = multipleAngle(multipleOf(term, angle), sine, cosine);
         return term.name === 'sin' ? s : c;
     }
     return mapChildren(term, (child) => reduceAngles(child, angle, sine, cosine));
@@ -265,6 +307,7 @@ export const byBioche: Strategy = (integrand, context) => {
     const angle = baseAngle(waves);
     const slope = angle === null ? null : linearCoefficients(angle)?.slope;
     if (angle === null || slope == null) return null;
+    if (waves.some((wave) => multipleOf(wave, angle) > MAX_MULTIPLE)) return null;
 
     const [s, c] = [call('sin', angle), call('cos', angle)];
     const inBase = reduceAngles(f, angle, s, c);
@@ -310,26 +353,29 @@ function substitute(
     context: Context,
 ): Integral | null {
     const simplified = simplify(integrand);
-    return context.substitute(target, (inner) => {
-        const result = inner.integrate(simplified);
-        return result === null
-            ? null
-            : {
-                  term:
-                      theta === undefined
-                          ? result.term
-                          : smoothTangents(result.term, inner.x, theta),
-                  steps: [
-                      reduced(
-                          rule,
-                          original,
-                          x,
-                          writeIntegral(simplified, inner.x),
-                          operator('  mit  '),
-                          writeAssignment(inner.x, target),
-                      ),
-                      ...result.steps,
-                  ],
-              };
+    const inside: Term[] = [];
+    const result = context.substitute(original, target, (inner) => {
+        const solution = inner.integrate(simplified);
+        if (solution === null) return null;
+        inside.push(solution.term);
+        const step = reduced(
+            rule,
+            original,
+            x,
+            writeIntegral(simplified, inner.x),
+            operator('  mit  '),
+            writeAssignment(inner.x, target),
+        );
+        return { term: solution.term, steps: [step, ...solution.steps] };
     });
+    const [solution] = inside;
+    if (result === null || solution === undefined || theta === undefined) return result;
+    const smooth = smoothTangents(solution, context.nextVariable, theta);
+    if (looksLike(smooth, result.term)) return result;
+    // Die Glättung ändert F auf jedem Teilintervall um eine andere Konstante.
+    const conclusion = 'Stetig fortsetzen: Zwischen den Polen des Tangens ändert sich nur C';
+    return {
+        term: smooth,
+        steps: [...result.steps, ...solved(conclusion, original, x, smooth).steps],
+    };
 }

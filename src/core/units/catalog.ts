@@ -1,6 +1,10 @@
 import { rational, type Rational } from '../exact/rational.ts';
+import { UNIT_CATEGORIES } from './category-table.ts';
 import { dimension, DIMENSIONLESS, type Dimension } from './dimension.ts';
 import { factor, UNITY, type Factor } from './factor.ts';
+
+/** Größen, die das SI als Zahl behandelt und die trotzdem nicht austauschbar sind */
+export type Geometry = 'angle' | 'cycle' | 'solid' | 'turn';
 
 export interface UnitDefinition {
     readonly symbol: string;
@@ -13,6 +17,12 @@ export interface UnitDefinition {
     readonly prefixes: 'binary' | 'none' | 'si';
     /** Gemessen statt festgelegt; der Faktor ist dann nur auf seine Stellen genau. */
     readonly isMeasured: boolean;
+    /** Temperaturdifferenz im Unterschied zur Temperatur */
+    readonly isDifference: boolean;
+    /** Ebener Winkel, Schwingung (Hz), Umdrehung (rpm) oder Raumwinkel (lm = cd·sr) */
+    readonly geometry: Geometry | null;
+    /** Größe, die nur die Dimension mit anderen teilt: Energie- und Äquivalentdosis, Aktivität */
+    readonly quantity: string | null;
 }
 
 // Reihenfolge der Exponenten: Masse, Länge, Zeit, Stromstärke, Temperatur, Stoffmenge, Licht, Daten
@@ -34,7 +44,7 @@ const ENERGY = dimension(1, 2, -2);
 const POWER = dimension(1, 2, -3);
 const CHARGE = dimension(0, 0, 1, 1);
 
-type Options = Partial<Pick<UnitDefinition, 'isMeasured' | 'offset' | 'prefixes'>> & {
+type Options = Partial<Omit<UnitDefinition, 'dimension' | 'factor' | 'name' | 'symbol'>> & {
     /** Weitere Schreibweisen; ab drei Buchstaben ohne Rücksicht auf Groß- und Kleinschreibung */
     readonly aliases?: readonly string[];
 };
@@ -47,7 +57,15 @@ function define(
     name: string,
     size: Dimension,
     value: Factor | string,
-    { aliases = [], offset = null, prefixes = 'none', isMeasured = false }: Options = {},
+    {
+        aliases = [],
+        offset = null,
+        prefixes = 'none',
+        isMeasured = false,
+        isDifference = false,
+        geometry = null,
+        quantity = null,
+    }: Options = {},
 ): void {
     const definition: UnitDefinition = {
         symbol,
@@ -57,6 +75,9 @@ function define(
         offset,
         prefixes,
         isMeasured,
+        isDifference,
+        geometry,
+        quantity,
     };
     definitions.set(symbol, definition);
     for (const alias of [name, ...aliases]) {
@@ -66,6 +87,9 @@ function define(
 }
 
 const SI = { prefixes: 'si' } as const;
+const DIFFERENCE = { isDifference: true } as const;
+const ANGLE = { geometry: 'angle' } as const;
+const SOLID = { ...SI, geometry: 'solid' } as const;
 
 // --- Länge, Fläche, Volumen ---
 define('m', 'Meter', LENGTH, '1', SI);
@@ -75,7 +99,7 @@ define('ft', 'Fuß', LENGTH, '0.3048', { aliases: ['fuss', 'foot', 'feet', "'"] 
 define('yd', 'Yard', LENGTH, '0.9144', { aliases: ['yards'] });
 define('mi', 'Meile', LENGTH, '1609.344', { aliases: ['meilen', 'mile', 'miles'] });
 define('nmi', 'Seemeile', LENGTH, '1852', { aliases: ['sm', 'seemeilen'] });
-define('Å', 'Ångström', LENGTH, '1e-10', { aliases: ['Å', 'angstrom'] });
+define('Å', 'Ångström', LENGTH, '1e-10', { aliases: ['angstrom'] });
 define('au', 'Astronomische Einheit', LENGTH, '149597870700', { aliases: ['AE', 'AU'] });
 define('ly', 'Lichtjahr', LENGTH, '9460730472580800', { aliases: ['Lj', 'lichtjahre'] });
 // Aus dieser Entfernung erscheint eine Astronomische Einheit unter einer Bogensekunde.
@@ -118,11 +142,14 @@ define('h', 'Stunde', TIME, '3600', { aliases: ['stunden', 'std'] });
 define('d', 'Tag', TIME, '86400', { aliases: ['tage'] });
 define('wk', 'Woche', TIME, '604800', { aliases: ['wochen'] });
 define('a', 'Jahr (julianisch)', TIME, '31557600', { aliases: ['jahr', 'jahre', 'yr'] });
-define('Hz', 'Hertz', FREQUENCY, '1', SI);
-define('Bq', 'Becquerel', FREQUENCY, '1', SI);
-define('rpm', 'Umdrehungen je Minute', FREQUENCY, '1/60');
+define('Hz', 'Hertz', FREQUENCY, '1', { ...SI, geometry: 'cycle', quantity: 'Frequenz' });
+define('Bq', 'Becquerel', FREQUENCY, '1', { ...SI, quantity: 'Aktivität' });
+define('rpm', 'Umdrehungen je Minute', FREQUENCY, '1/60', {
+    geometry: 'turn',
+    quantity: 'Frequenz',
+});
 define('mph', 'Meilen je Stunde', SPEED, '0.44704');
-define('kn', 'Knoten', SPEED, '1852/3600', { aliases: ['kt'] });
+define('kn', 'Knoten', SPEED, '1852/3600');
 define('c', 'Lichtgeschwindigkeit', SPEED, '299792458');
 define('gₙ', 'Normfallbeschleunigung', dimension(0, 1, -2), '9.80665', { aliases: ['g0', 'gn'] });
 
@@ -137,8 +164,8 @@ define('°F', 'Grad Fahrenheit', TEMPERATURE, '5/9', {
     aliases: ['℉', 'fahrenheit', 'degF'],
 });
 define('°R', 'Grad Rankine', TEMPERATURE, '5/9', { aliases: ['rankine'] });
-define('Δ°C', 'Differenz in Grad Celsius', TEMPERATURE, '1');
-define('Δ°F', 'Differenz in Grad Fahrenheit', TEMPERATURE, '5/9');
+define('Δ°C', 'Differenz in Grad Celsius', TEMPERATURE, '1', DIFFERENCE);
+define('Δ°F', 'Differenz in Grad Fahrenheit', TEMPERATURE, '5/9', DIFFERENCE);
 
 // --- Kraft, Druck, Energie, Leistung ---
 define('N', 'Newton', FORCE, '1', SI);
@@ -164,12 +191,19 @@ define('PS', 'Pferdestärke', POWER, '735.49875', { aliases: ['pferdestärken'] 
 define('hp', 'Horsepower', POWER, '745.69987158227022');
 
 // --- Winkel ---
-define('rad', 'Radiant', DIMENSIONLESS, '1', SI);
-define('°', 'Grad', DIMENSIONLESS, factor('1/180', 1), { aliases: ['deg'] });
-define('′', 'Bogenminute', DIMENSIONLESS, factor('1/10800', 1), { aliases: ['arcmin'] });
-define('″', 'Bogensekunde', DIMENSIONLESS, factor('1/648000', 1), { aliases: ['arcsec', '′′'] });
-define('gon', 'Gon', DIMENSIONLESS, factor('1/200', 1));
-define('U', 'Umdrehung', DIMENSIONLESS, factor('2', 1), { aliases: ['turn', 'umdrehungen'] });
+define('rad', 'Radiant', DIMENSIONLESS, '1', { ...SI, ...ANGLE });
+define('°', 'Grad', DIMENSIONLESS, factor('1/180', 1), { ...ANGLE, aliases: ['deg'] });
+define('′', 'Bogenminute', DIMENSIONLESS, factor('1/10800', 1), { ...ANGLE, aliases: ['arcmin'] });
+define('″', 'Bogensekunde', DIMENSIONLESS, factor('1/648000', 1), {
+    ...ANGLE,
+    aliases: ['arcsec'],
+});
+define('gon', 'Gon', DIMENSIONLESS, factor('1/200', 1), ANGLE);
+define('U', 'Umdrehung', DIMENSIONLESS, factor('2', 1), {
+    ...ANGLE,
+    aliases: ['turn', 'umdrehungen'],
+});
+define('sr', 'Steradiant', DIMENSIONLESS, '1', SOLID);
 define('%', 'Prozent', DIMENSIONLESS, '0.01');
 define('‰', 'Promille', DIMENSIONLESS, '0.001');
 define('ppm', 'Millionstel', DIMENSIONLESS, '0.000001');
@@ -179,7 +213,7 @@ define('A', 'Ampere', CURRENT, '1', SI);
 define('C', 'Coulomb', CHARGE, '1', SI);
 define('Ah', 'Amperestunde', CHARGE, '3600', SI);
 define('V', 'Volt', dimension(1, 2, -3, -1), '1', SI);
-define('Ω', 'Ohm', dimension(1, 2, -3, -2), '1', { ...SI, aliases: ['Ω'] });
+define('Ω', 'Ohm', dimension(1, 2, -3, -2), '1', SI);
 define('S', 'Siemens', dimension(-1, -2, 3, 2), '1', SI);
 define('F', 'Farad', dimension(-1, -2, 4, 2), '1', SI);
 define('H', 'Henry', dimension(1, 2, -2, -2), '1', SI);
@@ -189,14 +223,17 @@ define('G', 'Gauß', dimension(1, 0, -2, -1), '0.0001', { ...SI, aliases: ['gaus
 define('mol', 'Mol', AMOUNT, '1', SI);
 define('kat', 'Katal', dimension(0, 0, -1, 0, 0, 1), '1', SI);
 define('cd', 'Candela', LUMINOUS, '1', SI);
-define('lm', 'Lumen', LUMINOUS, '1', SI);
-define('lx', 'Lux', dimension(0, -2, 0, 0, 0, 0, 1), '1', SI);
-define('Gy', 'Gray', dimension(0, 2, -2), '1', SI);
-define('Sv', 'Sievert', dimension(0, 2, -2), '1', SI);
+define('lm', 'Lumen', LUMINOUS, '1', SOLID);
+define('lx', 'Lux', dimension(0, -2, 0, 0, 0, 0, 1), '1', SOLID);
+define('Gy', 'Gray', dimension(0, 2, -2), '1', { ...SI, quantity: 'Energiedosis' });
+define('Sv', 'Sievert', dimension(0, 2, -2), '1', { ...SI, quantity: 'Äquivalentdosis' });
 
 // --- Daten ---
 define('bit', 'Bit', DATA, '1', { prefixes: 'binary', aliases: ['bits', 'b'] });
 define('B', 'Byte', DATA, '8', { prefixes: 'binary', aliases: ['bytes'] });
+
+/** Alle Einheiten ohne Vorsatz, jede einmal */
+export const UNITS: readonly UnitDefinition[] = [...new Set(definitions.values())];
 
 // --- Vorsätze ---
 
@@ -211,7 +248,8 @@ const decimal = (symbol: string, name: string, exponent: number): Prefix => ({
     name,
     factor: factor(`1e${exponent}`),
 });
-const SI_PREFIXES: readonly Prefix[] = [
+/** Bit und Byte haben nur Vielfache: Wer mbit schreibt, meint Mbit und nicht Tausendstel. */
+const LARGE_PREFIXES: readonly Prefix[] = [
     decimal('Q', 'Quetta', 30),
     decimal('R', 'Ronna', 27),
     decimal('Y', 'Yotta', 24),
@@ -222,6 +260,9 @@ const SI_PREFIXES: readonly Prefix[] = [
     decimal('G', 'Giga', 9),
     decimal('M', 'Mega', 6),
     decimal('k', 'Kilo', 3),
+];
+const SI_PREFIXES: readonly Prefix[] = [
+    ...LARGE_PREFIXES,
     decimal('h', 'Hekto', 2),
     decimal('da', 'Deka', 1),
     decimal('d', 'Dezi', -1),
@@ -247,6 +288,8 @@ const BINARY_PREFIXES: readonly Prefix[] = (
         ['Ei', 'Exbi'],
         ['Zi', 'Zebi'],
         ['Yi', 'Yobi'],
+        ['Ri', 'Robi'],
+        ['Qi', 'Quebi'],
     ] as const
 ).map(([symbol, name], index) => ({
     symbol,
@@ -259,6 +302,23 @@ const NO_PREFIX: Prefix = { symbol: '', name: '', factor: UNITY };
 export interface PrefixedUnit {
     readonly prefix: Prefix;
     readonly unit: UnitDefinition;
+    /** Schreibweise, die `findUnit` wieder als dieselbe Einheit liest */
+    readonly symbol: string;
+}
+
+const prefixesOf = ({ prefixes }: UnitDefinition): readonly Prefix[] => {
+    if (prefixes === 'none') return [];
+    return prefixes === 'binary' ? [...BINARY_PREFIXES, ...LARGE_PREFIXES] : SI_PREFIXES;
+};
+
+const findPlain = (source: string): UnitDefinition | undefined =>
+    definitions.get(source) ?? names.get(source.toLowerCase());
+
+/** Eine Zentitonne behält ihren Namen, denn ct ist das Karat. */
+function attachPrefix(prefix: Prefix, unit: UnitDefinition): PrefixedUnit {
+    const short = prefix.symbol + unit.symbol;
+    const isTaken = prefix !== NO_PREFIX && findPlain(short) !== undefined;
+    return { prefix, unit, symbol: isTaken ? prefix.name + unit.name.toLowerCase() : short };
 }
 
 /** Tastaturschreibweisen des Vorsatzes Mikro: griechisches My und `u` */
@@ -273,28 +333,115 @@ function readPrefix(source: string, prefix: Prefix): string | null {
  * nicht Milli-Zoll, `Pa` das Pascal und nicht das Peta-Jahr.
  */
 export function findUnit(source: string): PrefixedUnit | null {
-    const direct = definitions.get(source) ?? names.get(source.toLowerCase());
-    if (direct !== undefined) return { prefix: NO_PREFIX, unit: direct };
+    const direct = findPlain(source);
+    if (direct !== undefined) return attachPrefix(NO_PREFIX, direct);
+    const name = source.toLowerCase();
     for (const prefix of [...BINARY_PREFIXES, ...SI_PREFIXES]) {
         const rest = readPrefix(source, prefix);
-        const unit = rest === null ? undefined : definitions.get(rest);
-        if (unit === undefined || unit.prefixes === 'none') continue;
-        if (BINARY_PREFIXES.includes(prefix) && unit.prefixes !== 'binary') continue;
-        return { prefix, unit };
+        // „Kilometer“ steht so in der Auswahl und muss deshalb auch lesbar sein.
+        const prefixName = prefix.name.toLowerCase();
+        const unit =
+            (rest === null ? undefined : definitions.get(rest)) ??
+            (name.startsWith(prefixName) ? names.get(name.slice(prefixName.length)) : undefined);
+        if (unit !== undefined && prefixesOf(unit).includes(prefix)) {
+            return attachPrefix(prefix, unit);
+        }
     }
     return null;
 }
 
-/** Bekannte Schreibweise, die sich nur in Groß- und Kleinschreibung unterscheidet */
-export function suggestUnit(source: string): string | null {
-    const wanted = source.toLowerCase();
-    for (const { symbol, prefixes } of definitions.values()) {
-        const candidates = [symbol];
-        if (prefixes !== 'none') {
-            candidates.push(...SI_PREFIXES.map((prefix) => `${prefix.symbol}${symbol}`));
-        }
-        const match = candidates.find((candidate) => candidate.toLowerCase() === wanted);
-        if (match !== undefined) return match;
+/** Produkte, die ohne Malzeichen üblich sind; ein Vorsatz gehört zur ersten Einheit: kNm, mAs. */
+const PRODUCTS = [
+    ['N', 'm'],
+    ['N', 'cm'],
+    ['N', 'mm'],
+    ['kp', 'm'],
+    ['A', 's'],
+    ['V', 's'],
+    ['V', 'A'],
+    ['W', 's'],
+] as const;
+
+const nameOf = ({ prefix, unit }: PrefixedUnit): string => (prefix.name + unit.name).toLowerCase();
+
+/** `kNm` oder „Kilonewtonmeter“ */
+function findProduct(source: string): readonly [PrefixedUnit, PrefixedUnit] | null {
+    const name = source.toLowerCase();
+    for (const [first, second] of PRODUCTS) {
+        const [head, right] = [findUnit(first), findUnit(second)];
+        if (head === null || right === null) continue;
+        const isNamed = name.endsWith(nameOf(head) + nameOf(right));
+        if (!isNamed && !source.endsWith(first + second)) continue;
+        const left = findUnit(source.slice(0, -(isNamed ? nameOf(right) : second).length));
+        if (left?.unit === head.unit) return [left, right];
     }
     return null;
+}
+
+/** „Quadratmeter“ und „Kubikzoll“: Name einer Einheit mit ihrem Exponenten */
+function findPower(source: string): readonly [unit: PrefixedUnit, exponent: number] | null {
+    const [, square, cube] = /^(?:quadrat(\p{L}{3,})|kubik(\p{L}{3,}))$/iu.exec(source) ?? [];
+    const unit = findUnit(square ?? cube ?? '');
+    return unit === null ? null : [unit, square === undefined ? 3 : 2];
+}
+
+/** Einheiten mit ihren Exponenten hinter einem einzelnen Wort: `km`, `Nm` oder „Quadratmeter“ */
+export function findUnits(
+    source: string,
+): readonly (readonly [unit: PrefixedUnit, exponent: number])[] | null {
+    const single = findUnit(source);
+    if (single !== null) return [[single, 1]];
+    const power = findPower(source);
+    if (power !== null) return [power];
+    return findProduct(source)?.map((unit) => [unit, 1] as const) ?? null;
+}
+
+/** Namen aus mehreren Wörtern oder mit Zusatz und die Einheit dazu */
+const LONG_NAMES: readonly (readonly [name: string, unit: string])[] = [
+    ...UNITS.map(({ name, symbol }) => [name, symbol] as const),
+    ...UNIT_CATEGORIES.flatMap(({ units }) => units.map(({ name, unit }) => [name, unit] as const)),
+].filter(([name]) => !/^\p{L}+$/u.test(name));
+
+/**
+ * Dieselben Namen klein geschrieben: „kilometer je stunde“, „gallone (uk)“. Sie stehen so in der
+ * Auswahl und müssen deshalb auch lesbar sein.
+ */
+export const PHRASES: ReadonlyMap<string, string> = new Map(
+    LONG_NAMES.map(([name, unit]) => [name.toLowerCase(), unit]),
+);
+
+const LISTED: ReadonlySet<string> = new Set(
+    UNIT_CATEGORIES.flatMap(({ units }) => units.map(({ unit }) => unit)),
+);
+
+/** Alle Schreibweisen mit und ohne Vorsatz, geordnet nach ihrer Kleinschreibung */
+const SPELLINGS: ReadonlyMap<string, readonly string[]> = UNITS.flatMap((unit) =>
+    [NO_PREFIX, ...prefixesOf(unit)].map((prefix) => attachPrefix(prefix, unit).symbol),
+).reduce((groups, symbol) => {
+    const key = symbol.toLowerCase();
+    return groups.set(key, [...(groups.get(key) ?? []), symbol]);
+}, new Map<string, string[]>());
+
+/**
+ * Bekannte Schreibweisen, die sich nur in Groß- und Kleinschreibung unterscheiden. Gebräuchliche
+ * Einheiten gehen vor: Hinter MM steckt eher mm als Mm.
+ */
+export function findSimilar(source: string): readonly string[] {
+    const matches = SPELLINGS.get(source.toLowerCase()) ?? [];
+    const changes = (candidate: string): number =>
+        Array.from(candidate).filter((letter, index) => letter !== source.charAt(index)).length;
+    const rank = (candidate: string): number =>
+        changes(candidate) + (LISTED.has(candidate) ? 0 : source.length);
+    return matches.toSorted((a, b) => rank(a) - rank(b));
+}
+
+/** Vorschlag zu einer unbekannten Schreibweise, etwa `km` zu KM */
+export function suggestUnit(source: string): string | null {
+    const [best = null] = findSimilar(source);
+    // b ist das Bit, gemeint ist oft das Byte: Ein einzelner Vorschlag läge leicht um 8 daneben.
+    const isByte = best?.endsWith('B') === true && source.endsWith('b');
+    if (isByte) return `${best.slice(0, -1)}bit oder ${best}`;
+    // Ein Esslöffel ist je nach Land verschieden groß; die Auswahl kennt den aus den USA.
+    const start = `${source.toLowerCase()} (`;
+    return best ?? LONG_NAMES.find(([name]) => name.toLowerCase().startsWith(start))?.[0] ?? null;
 }

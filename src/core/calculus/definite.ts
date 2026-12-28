@@ -1,39 +1,72 @@
 import { CalculatorError } from '../errors.ts';
-import { convergenceAt, limitOf, type Limit, type Location } from './asymptotics.ts';
-import { encloseConstant, encloseIntegral, type Range } from './enclosure.ts';
-import { condenseLogarithms } from './logarithms.ts';
-import { toFunction, valueOf } from './numeric.ts';
-import type { Bound } from './parse.ts';
+import { SMALLEST_NORMAL } from '../exact/rational.ts';
+import { convergenceAt } from './asymptotics.ts';
+import { areaOf, type Area } from './definite/area.ts';
+import { examine, type ImproperPoint, type Verdict } from './definite/convergence.ts';
 import {
-    addEstimates,
-    integrateFromZero,
-    integrateToInfinity,
-    type Estimate,
-} from './quadrature.ts';
+    countWaves,
+    estimateImproper,
+    estimatePrincipalValue,
+    estimateProper,
+    kinksOf,
+} from './definite/estimate.ts';
+import { attempt, evaluate, limitAt, type Evaluation } from './definite/evaluation.ts';
+import {
+    comparePositions,
+    locationOf,
+    splitAt,
+    toPosition,
+    type Piece,
+    type Position,
+} from './definite/pieces.ts';
+import { losesDigits, shiftTo, writtenForValues } from './definite/shift.ts';
+import { encloseConstant, encloseIntegral, type EnclosureResult, type Range } from './enclosure.ts';
+import type { Bound } from './parse.ts';
+import { certainSign, isUndefined, undecidable } from './precise.ts';
+import type { Estimate } from './quadrature.ts';
+import { rangeOver } from './range.ts';
 import { simplify } from './simplify.ts';
-import { call, negate, ONE, product, replace, subtract, sum, X, ZERO, type Term } from './term.ts';
-import { singularPointsIn, TooManyZeros, zerosIn, type Interval, type Zero } from './zeros.ts';
+import {
+    constantValue,
+    equals,
+    isNegative,
+    negate,
+    product,
+    replace,
+    subtermsOf,
+    subtract,
+    sum,
+    X,
+    ZERO,
+    type Term,
+} from './term.ts';
+import { fromTerm, recognize } from './value.ts';
+import { searchGaps, TooManyZeros, type Interval, type ZeroSearch } from './zeros.ts';
 
-/** Kritische Stelle eines uneigentlichen Integrals */
-export interface ImproperPoint {
-    readonly location: Location;
-    /** Führende Ordnung des Integranden, aus der die Konvergenz folgt */
-    readonly leading: Term | null;
-}
+export type { Area } from './definite/area.ts';
+export type { ImproperPoint } from './definite/convergence.ts';
 
 export interface DefiniteValue {
     readonly type: 'value';
     /** Geschlossener Ausdruck; `null`, wenn nur ein Zahlenwert bekannt ist */
     readonly exact: Term | null;
+    /** ±Infinity, wenn der exakte Wert zu groß für eine Gleitkommazahl ist */
     readonly value: number;
     /** Bewiesene Einschließung; nur für eigentliche Integrale */
     readonly enclosure: Range | null;
-    /** Geschätzter Fehler, falls es weder einen exakten Wert noch eine Einschließung gibt */
+    /** Geschätzter Fehler, falls der Wert aus einer Quadratur stammt */
     readonly error: number | null;
+    /**
+     * Ob eine zweite Rechnung den exakten Wert bestätigt. Bei Werten über 10³⁰⁸ und bei manchen
+     * Schwingungen belegt ihn allein die Stammfunktion.
+     */
+    readonly isConfirmed: boolean;
+    /** Sprungstellen der Stammfunktion, an denen der Hauptsatz das Intervall teilt */
+    readonly jumps: readonly Term[];
     /** Stellen, an denen das Integral uneigentlich ist, dort aber konvergiert */
     readonly improper: readonly ImproperPoint[];
     /** Inhalt der Fläche zwischen Graph und x-Achse, falls er vom Integral abweicht */
-    readonly area: number | null;
+    readonly area: Area | null;
 }
 
 export interface Divergence {
@@ -44,376 +77,376 @@ export interface Divergence {
     readonly principalValue: Term | null;
 }
 
+/** Das Integral existiert, sein Wert ist aber nicht genau genug bekannt. */
+export interface Imprecise {
+    readonly type: 'imprecise';
+    readonly improper: readonly ImproperPoint[];
+    /** Bewiesene Einschließung; nur für eigentliche Integrale */
+    readonly enclosure: Range | null;
+}
+
 export type DefiniteResult =
     | DefiniteValue
     | Divergence
+    | Imprecise
     | { readonly type: 'undefined'; readonly at: number }
     | { readonly type: 'undecided' };
 
 /** Bei mehr Polen wird kein Hauptwert mehr bestimmt. */
 const MAX_POLES = 6;
+
+/** Schmalere Einschließungen belegen einen exakten Wert auch ohne Quadratur. */
+const TIGHT = 1e-6;
+/** So schmal belegen sie ihn noch, wenn die Quadratur nicht widerspricht. */
+const CONVINCING = 1e-3;
 /** Zulässige Abweichung zwischen exaktem Wert und unabhängiger numerischer Rechnung */
 const AGREEMENT = 1e-7;
+/** Relativ zum Wert: Mit diesem Fehler stimmen alle angezeigten Ziffern. */
+const SHARP = 5e-13;
+/** Genauer als bis auf diesen Fehler rechnet auch die Quadratur nicht. */
+const FINEST = 1e-13;
+/** Ein Wert unterhalb dieses Fehlers darf als null gelten. */
+const NEGLIGIBLE = 1e-9;
+/** Relativ zum Wert: Mit einem größeren Fehler stünde nicht einmal die erste Ziffer fest. */
+const ROUGH = 0.1;
+/** Relativ zu ihrer Größe: Bei dichter liegenden Grenzen verfälscht schon deren Rundung den Wert. */
+const NARROW = 1e-2;
 
-interface Position {
-    readonly value: number;
-    /** `null` für ±∞ und für nur numerisch bekannte Stellen */
-    readonly exact: Term | null;
+/** Zwei Schreibweisen desselben Integranden */
+interface Integrand {
+    /** Für Nullstellen, Pole und exakte Werte */
+    readonly term: Term;
+    /** Für Zahlenwerte; bei großen Winkeln und neben ±1 behalten sie nur so alle Ziffern. */
+    readonly numeric: Term;
 }
 
-function toPosition(bound: Bound): Position {
-    if (bound === '∞') return { value: Infinity, exact: null };
-    if (bound === '-∞') return { value: -Infinity, exact: null };
-    return { value: valueOf(bound), exact: bound };
-}
-
-function locationOf({ value, exact }: Position, side: 'above' | 'below'): Location | null {
-    if (value === Infinity) return { type: 'infinity', sign: 1 };
-    if (value === -Infinity) return { type: 'infinity', sign: -1 };
-    return exact === null ? null : { type: 'point', point: exact, side };
-}
-
-/** Ob eine Funktion an der Stelle glatt ist, weil dort keiner ihrer kritischen Punkte liegt */
-function isRegularAt({ value }: Position, points: readonly Zero[]): boolean {
-    if (!Number.isFinite(value)) return false;
-    const margin = 1e-9 * Math.max(1, Math.abs(value));
-    return points.every((point) => Math.abs(point.value - value) > margin);
-}
-
-/** Teilintervall zwischen zwei benachbarten kritischen Stellen */
-interface Piece {
-    readonly from: Position;
-    readonly to: Position;
-}
-
-/** Zerlegt das Intervall an den inneren Stellen. */
-function splitAt(from: Position, to: Position, points: readonly Zero[]): Piece[] {
-    const isBetween = ({ value }: Zero): boolean => {
-        const margin = 1e-9 * Math.max(1, Math.abs(value));
-        return value > from.value + margin && value < to.value - margin;
-    };
-    const stops = [from, ...points.filter(isBetween), to];
-    return stops.slice(1).map((stop, index) => ({ from: stops[index] ?? from, to: stop }));
-}
-
-/** Eine Stelle im Inneren des Teilintervalls */
-function sampleInside({ from, to }: Piece, share: number): number {
-    if (from.value === -Infinity) return to.value === Infinity ? share - 0.5 : to.value - 1 / share;
-    if (to.value === Infinity) return from.value + 1 / share;
-    return from.value + share * (to.value - from.value);
-}
-
-// --- Exakter Wert --------------------------------------------------------------------------------
-
-function limitAt(
-    antiderivative: Term,
-    position: Position,
-    side: 'above' | 'below',
-    points: readonly Zero[],
-): Limit {
-    // An glatten Stellen ist der Grenzwert der Funktionswert.
-    if (position.exact !== null && isRegularAt(position, points)) {
-        return { type: 'finite', value: replace(antiderivative, X, position.exact) };
-    }
-    const location = locationOf(position, side);
-    return location === null ? { type: 'unknown' } : limitOf(antiderivative, location);
-}
-
-/** Σ F(rechts) − F(links) über alle Stücke, in denen F stetig ist */
-function evaluatePieces(
+/** Cauchy-Hauptwert, sofern eine symmetrische Quadratur ihn bestätigt */
+function principalValue(
+    integrand: Term,
     antiderivative: Term,
     pieces: readonly Piece[],
-    points: readonly Zero[],
-): Term | null {
-    const terms: Term[] = [];
-    for (const { from, to } of pieces) {
-        const upper = limitAt(antiderivative, to, 'below', points);
-        const lower = limitAt(antiderivative, from, 'above', points);
-        if (upper.type !== 'finite' || lower.type !== 'finite') return null;
-        terms.push(upper.value, negate(lower.value));
-    }
-    return simplify(condenseLogarithms(simplify(sum(...terms))));
-}
-
-/** Hauptsatz der Differential- und Integralrechnung, auch über Sprungstellen von F hinweg */
-function evaluateExactly(
-    antiderivative: Term,
-    from: Position,
-    to: Position,
-    points: readonly Zero[],
-): Term | null {
-    try {
-        const interval: Interval = { from: from.value, to: to.value };
-        const breaks = [...points, ...singularPointsIn(antiderivative, interval)];
-        const sorted = breaks.sort((a, b) => a.value - b.value);
-        return evaluatePieces(antiderivative, splitAt(from, to, sorted), sorted);
-    } catch (error) {
-        if (error instanceof TooManyZeros || error instanceof CalculatorError) return null;
-        throw error;
-    }
-}
-
-// --- Numerischer Wert ----------------------------------------------------------------------------
-
-/** Integral über ein Stück; jeder Rand wird in den Nullpunkt verschoben, das vermeidet Auslöschung. */
-function estimatePiece(integrand: Term, { from, to }: Piece): Estimate {
-    const shift = ({ value, exact }: Position, direction: Term): ((t: number) => number) => {
-        if (exact !== null) {
-            return toFunction(replace(integrand, X, sum(exact, product(direction, X))));
-        }
-        const f = toFunction(integrand);
-        const sign = direction === ONE ? 1 : -1;
-        return (t) => f(value + sign * t);
-    };
-    const minus = negate(ONE);
-    if (from.value === -Infinity && to.value === Infinity) {
-        const center: Position = { value: 0, exact: ZERO };
-        return addEstimates(
-            integrateToInfinity(shift(center, ONE)),
-            integrateToInfinity(shift(center, minus)),
-        );
-    }
-    if (to.value === Infinity) return integrateToInfinity(shift(from, ONE));
-    if (from.value === -Infinity) return integrateToInfinity(shift(to, minus));
-    const half = 0.5 * (to.value - from.value);
-    return addEstimates(
-        integrateFromZero(shift(from, ONE), half, from.value),
-        integrateFromZero(shift(to, minus), half, to.value),
-    );
-}
-
-// --- Konvergenz ----------------------------------------------------------------------------------
-
-type Verdict =
-    | { readonly type: 'converges'; readonly points: readonly ImproperPoint[] }
-    | {
-          readonly type: 'diverges';
-          readonly point: ImproperPoint;
-          readonly signs: readonly (-1 | 1)[];
-          readonly points: readonly Position[];
-          /** Ob alle Pole untersucht wurden; nur dann gibt es einen Hauptwert. */
-          readonly isComplete: boolean;
-      }
-    | { readonly type: 'undefined'; readonly at: number }
-    | { readonly type: 'unknown'; readonly points: readonly ImproperPoint[] };
-
-/** Ob der Integrand an der Stelle selbst endlich ist, das Integral dort also eigentlich */
-function isBoundedAt(integrand: Term, location: Location): boolean {
-    return location.type === 'point' && limitOf(integrand, location).type === 'finite';
-}
-
-interface DivergentEnd {
-    readonly point: ImproperPoint;
-    readonly sign: -1 | 1;
-    readonly at: Position;
-}
-
-function describeDivergence(ends: readonly DivergentEnd[], isComplete: boolean): Verdict {
-    const [first] = ends;
-    if (first === undefined) return { type: 'unknown', points: [] };
-    return {
-        type: 'diverges',
-        point: first.point,
-        signs: ends.map(({ sign }) => sign),
-        points: ends.map(({ at }) => at),
-        isComplete,
-    };
-}
-
-/** Untersucht beide Ränder jedes Stücks mit dem Grenzwertkriterium. */
-function examine(integrand: Term, pieces: readonly Piece[], singular: readonly Zero[]): Verdict {
-    const f = toFunction(integrand);
-    const points: ImproperPoint[] = [];
-    const divergent: DivergentEnd[] = [];
-    let isUnknown = false;
-    for (const piece of pieces) {
-        const samples = [0.21, 0.5, 0.83].map((share) => sampleInside(piece, share));
-        const missing = samples.find((x) => Number.isNaN(f(x)));
-        if (missing !== undefined) return { type: 'undefined', at: missing };
-        for (const [position, side] of [
-            [piece.from, 'above'],
-            [piece.to, 'below'],
-        ] as const) {
-            if (isRegularAt(position, singular)) continue;
-            const location = locationOf(position, side);
-            if (location === null) {
-                isUnknown = true;
-                continue;
-            }
-            const verdict = convergenceAt(integrand, location);
-            if (verdict.type === 'undefined') return { type: 'undefined', at: position.value };
-            if (verdict.type === 'unknown') {
-                if (!isBoundedAt(integrand, location)) {
-                    isUnknown = true;
-                    points.push({ location, leading: null });
-                }
-            } else if (verdict.type === 'diverges') {
-                divergent.push({
-                    point: { location, leading: verdict.leading },
-                    sign: verdict.sign,
-                    at: position,
-                });
-                // Bei vielen Polen steht das Urteil fest, sobald beide Vorzeichen vorkommen.
-                const isMixed = new Set(divergent.map(({ sign }) => sign)).size > 1;
-                if (isMixed && pieces.length > MAX_POLES) {
-                    return describeDivergence(divergent, false);
-                }
-            } else if (!isBoundedAt(integrand, location)) {
-                points.push({ location, leading: verdict.leading });
-            }
-        }
-    }
-    if (divergent.length > 0) return describeDivergence(divergent, true);
-    return { type: isUnknown ? 'unknown' : 'converges', points };
-}
-
-/**
- * Cauchy-Hauptwert für Pole im Inneren: Grenzwert von F(p − ε) − F(p + ε), falls sich die
- * unbeschränkten Teile beider Seiten aufheben.
- */
-function principalValue(
-    antiderivative: Term | null,
-    from: Position,
-    to: Position,
+    singular: readonly Position[],
     poles: readonly Position[],
 ): Term | null {
-    const inner = [...new Map(poles.map((pole) => [pole.value, pole])).values()];
-    const isInner = inner.every(({ value }) => value > from.value && value < to.value);
-    if (antiderivative === null || !isInner || inner.length > MAX_POLES) return null;
-    const points = singularPointsIn(antiderivative, { from: from.value, to: to.value });
-    const upper = limitAt(antiderivative, to, 'below', points);
-    const lower = limitAt(antiderivative, from, 'above', points);
-    if (upper.type !== 'finite' || lower.type !== 'finite') return null;
-    const terms = [upper.value, negate(lower.value)];
-    for (const { exact } of inner) {
-        if (exact === null) return null;
-        const jump = subtract(
-            replace(antiderivative, X, subtract(exact, X)),
-            replace(antiderivative, X, sum(exact, X)),
-        );
-        const limit = limitOf(jump, { type: 'point', point: ZERO, side: 'above' });
-        if (limit.type !== 'finite') return null;
-        terms.push(limit.value);
+    const [from, to] = [pieces[0]?.from, pieces.at(-1)?.to];
+    if (from === undefined || to === undefined) return null;
+    const isInner = poles.every(
+        (pole) => comparePositions(pole, from) > 0 && comparePositions(pole, to) < 0,
+    );
+    const inner = splitAt(from, to, poles)
+        .slice(1)
+        .map((piece) => piece.from);
+    if (!isInner || inner.length > MAX_POLES) return null;
+    const evaluation = evaluate(antiderivative, from, to, singular, inner);
+    if (evaluation === null) return null;
+    const { value, error, size } = estimatePrincipalValue(integrand, pieces, inner);
+    const tolerance = AGREEMENT * size;
+    const isConfirmed =
+        error <= tolerance && Math.abs(evaluation.value - value) <= tolerance + error;
+    return isConfirmed ? evaluation.exact : null;
+}
+
+// --- Vergleich mit der numerischen Rechnung ------------------------------------------------------
+
+/** Ob die Quadratur den exakten Wert bestätigt */
+function agrees(exact: number, { value, error, size }: Estimate): boolean {
+    // Für |x| − x²/x ist jeder Funktionswert null, einen Maßstab gibt es dann nicht.
+    if (exact === value) return true;
+    const isUsable = error <= CONVINCING * size;
+    return isUsable && Math.abs(exact - value) <= Math.max(10 * error, AGREEMENT * size);
+}
+
+/** Ob ein Wert mit diesem Fehler gezeigt werden darf; `relative` ist der Maßstab am Wert selbst. */
+const isPresentable = ({ value, error, size }: Estimate, relative: number): boolean =>
+    error <= relative * Math.abs(value) || error <= NEGLIGIBLE * size;
+
+/** Die Zahl aus dem Bereich, die einer anderen am nächsten liegt */
+const nearestIn = ({ low, high }: Range, value: number): number =>
+    Math.min(high, Math.max(low, value));
+
+/** Ob die Quadratur dem Wert deutlich widerspricht; eine ungenaue sagt darüber nichts. */
+const contradicts = ({ range }: Evaluation, estimate: Estimate): boolean =>
+    isPresentable(estimate, TIGHT) &&
+    Math.abs(nearestIn(range, estimate.value) - estimate.value) > 1000 * estimate.error;
+
+const withoutExtras = {
+    exact: null,
+    enclosure: null,
+    error: null,
+    isConfirmed: false,
+    jumps: [],
+    improper: [],
+    area: null,
+} as const;
+
+type Enclosed = Extract<EnclosureResult, { type: 'enclosed' }>;
+
+const middleOf = ({ low, high }: Range): number => 0.5 * low + 0.5 * high;
+const radiusOf = ({ low, high }: Range): number => 0.5 * high - 0.5 * low;
+
+/** Ob die Einschließung allein schon alle angezeigten Ziffern liefert */
+const isSharp = ({ range, size }: Enclosed): boolean =>
+    radiusOf(range) <= Math.max(SHARP * Math.abs(middleOf(range)), FINEST * size);
+
+/**
+ * Meistens ist die Einschließung der zerlegten Winkel enger. Bei schnellen Schwingungen reicht der
+ * Aufwand aber oft nur für den kürzeren Term; bewiesen sind beide.
+ */
+function encloseBest(
+    { term, numeric }: Integrand,
+    enclose: (written: Term) => EnclosureResult,
+): EnclosureResult {
+    const split = enclose(numeric);
+    if (equals(term, numeric) || split.type === 'undefined') return split;
+    if (split.type === 'enclosed' && isSharp(split)) return split;
+    const whole = enclose(term);
+    if (split.type !== 'enclosed') return whole;
+    if (whole.type !== 'enclosed') return split;
+    return {
+        type: 'enclosed',
+        range: {
+            low: Math.max(split.range.low, whole.range.low),
+            high: Math.min(split.range.high, whole.range.high),
+        },
+        size: Math.min(split.size, whole.size),
+    };
+}
+
+/** Eigentliches Integral: Die Einschließung ist bewiesen, der exakte Wert muss in ihr liegen. */
+function properValue(
+    integrand: Term,
+    [from, to]: readonly [Position, Position],
+    kinks: readonly Position[],
+    enclosure: Enclosed,
+    evaluation: Evaluation | null,
+): DefiniteValue | Imprecise {
+    const { range, size } = enclosure;
+    const [middle, radius] = [middleOf(range), radiusOf(range)];
+    let estimated: Estimate | null = null;
+    const estimate = (): Estimate => (estimated ??= estimateProper(integrand, from, to, kinks));
+    const shared = { ...withoutExtras, type: 'value', enclosure: range } as const;
+    const unknown = { type: 'imprecise', improper: [], enclosure: range } as const;
+    const numericValue = (): DefiniteValue | null => {
+        const enclosed: Estimate = { value: middle, error: radius, size };
+        const refined = isSharp(enclosure) ? enclosed : estimate();
+        const best = refined.error < radius ? refined : enclosed;
+        if (!isPresentable(best, ROUGH)) {
+            // So nahe bei 0 fehlen Gleitkommazahlen die Stellen; gerundet ist der Wert dort 0.
+            const isVanishing = Math.max(-range.low, range.high) < SMALLEST_NORMAL;
+            return isVanishing ? { ...shared, value: 0 } : null;
+        }
+        const value = roundToZero(nearestIn(range, best.value), best.error);
+        return { ...shared, value, error: best === enclosed ? null : best.error };
+    };
+
+    if (evaluation !== null) {
+        const { exact, value, jumps, isProven } = evaluation;
+        const rounding = 4 * Number.EPSILON * Math.abs(value);
+        const isInside =
+            Math.abs(nearestIn(evaluation.range, middle) - middle) <= radius + rounding;
+        if (isInside) {
+            // Eine breite Einschließung enthält auch falsche Werte; dann zählt die Quadratur mit.
+            const control = radius > TIGHT * size ? estimate() : null;
+            if (control !== null && contradicts(evaluation, control)) return unknown;
+            const isConfirmed =
+                control === null || radius <= CONVINCING * size || agrees(value, control);
+            if (isConfirmed || isProven) {
+                const found: DefiniteValue = { ...shared, exact, value, jumps, isConfirmed };
+                const uncertainty = radiusOf(evaluation.range);
+                const numeric = uncertainty > 0 ? numericValue() : null;
+                const isFiner = numeric !== null && (numeric.error ?? radius) < uncertainty;
+                return isFiner ? { ...found, value: numeric.value, error: numeric.error } : found;
+            }
+        }
     }
-    return simplify(condenseLogarithms(simplify(sum(...terms))));
+    return numericValue() ?? unknown;
+}
+
+/** Von einem Wert, der kleiner ist als sein Fehler, steht keine Ziffer fest. */
+const roundToZero = (value: number, error: number): number =>
+    Math.abs(value) <= error ? 0 : value;
+
+function improperValue(
+    integrand: Term,
+    pieces: readonly Piece[],
+    improper: readonly ImproperPoint[],
+    isConvergent: boolean,
+    evaluation: Evaluation | null,
+): DefiniteResult {
+    if (evaluation === null && !isConvergent) return { type: 'undecided' };
+    const estimate = estimateImproper(integrand, pieces);
+    const isRefuted = evaluation !== null && estimate !== null && contradicts(evaluation, estimate);
+    if (evaluation !== null && !isRefuted) {
+        const { exact, value, jumps, isProven } = evaluation;
+        const isConfirmed = estimate !== null && agrees(value, estimate);
+        if (isConfirmed || isProven) {
+            return { ...withoutExtras, type: 'value', exact, value, jumps, improper, isConfirmed };
+        }
+    }
+    if (estimate === null) {
+        throw new CalculatorError('overflow', 'Funktionswerte zu groß für die Integration');
+    }
+    if (!isConvergent) return { type: 'undecided' };
+    // Bei einem Widerspruch steht nicht fest, welche der beiden Rechnungen irrt.
+    if (isRefuted || !isPresentable(estimate, TIGHT)) {
+        return { type: 'imprecise', improper, enclosure: null };
+    }
+    const { error } = estimate;
+    const value = roundToZero(estimate.value, error);
+    return { ...withoutExtras, type: 'value', value, error, improper };
 }
 
 // --- Zusammenführung -----------------------------------------------------------------------------
 
-function areaOf(integrand: Term, a: Term, b: Term, interval: Interval): number | null {
-    let changesSign = false;
-    try {
-        const f = toFunction(integrand);
-        const zeros = zerosIn(integrand, interval).map(({ value }) => value);
-        const stops = [interval.from, ...zeros, interval.to];
-        const signs = stops
-            .slice(1)
-            .map((stop, index) => Math.sign(f(0.5 * (stop + (stops[index] ?? stop)))))
-            .filter((sign) => Math.abs(sign) === 1);
-        changesSign = new Set(signs).size > 1;
-    } catch (error) {
-        if (!(error instanceof TooManyZeros)) throw error;
-    }
-    if (!changesSign) return null;
-    const result = encloseIntegral(call('abs', integrand), a, b);
-    return result.type === 'enclosed' ? 0.5 * (result.range.low + result.range.high) : null;
+function divergenceOf(
+    integrand: Term,
+    antiderivative: Term | null,
+    pieces: readonly Piece[],
+    points: readonly Position[],
+    { point, sign, poles, open }: Extract<Verdict, { type: 'diverges' }>,
+): Divergence {
+    // Ein offener Rand könnte in die Gegenrichtung gehen, und ∞ − ∞ hat keinen Wert. Hat die
+    // Stammfunktion dort aber einen Grenzwert, konvergiert das Integral an diesem Rand.
+    const isSettled = open?.every(({ position, side }) => {
+        const limit = attempt(
+            () => antiderivative && limitAt(antiderivative, position, side, points),
+        );
+        return limit?.type === 'finite';
+    });
+    return {
+        type: 'divergent',
+        point,
+        sign: isSettled === true ? sign : null,
+        principalValue:
+            antiderivative === null || isSettled !== true
+                ? null
+                : principalValue(integrand, antiderivative, pieces, points, poles),
+    };
 }
 
-function agrees(exact: number, numeric: number, scale: number): boolean {
-    return Math.abs(exact - numeric) <= AGREEMENT * Math.max(1e-6, scale, Math.abs(numeric));
+/**
+ * Nimmt die Fläche ins Ergebnis auf. |∫ f| kann nicht größer sein als ∫ |f|; ist es doch so, hat
+ * eine Quadratur eine schmale Stelle übersehen. Einem nur geschätzten Wert ist dann nicht zu
+ * trauen, denn die Fläche ist an jedem Vorzeichenwechsel geteilt. Steht der Wert dagegen fest, irrt
+ * die Fläche.
+ */
+function compareWithArea(result: DefiniteValue, area: Area | null): DefiniteValue | Imprecise {
+    const { value, error, improper, enclosure } = result;
+    const uncertainty = error ?? 4 * Number.EPSILON * Math.abs(value);
+    const isPossible = area === null || Math.abs(value) - uncertainty <= area.value + area.error;
+    if (isPossible) return { ...result, area };
+    return error === null ? result : { type: 'imprecise', improper, enclosure };
+}
+
+/** Lücken des Integranden; `null`, wenn es zu viele sind oder in einem unbeschränkten Bereich offen */
+function gapsBetween(integrand: Term, from: Position, to: Position): ZeroSearch | null {
+    try {
+        const search = searchGaps(integrand, { from: from.value, to: to.value });
+        return search.isComplete || Number.isFinite(to.value - from.value) ? search : null;
+    } catch (error) {
+        if (error instanceof TooManyZeros) return null;
+        throw error;
+    }
+}
+
+/** Ob das Integral an einem übersehenen Pol nicht in die Gegenrichtung gehen kann */
+function isBoundedAgainst(integrand: Term, sign: -1 | 1 | null, interval: Interval): boolean {
+    const { low, high } = rangeOver(integrand, interval);
+    return sign === 1 ? low > -Infinity : sign === -1 && high < Infinity;
 }
 
 function integrateForward(
-    integrand: Term,
+    integrand: Integrand,
     from: Position,
     to: Position,
     antiderivative: Term | null,
 ): DefiniteResult {
-    const interval: Interval = { from: from.value, to: to.value };
-    let points: Zero[];
-    try {
-        points = singularPointsIn(integrand, interval);
-    } catch (error) {
-        if (error instanceof TooManyZeros) return { type: 'undecided' };
-        throw error;
-    }
+    const { term, numeric } = integrand;
+    const gaps = gapsBetween(term, from, to);
+    if (gaps === null) return { type: 'undecided' };
+    const points = gaps.zeros.map((point) => sharpen(term, point));
     const pieces = splitAt(from, to, points);
-    const verdict = examine(integrand, pieces, points);
+    const first = examine(term, pieces, points);
+    // Dass 1 + tanh(500x − 1950) bei 0 nicht verschwindet, zeigt oft erst die andere Schreibweise. Wo
+    // Pole fehlen können, bleibt es bei der ersten Antwort.
+    const isOpen = first.type === 'unknown' && gaps.isComplete && !equals(term, numeric);
+    const verdict = isOpen ? examine(numeric, pieces, points) : first;
     if (verdict.type === 'undefined') return verdict;
     if (verdict.type === 'diverges') {
-        const [first] = verdict.signs;
-        const isUniform = verdict.signs.every((sign) => sign === first);
-        return {
-            type: 'divergent',
-            point: verdict.point,
-            sign: isUniform && first !== undefined ? first : null,
-            principalValue: verdict.isComplete
-                ? principalValue(antiderivative, from, to, verdict.points)
-                : null,
-        };
+        if (gaps.isComplete) return divergenceOf(term, antiderivative, pieces, points, verdict);
+        const isUniform = isBoundedAgainst(term, verdict.sign, { from: from.value, to: to.value });
+        const known = isUniform ? verdict : { ...verdict, open: null };
+        return divergenceOf(term, null, pieces, points, known);
     }
 
-    const isProper = verdict.type === 'converges' && verdict.points.length === 0;
-    const exact =
-        antiderivative === null ? null : evaluateExactly(antiderivative, from, to, points);
-    const exactValue = exact === null ? NaN : valueOf(exact);
-
+    const isConvergent = verdict.type === 'converges';
+    const isProper = isConvergent && verdict.points.length === 0;
+    const evaluateBetween = (start: Position, end: Position): Evaluation | null =>
+        antiderivative === null ? null : evaluate(antiderivative, start, end, points);
+    const withArea = (result: DefiniteResult): DefiniteResult => {
+        if (result.type !== 'value' || !isConvergent) return result;
+        // Auch an hebbaren Lücken hat der Integrand keinen Wert, den eine Quadratur treffen dürfte.
+        const isPlain = isProper && pieces.length === 1;
+        const task = { numeric, pieces, isProper: isPlain, evaluate: evaluateBetween };
+        return compareWithArea(result, areaOf(term, task));
+    };
+    const evaluation = evaluateBetween(from, to);
     if (isProper && from.exact !== null && to.exact !== null) {
-        const result = encloseIntegral(integrand, from.exact, to.exact);
-        if (result.type === 'undefined') return { type: 'undefined', at: result.from };
-        if (result.type === 'enclosed') {
-            const { range } = result;
-            const middle = 0.5 * (range.low + range.high);
-            const scale = Math.max(
-                Math.abs(range.low),
-                Math.abs(range.high),
-                range.high - range.low,
-            );
-            const isConfirmed = agrees(exactValue, middle, scale);
-            return {
-                type: 'value',
-                exact: isConfirmed ? exact : null,
-                value: isConfirmed ? exactValue : middle,
-                enclosure: range,
-                error: null,
-                improper: [],
-                area: areaOf(integrand, from.exact, to.exact, interval),
-            };
+        const [a, b] = [from.exact, to.exact];
+        const kinks = kinksOf(term, from, to);
+        const waves = countWaves(numeric, from.value, to.value);
+        const hints = cutsAround(kinks, from, to);
+        const enclosure = encloseBest(integrand, (written) =>
+            encloseIntegral(written, a, b, { hints, waves }),
+        );
+        if (enclosure.type === 'undefined') return { type: 'undefined', at: enclosure.from };
+        if (enclosure.type === 'enclosed') {
+            return withArea(properValue(numeric, [from, to], kinks, enclosure, evaluation));
         }
     }
+    // Einschließen lässt sich nur ein beschränkter Integrand. Ohne diesen Beweis kann zwischen den
+    // Grenzen noch ein Pol liegen, den die Suche nicht gefunden hat.
+    if (!gaps.isComplete) return { type: 'undecided' };
+    return withArea(improperValue(numeric, pieces, verdict.points, isConvergent, evaluation));
+}
 
-    const estimate = addEstimates(...pieces.map((piece) => estimatePiece(integrand, piece)));
-    const isReliable = estimate.error <= 1e-6 * Math.max(1e-3, Math.abs(estimate.value));
-    // Bei schwach konvergenten Schwingungen wie sin(x)/x versagt die Quadratur; dann entscheidet
-    // der Grenzwert der bewiesenen Stammfunktion.
-    const isConfirmed =
-        !Number.isNaN(exactValue) &&
-        (!isReliable || agrees(exactValue, estimate.value, Math.abs(estimate.value)));
-    if (!isConfirmed && (verdict.type === 'unknown' || !isReliable)) return { type: 'undecided' };
-    return {
-        type: 'value',
-        exact: isConfirmed ? exact : null,
-        value: isConfirmed ? exactValue : estimate.value,
-        enclosure: null,
-        error: isConfirmed ? null : estimate.error,
-        improper: verdict.points,
-        area: null,
-    };
+/** Sucht zu einer nur numerisch bekannten Polstelle wie ∛2 den exakten Wert. */
+function sharpen(integrand: Term, point: Position): Position {
+    if (point.exact !== null) return point;
+    for (const part of subtermsOf(integrand)) {
+        if (part.type !== 'power' || part.isConstant || !isNegative(part.exponent)) continue;
+        const found = recognize(part.base, point);
+        if (found.exact !== null) return found;
+    }
+    return point;
+}
+
+/** Schmale Streifen um jeden Knick; links und rechts davon ist der Integrand glatt. */
+function cutsAround(kinks: readonly Position[], from: Position, to: Position): number[] {
+    return kinks.flatMap(({ value }) => {
+        const margin = Math.max(
+            1e-10 * (to.value - from.value),
+            8 * Number.EPSILON * Math.abs(value),
+        );
+        return [value - margin, value + margin];
+    });
 }
 
 /** Rechteck mit der Höhe c */
 function integrateConstant(height: Term, from: Term, to: Term): DefiniteResult {
     const exact = simplify(product(height, subtract(to, from)));
     return {
+        ...withoutExtras,
         type: 'value',
         exact,
-        value: valueOf(exact),
+        value: fromTerm(exact).value,
         enclosure: encloseConstant(exact),
-        error: null,
-        improper: [],
-        area: null,
+        isConfirmed: true,
     };
 }
+
+const reverseRange = (range: Range | null): Range | null =>
+    range === null ? null : { low: -range.high, high: -range.low };
 
 /** Kehrt ein Ergebnis um, wenn die obere Grenze kleiner ist als die untere. */
 function reverse(result: DefiniteResult): DefiniteResult {
@@ -427,14 +460,71 @@ function reverse(result: DefiniteResult): DefiniteResult {
             principalValue: value === null ? null : negate(value),
         };
     }
-    if (result.type !== 'value') return result;
-    const { exact, value, enclosure } = result;
+    if (result.type === 'undefined' || result.type === 'undecided') return result;
+    const enclosure = reverseRange(result.enclosure);
+    if (result.type === 'imprecise') return { ...result, enclosure };
+    const { exact, value, jumps } = result;
     return {
         ...result,
         exact: exact === null ? null : negate(exact),
-        value: -value,
-        enclosure: enclosure === null ? null : { low: -enclosure.high, high: -enclosure.low },
+        value: value === 0 ? 0 : -value,
+        jumps: jumps.toReversed(),
+        enclosure,
     };
+}
+
+/** ∫ₐᵃ f dx = 0, sofern f bei a oder wenigstens daneben integrierbar ist */
+function integrateOverPoint(integrand: Term, position: Position): DefiniteResult {
+    if (position.exact === null) {
+        throw new CalculatorError(
+            'input',
+            'Zwischen gleichen unendlichen Grenzen gibt es kein Integral',
+        );
+    }
+    const isIntegrable = (['above', 'below'] as const).some((side) => {
+        const location = locationOf(position, side);
+        return location !== null && convergenceAt(integrand, location).type === 'converges';
+    });
+    if (!isDefinedAt(integrand, position.exact) && !isIntegrable) {
+        return { type: 'undefined', at: position.value };
+    }
+    return {
+        ...withoutExtras,
+        type: 'value',
+        exact: ZERO,
+        value: 0,
+        enclosure: { low: 0, high: 0 },
+        isConfirmed: true,
+    };
+}
+
+function isDefinedAt(integrand: Term, x: Term): boolean {
+    return attempt(() => (isUndefined(replace(integrand, X, x)) ? null : true)) ?? false;
+}
+
+/**
+ * Mit x = a + t ein Integral von 0 bis b − a; `null`, wenn das nichts bringt oder nicht gelingt. Es
+ * hilft, wenn sich weit weg von null Glieder aufheben oder a und b dicht beieinander liegen.
+ */
+function integrateShifted(
+    integrand: Term,
+    from: Term,
+    to: Term,
+    antiderivative: Term | null,
+): DefiniteValue | null {
+    const [start, end] = [fromTerm(ZERO), fromTerm(simplify(subtract(to, from)))];
+    const [origin, moved] = [Math.abs(constantValue(from)), sum(from, X)];
+    const isNarrow = end.value < NARROW * origin;
+    if (!isNarrow && !losesDigits(integrand, moved, origin, end.value)) return null;
+    const term = shiftTo(integrand, moved, end.value);
+    const result = integrateForward(
+        { term, numeric: writtenForValues(term) },
+        start,
+        end,
+        antiderivative === null ? null : replace(antiderivative, X, moved),
+    );
+    const isPlain = result.type === 'value' && result.improper.length + result.jumps.length === 0;
+    return isPlain ? result : null;
 }
 
 /**
@@ -447,25 +537,22 @@ export function integrateBetween(
     upper: Bound,
     antiderivative: Term | null,
 ): DefiniteResult {
-    const [from, to] = [toPosition(lower), toPosition(upper)];
-    if (Number.isNaN(from.value) || Number.isNaN(to.value)) {
-        throw new CalculatorError('input', 'Integrationsgrenzen sind nicht definiert');
+    const [a, b] = [toPosition(lower), toPosition(upper)];
+    const order = comparePositions(a, b);
+    if (order === 0 && a.exact !== null && b.exact !== null) {
+        if (certainSign(subtract(a.exact, b.exact)) === null) throw undecidable();
     }
-    if (from.value === to.value) {
-        return {
-            type: 'value',
-            exact: ZERO,
-            value: 0,
-            enclosure: { low: 0, high: 0 },
-            error: null,
-            improper: [],
-            area: null,
-        };
+    if (order === 0) return integrateOverPoint(integrand, a);
+    const [from, to] = order < 0 ? [a, b] : [b, a];
+    const orient = (result: DefiniteResult): DefiniteResult =>
+        order < 0 ? result : reverse(result);
+    if (from.exact !== null && to.exact !== null) {
+        if (integrand.isConstant) return orient(integrateConstant(integrand, from.exact, to.exact));
+        if (from.value > 0 || to.value < 0) {
+            const shifted = integrateShifted(integrand, from.exact, to.exact, antiderivative);
+            if (shifted !== null) return orient(shifted);
+        }
     }
-    if (integrand.isConstant && from.exact !== null && to.exact !== null) {
-        return integrateConstant(integrand, from.exact, to.exact);
-    }
-    return from.value < to.value
-        ? integrateForward(integrand, from, to, antiderivative)
-        : reverse(integrateForward(integrand, to, from, antiderivative));
+    const unchanged = { term: integrand, numeric: writtenForValues(integrand) };
+    return orient(integrateForward(unchanged, from, to, antiderivative));
 }

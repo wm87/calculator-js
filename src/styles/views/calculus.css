@@ -18,6 +18,8 @@
             'Cambria Math', 'STIX Two Math', 'Latin Modern Math', 'Noto Sans Math', math, serif;
         font-size: 1.12em;
         line-height: normal;
+        /* Browser brechen Formelsatz nicht um: Was hinter einer Umbruchstelle stünde, fehlte ganz. */
+        overflow-wrap: normal;
     }
 
     & .is-bounded {
@@ -27,6 +29,14 @@
     &.is-result {
         font-size: 1.08rem;
     }
+}
+
+/*
+ * Wo Formeln umbrechen, stießen Brüche und Hochzahlen der Zeilen sonst aneinander. Einzeilige Köpfe
+ * und Vorschauen in anderen Modi behalten ihre Höhe.
+ */
+:is(.formula.is-result, .report-facts .formula, .report-steps .formula) math {
+    margin-block: 0.2em;
 }
 
 /* Überlange Formeln scrollen mit dem ganzen Bereich; er ist auch mit der Tastatur erreichbar. */
@@ -49,6 +59,11 @@
     position: relative;
     flex: 1 1 0;
     min-height: 0;
+
+    /* Mit erzwungenen Farben behält nur die Zeichenfläche ihr Papier, der Rahmen nicht. */
+    & canvas {
+        background: var(--chart-paper);
+    }
 }
 
 /* Untermenü: Funktionsterm, Stellen, Operationen und Bausteine */
@@ -76,4 +91,33 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
+}
+
+/* Wo die drei Stellen knapp werden, zählt jeder Bildpunkt; „−12.5“ soll ganz zu lesen sein. */
+@container submenu (max-width: 20rem) {
+    .calculus-bounds {
+        grid-template-columns: minmax(0, 1.12fr) repeat(2, minmax(0, 1fr));
+        gap: 4px;
+
+        & label {
+            gap: 4px;
+        }
+
+        & input {
+            padding-inline: 4px;
+        }
+    }
+}
+
+/* Reicht die Höhe, stehen sie in zwei Zeilen; die Grenzen a und b bleiben zusammen. */
+@media (min-width: 521px) and (min-height: 520px) {
+    @container submenu (max-width: 17rem) {
+        .calculus-bounds {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+
+            & label:first-child {
+                grid-column: 1 / -1;
+            }
+        }
+    }
 }

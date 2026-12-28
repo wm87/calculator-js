@@ -1,5 +1,6 @@
 import { ESCAPE_RADIUS_SQUARED, OPEN, smoothEscape } from './codes.ts';
 import type { Family } from './kinds.ts';
+import { periodInMainBody } from './main-body.ts';
 
 /** Nächster Punkt der Bahn: z ↦ f(z) + c */
 export function advance(
@@ -26,9 +27,19 @@ export function advance(
     }
 }
 
-const SAME_POINT = 1e-9;
+/** Höchster Abstand, in dem zwei Stellen nahe 0 noch derselbe Zykluspunkt sind */
+const SAME_POINT = 1e-6;
 
-/** Kleinste Periode eines Zyklus, dessen Wiederkehr nach `multiple` Schritten schon feststeht */
+/**
+ * Kleinste Periode eines Zyklus, dessen Wiederkehr nach `multiple` Schritten schon feststeht.
+ *
+ * Verglichen wird, wo der Zyklus 0 am nächsten kommt. In einer Kopie der Größe s der Menge zu
+ * z^d + c liegen verschiedene Zykluspunkte dort rund s^(1/d) auseinander, einen Schritt später nur
+ * noch rund s, bei winzigen Kopien also ununterscheidbar nah. Der Rundungsfehler eines Umlaufs ist
+ * dort aber auch am größten, rund 10⁻¹⁶/s^(1 − 1/d). `SAME_POINT` liegt für alle Kopien, die ohne
+ * Störungsrechnung groß zu sehen sind, zwischen beiden. Kurz nach einer Verzweigung kommen sich
+ * Punkte zwar beliebig nah, solche Bahnen schließen sich aber erst lange nach der höchsten Grenze.
+ */
 function smallestPeriod(
     family: Family,
     x: number,
@@ -38,19 +49,20 @@ function smallestPeriod(
     multiple: number,
 ): number {
     let [u, v] = [x, y];
+    let [nearX, nearY] = [x, y];
+    let nearest = x * x + y * y;
+    for (let step = 1; step < multiple; step += 1) {
+        [u, v] = advance(family, u, v, cx, cy);
+        const square = u * u + v * v;
+        if (square < nearest) [nearX, nearY, nearest] = [u, v, square];
+    }
+    [u, v] = [nearX, nearY];
     for (let period = 1; period < multiple; period += 1) {
         [u, v] = advance(family, u, v, cx, cy);
-        if (multiple % period === 0 && Math.hypot(u - x, v - y) < SAME_POINT) return period;
+        if (multiple % period !== 0) continue;
+        if (Math.hypot(u - nearX, v - nearY) < SAME_POINT) return period;
     }
     return multiple;
-}
-
-/** Hauptkardioide und größter Kreis der Mandelbrot-Menge lassen sich ohne Iteration erkennen. */
-function periodInMainBody(cx: number, cy: number): number {
-    const yy = cy * cy;
-    const q = (cx - 0.25) ** 2 + yy;
-    if (q * (q + cx - 0.25) <= 0.25 * yy) return 1;
-    return (cx + 1) ** 2 + yy <= 0.0625 ? 2 : 0;
 }
 
 /**

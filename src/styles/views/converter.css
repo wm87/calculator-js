@@ -14,6 +14,7 @@
 }
 
 .conv-result {
+    display: block;
     padding: 7px 10px;
     border-left: 3px solid var(--panel-accent);
     border-radius: 4px;
@@ -21,7 +22,7 @@
 }
 
 .conv-question {
-    margin: 0;
+    display: block;
     color: var(--panel-quiet);
     font-family: var(--font-mono);
     font-size: 0.84rem;
@@ -38,12 +39,24 @@
     overflow-wrap: anywhere;
 }
 
+/*
+ * Als Spalte nähme die längste Zahl allen Namen den Platz. So steht jede Zahl neben ihrem Namen
+ * oder, wenn das nicht reicht, ungeteilt darunter.
+ */
 .conv-table {
-    width: 100%;
-    border-collapse: collapse;
     font-size: 0.82rem;
 
+    &,
+    & thead,
+    & tbody {
+        display: block;
+    }
+
     & tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
         border-bottom: 1px solid var(--panel-border);
     }
 
@@ -67,7 +80,9 @@
     & td {
         font-family: var(--font-mono);
         font-variant-numeric: tabular-nums;
-        overflow-wrap: anywhere;
+        margin-left: auto;
+        /* Nur was breiter ist als die ganze Zeile, bricht um, und das „≈“ bleibt bei den Ziffern. */
+        line-break: anywhere;
     }
 
     & tbody th {
@@ -125,6 +140,41 @@
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 6px;
+}
+
+/* Auf Telefonen zählt jeder Bildpunkt; Zeichen und Name sollen neben dem Pfeil Platz haben. */
+@container submenu (max-width: 23rem) {
+    #submenu :is(.conv-options, .conv-units) select {
+        padding-inline: 4px;
+    }
+}
+
+@container submenu (max-width: 17rem) {
+    .conv-options {
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    }
+}
+
+/* Reicht die Höhe, bekommt in schmalen Fenstern und bei großer Schrift jede Auswahl eine Zeile. */
+@media (min-height: 560px) {
+    @container submenu (max-width: 17rem) {
+        .conv-options {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .conv-units {
+            grid-template-columns: minmax(0, 1fr) auto;
+
+            & > * {
+                grid-column: 1;
+            }
+
+            & > button {
+                grid-row: 1 / span 2;
+                grid-column: 2;
+            }
+        }
+    }
 }
 
 /* Auf sehr kleinen Bildschirmen zählt jede Zeile; die Zeichen bietet auch die Bildschirmtastatur. */

@@ -1,10 +1,9 @@
+import type { RunReport } from '../core/fractal/image-facts.ts';
 import { FRACTALS } from '../core/fractal/kinds.ts';
-import type { PaletteName } from '../core/fractal/palette.ts';
 import { pixelSize, pointAt, positionOf, type Region, type Size } from '../core/fractal/region.ts';
 import type { Scene } from '../core/fractal/scene.ts';
-import type { Shading } from '../core/fractal/shading.ts';
 import type { ReferenceStore } from './reference-store.ts';
-import { RenderRun, type RunReport, type Style } from './render-run.ts';
+import { RenderRun, type Style } from './render-run.ts';
 import type { Channel, WorkerPool } from './worker-pool.ts';
 
 const MAX_PIXEL_RATIO = 2;
@@ -13,12 +12,20 @@ const MAX_PIXELS = 4_000_000;
 const MAX_VALUES = 20_000_000;
 /** Stärker skalierte alte Bilder helfen der Orientierung nicht mehr. */
 const MAX_SNAPSHOT_SCALE = 64;
-const EXPORT_WIDTH = 3840;
+/** Längere Seite des großen Exports */
+const EXPORT_SIDE = 3840;
 const EXPORT_SAMPLES = 4;
 
 export interface RendererHandlers {
     readonly onProgress: (share: number) => void;
     readonly onDone: (report: RunReport) => void;
+    readonly onFailure: (error: Error) => void;
+}
+
+/** Datei mit der Szene, die sie zeigt; beim Warten kann eine andere gewählt worden sein. */
+export interface ExportedImage {
+    readonly blob: Blob;
+    readonly scene: Scene;
 }
 
 function createCanvas({ width, height }: Size): HTMLCanvasElement {
@@ -85,6 +92,11 @@ export class FractalRenderer {
         this.#samples = samples;
     }
 
+    /** Gilt ab dem nächsten Bild; `restyle` färbt auch das vorhandene um. */
+    set style(style: Style) {
+        this.#style = style;
+    }
+
     /** Kündigt eine Änderung an; bis zum fertigen neuen Bild gilt die Zeichenfläche als beschäftigt. */
     invalidate(): void {
         this.#isOutdated = true;
@@ -96,7 +108,7 @@ export class FractalRenderer {
         before?.getContext('2d', { alpha: false })?.drawImage(this.#canvas, 0, 0);
         const size = this.#fitCanvas();
         if (size === null) return;
-        this.#run?.cancel();
+        const previous = this.#run;
         this.invalidate();
         this.#isOutdated = false;
 
@@ -137,47 +149,81 @@ export class FractalRenderer {
                 onProgress: this.#handlers.onProgress,
                 onDone: (report) => {
                     if (this.#isOutdated) return;
-                    this.#canvas.setAttribute('aria-busy', 'false');
                     this.#handlers.onDone(report);
-                    for (const resolve of this.#waiting.splice(0)) resolve();
+                    this.#settle();
                 },
+                onFailure: (error) => {
+                    if (this.#isOutdated) return;
+                    this.#handlers.onFailure(error);
+                    this.#settle();
+                },
+            },
+        );
+        // Erst jetzt: So übernimmt das neue Bild eine Referenz, an der für das alte gerechnet wird.
+        previous?.cancel();
+    }
+
+    /** Berechnete Bilder werden nur umgefärbt, unfertige beginnen neu. */
+    restyle(style: Style): void {
+        this.#style = style;
+        const run = this.#run;
+        if (run === null || this.#isOutdated) return;
+        if (!run.isComputed) {
+            this.render(run.scene);
+            return;
+        }
+        this.#canvas.setAttribute('aria-busy', 'true');
+        run.restyle(style).then(
+            (isFinished) => {
+                if (isFinished) this.#settle();
+            },
+            (error: unknown) => {
+                console.error('Umfärben fehlgeschlagen:', error);
+                this.render(run.scene);
             },
         );
     }
 
-    /** Fertige Bilder werden nur umgefärbt, unfertige beginnen neu. */
-    restyle(palette: PaletteName, shading: Shading): void {
-        this.#style = { palette, shading };
-        const run = this.#run;
-        if (run === null) return;
-        if (run.isDone) run.restyle(this.#style);
-        else if (!this.#isOutdated) this.render(run.scene);
-    }
-
-    async whenDone(): Promise<void> {
-        while (this.#isOutdated || this.#run?.isDone === false) {
+    /** Wartet auf das neueste Bild; scheitert es, scheitert auch das Warten. */
+    async whenDone(): Promise<RenderRun> {
+        for (;;) {
+            const run = this.#run;
+            if (run !== null && !this.#isOutdated) {
+                if (run.error !== null) throw run.error;
+                if (run.isDone) return run;
+            }
             await new Promise<void>((resolve) => this.#waiting.push(resolve));
         }
     }
 
-    /** Liefert das fertig berechnete Bild, so groß wie auf dem Bildschirm. */
-    async toPng(): Promise<Blob> {
-        await this.whenDone();
-        return toBlob(this.#canvas);
+    #settle(): void {
+        if (this.#isOutdated) return;
+        this.#canvas.setAttribute('aria-busy', 'false');
+        for (const resolve of this.#waiting.splice(0)) resolve();
     }
 
-    /** Berechnet den Ausschnitt noch einmal in 4K. */
-    async toLargePng(onProgress: (share: number) => void): Promise<Blob> {
-        await this.whenDone();
-        const run = this.#run;
-        if (run === null) throw new Error('Kein Bild vorhanden');
+    /** Liefert das fertig berechnete Bild, so groß wie auf dem Bildschirm. */
+    async toPng(): Promise<ExportedImage> {
+        const { scene } = await this.whenDone();
+        return { blob: await toBlob(this.#canvas), scene };
+    }
+
+    /** Berechnet den Ausschnitt noch einmal in 4K; `signal` bricht auch die Rechnung ab. */
+    async toLargePng(
+        onProgress: (share: number) => void,
+        signal: AbortSignal,
+    ): Promise<ExportedImage> {
+        const run = await this.whenDone();
+        signal.throwIfAborted();
         const { width, height } = run.size;
-        const size = { width: EXPORT_WIDTH, height: Math.round((EXPORT_WIDTH * height) / width) };
+        const factor = EXPORT_SIDE / Math.max(width, height);
+        const size = { width: Math.round(factor * width), height: Math.round(factor * height) };
         const canvas = createCanvas(size);
         const context = canvas.getContext('2d', { alpha: false });
         if (context === null) throw new Error('2D-Canvas wird nicht unterstützt');
-        await new Promise<void>((resolve) => {
-            new RenderRun(
+        let cancel = (): void => undefined;
+        const finished = new Promise<void>((resolve, reject) => {
+            const large = new RenderRun(
                 this.#pool,
                 this.#references,
                 {
@@ -197,10 +243,22 @@ export class FractalRenderer {
                     onDone: () => {
                         resolve();
                     },
+                    onFailure: reject,
                 },
             );
+            cancel = () => {
+                large.cancel();
+                reject(new Error('Export abgebrochen'));
+            };
         });
-        return toBlob(canvas);
+        signal.addEventListener('abort', cancel);
+        try {
+            await finished;
+        } finally {
+            // Sonst bliebe die Zeichenfläche von über 30 MB bis zum Ausschalten im Speicher.
+            signal.removeEventListener('abort', cancel);
+        }
+        return { blob: await toBlob(canvas), scene: run.scene };
     }
 
     /** Nur Bilder derselben Menge lassen sich ineinander verschieben. */

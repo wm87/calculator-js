@@ -12,6 +12,7 @@
     flex: 0 0 auto;
     flex-direction: column;
     gap: var(--keypad-gap);
+    container: keypad / inline-size;
 
     & .row {
         display: flex;
@@ -36,7 +37,7 @@
     --face: var(--key-digit-bg);
     --edge: var(--key-digit-edge);
 
-    height: var(--key-height);
+    min-height: var(--key-height);
     margin-bottom: var(--key-travel);
     padding: 0 4px;
     border-radius: 10px;
@@ -49,6 +50,7 @@
     font-family: var(--font-sans);
     font-size: 1.12rem;
     font-weight: 600;
+    line-height: 1.2;
     transition:
         filter 0.12s ease,
         transform 0.05s ease,
@@ -145,27 +147,20 @@
     }
 }
 
-/* Auf knappem Raum teilen sich die Reihen eine feste Gesamthöhe. */
+/* Auf knappem Raum teilen sich die Reihen eine feste Gesamthöhe; große Schrift braucht mehr. */
 @media (max-width: 520px), (max-height: 820px) {
     .keypad {
         --keypad-gap: 5px;
-        --key-height: auto;
+        --key-height: 24px;
 
         display: grid;
-        flex: 0 1 236px;
-        grid-template-rows: auto repeat(5, minmax(0, 1fr));
-        min-height: 0;
-
-        & .row {
-            min-height: 0;
-        }
+        grid-template-rows: auto repeat(5, 1fr);
+        min-height: 236px;
     }
 
     .keypad .btn {
         --key-travel: 2px;
 
-        height: calc(100% - var(--key-travel));
-        min-height: 24px;
         border-radius: 8px;
         font-size: 1rem;
 
@@ -185,12 +180,20 @@
     }
 }
 
-/* Acht Modi nebeneinander: auf schmalen Bildschirmen zählt jedes Pixel. */
-@media (max-width: 400px) {
+/* Acht Modi nebeneinander: Auf schmalen Tastenfeldern zählt jedes Pixel. */
+@container keypad (max-width: 24rem) {
     .keypad .switchView {
         padding-inline: 0;
         font-size: 0.68rem;
         letter-spacing: 0;
+    }
+}
+
+/* Bei großer Schrift stehen sie in zwei Reihen. */
+@container keypad (max-width: 15.5rem) {
+    .keypad .row[role='tablist'] {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }
 
@@ -199,6 +202,23 @@
     .keypad {
         --keypad-gap: 4px;
 
-        flex-basis: 206px;
+        min-height: 206px;
+    }
+}
+
+/* Neben der Anzeige füllen die Tasten ihre Spalte. */
+@media (min-width: 521px) and (max-height: 710px) {
+    .keypad {
+        min-height: 0;
+    }
+}
+
+@media (min-width: 521px) and (max-height: 420px) {
+    .keypad {
+        --keypad-gap: 4px;
+    }
+
+    .keypad .switchView {
+        min-height: 26px;
     }
 }

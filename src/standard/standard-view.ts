@@ -1,50 +1,59 @@
-import {
-    operator,
-    row,
-    subscript,
-    symbol,
-    text,
-    toLatex,
-    toText,
-    type Notation,
-} from '../core/calculus/notation.ts';
-import { negate, number, sum } from '../core/calculus/term.ts';
+import { row, toText, type Notation } from '../core/calculus/notation.ts';
+import { ZERO } from '../core/calculus/term.ts';
 import type { Value } from '../core/calculus/value.ts';
-import { CalculatorError, toUserMessage } from '../core/errors.ts';
-import { fromDecimal, rational } from '../core/exact/rational.ts';
-import { continueFromAns, describeWithAns } from '../core/expression/ans.ts';
+import { CalculatorError } from '../core/errors.ts';
 import { ANGLE_UNITS } from '../core/expression/evaluator.ts';
-import { evaluateExactly, type Environment } from '../core/standard/exact.ts';
-import { chain, describe, present, type Presentation } from '../core/standard/result.ts';
-import { parseStatement, solve, type Statement } from '../core/standard/solve.ts';
+import { parseExpression } from '../core/expression/parser.ts';
+import { evaluateResult, type Environment } from '../core/standard/exact.ts';
+import { chain, markRounded } from '../core/standard/result.ts';
 import { explain } from '../core/standard/steps.ts';
-import { writeExpression } from '../core/standard/write.ts';
-import { createClipboard } from '../ui/clipboard.ts';
-import { button, h } from '../ui/dom.ts';
+import { nameOf } from '../core/standard/write.ts';
+import { measureSelection } from '../ui/caret.ts';
+import { button, h, isBrowserShortcut, setFlag } from '../ui/dom.ts';
+import { keepFocus } from '../ui/focus.ts';
+import { createFormulaExport } from '../ui/formula-export.ts';
+import { createInsertKeys, type Insertion } from '../ui/insert-keys.ts';
 import { renderFormula } from '../ui/mathml.ts';
-import { enableTabKeys, markSelectedTab } from '../ui/tabs.ts';
+import {
+    createReportMessage,
+    createTabbedReport,
+    renderEmpty,
+    renderExamples,
+    renderFacts,
+    renderSteps,
+    type ReportTab,
+} from '../ui/report.ts';
 import { insertText, setText } from '../ui/text-field.ts';
-import type { View, ViewContext } from '../views/view.ts';
+import type { Session, View, ViewContext } from '../views/view.ts';
+import {
+    continueInput,
+    createEntry,
+    describeEntry,
+    readStatement,
+    writeLine,
+    writeInput,
+    writeNotes,
+    writeResult,
+    writeStatement,
+    writeStored,
+    type Entry,
+} from './entry.ts';
 
 type TabName = 'details' | 'steps' | 'tape';
 
-interface Entry {
-    readonly source: string;
-    readonly statement: Statement;
-    /** Werte von ANS und Variablen zum Zeitpunkt der Rechnung, für den Rechenweg */
-    readonly environment: Environment;
-    readonly formula: Notation;
-    readonly result: Notation;
-    readonly approximation: Notation | null;
-    /** Einzelner Zahlenwert; fehlt bei Gleichungen mit mehreren Lösungen */
-    readonly value: Value | null;
-    /** Schreibweise zum Einsetzen in eine neue Rechnung, wenn möglich exakt */
-    readonly insertion: string;
-    readonly plain: string;
-}
+type Recalled = Pick<Entry, 'environment' | 'unit' | 'usesAns'> & {
+    /** Stand der Sitzung beim Öffnen */
+    readonly own: Pick<Session, 'angleUnit' | 'resultCount'>;
+};
 
 const MAX_ENTRIES = 50;
 const MEMORY = 'm';
+/** M+ und M− rechnen wie jede andere Eingabe, damit auch der Speicher exakt bleibt. */
+const MEMORY_KEYS = {
+    'M+': parseExpression('m + v'),
+    'M−': parseExpression('m − v'),
+} as const;
+const EMPTY_MEMORY: Value = { value: 0, exact: ZERO };
 /** Nach „=“ setzen diese Zeichen die Rechnung mit ANS fort. */
 const CONTINUING_KEYS: ReadonlySet<string> = new Set([
     '+',
@@ -64,16 +73,12 @@ const CONTINUING_KEYS: ReadonlySet<string> = new Set([
     ' nCr ',
     ' nPr ',
 ]);
-/** So kurze Dezimalzahlen aus anderen Modi gelten als exakt gemeint. */
-const MAX_DECIMAL_LENGTH = 12;
 
-const TABS: readonly (readonly [name: TabName, label: string])[] = [
-    ['tape', 'Verlauf'],
-    ['details', 'Details'],
-    ['steps', 'Rechenweg'],
+const TABS: readonly [ReportTab<TabName>, ...ReportTab<TabName>[]] = [
+    { name: 'tape', label: 'Verlauf' },
+    { name: 'details', label: 'Details' },
+    { name: 'steps', label: 'Rechenweg' },
 ];
-
-type Insertion = readonly [label: string, value: string, title: string];
 
 /** Tasten der beiden Ebenen; `2nd` schaltet wie auf einem Taschenrechner für eine Taste um. */
 const LAYERS: readonly [readonly Insertion[], readonly Insertion[]] = [
@@ -106,43 +111,57 @@ const EXAMPLES: readonly (readonly [source: string, note: string])[] = [
     ['49 nCr 6', 'Kombinatorik'],
 ];
 
-const labelOf = (name: string): string => (name === MEMORY ? 'M' : name);
-
-function writeStatement(statement: Statement): Notation {
-    switch (statement.type) {
-        case 'calculation':
-            return writeExpression(statement.expression);
-        case 'assignment':
-            return row(
-                symbol(labelOf(statement.name)),
-                operator(' = '),
-                writeExpression(statement.expression),
-            );
-        case 'equation':
-            return row(
-                writeExpression(statement.left),
-                operator(' = '),
-                writeExpression(statement.right),
-            );
+/** Ein rollender Bereich muss auch mit der Tastatur erreichbar sein, ein anderer soll es nicht. */
+function setScrollable(area: Element, label: string, isScrolling: boolean): void {
+    const attributes = { tabindex: '0', role: 'group', 'aria-label': label };
+    for (const [name, value] of Object.entries(attributes)) {
+        if (isScrolling) area.setAttribute(name, value);
+        else area.removeAttribute(name);
     }
 }
 
-/** Zum Einsetzen: `1/3` oder `3·√(2)` statt einer gerundeten Dezimalzahl */
-function insertionOf({ main, approximation, plain }: Presentation): string {
-    if (approximation === null) return plain;
-    return toText(main).replaceAll('−', '-');
+/**
+ * Schaltfläche mit einer Formel und einem kleineren Zusatz. Aus Formelsatz bilden Browser keinen
+ * Namen; den trägt deshalb ein unsichtbarer Text.
+ */
+function createFormulaButton(
+    name: string,
+    [formula, addition]: readonly [Notation, Notation | null],
+    onClick: () => void,
+    attributes: Parameters<typeof button>[2],
+): HTMLButtonElement {
+    const element = button('', onClick, attributes);
+    const typeset = renderFormula(formula);
+    typeset.setAttribute('aria-hidden', 'true');
+    element.append(h('span', { class: 'sr-only' }, name), typeset);
+    if (addition !== null) {
+        element.append(h('small', { 'aria-hidden': true }, renderFormula(addition)));
+    }
+    return element;
 }
 
 export function createStandardView({ display, submenu, session }: ViewContext): View {
-    const clipboard = createClipboard();
+    const renderExport = createFormulaExport();
     let entries: readonly Entry[] = [];
-    let selected: Entry | null = null;
-    let cursor: number | null = null;
     let variables: ReadonlyMap<string, Value> = new Map();
-    /** ANS mit exaktem Wert; gilt, solange die Sitzung noch den Wert von damals führt. */
-    let exactAns: { readonly value: Value; readonly shared: number | null } | null = null;
     /** Das Eingabefeld zeigt das letzte Ergebnis; die nächste Eingabe ersetzt es. */
     let isFresh = false;
+    /** Kennung des Ergebnisses im Eingabefeld; ein anderer Modus kann inzwischen gerechnet haben. */
+    let shownResult = 0;
+
+    /** Schon während des Intros ist STD der offene Modus. */
+    const isActive = (): boolean =>
+        display.closest('[data-layout="tape"], [data-layout="intro"]') !== null;
+    /**
+     * Wieder geöffnete Zeile. Solange sie im Feld steht, gelten ihr Winkelmaß und ihr ANS; die der
+     * Sitzung bleiben unberührt und gelten danach wieder.
+     */
+    let recalled: Recalled | null = null;
+    const environmentOf = (): Environment => ({
+        angleUnit: recalled?.unit ?? session.angleUnit,
+        ans: recalled?.usesAns === true ? recalled.environment.ans : session.ans,
+        variables,
+    });
 
     // --- Aufbau ---
 
@@ -151,362 +170,386 @@ export function createStandardView({ display, submenu, session }: ViewContext): 
         role: 'group',
         'aria-label': 'Gespeicherte Werte',
     });
-    const createPanel = (name: TabName): HTMLElement =>
-        h('div', {
-            id: `std-panel-${name}`,
-            class: 'report-panel report-result',
-            role: 'tabpanel',
-            'aria-labelledby': `std-tab-${name}`,
-            tabindex: 0,
-        });
-    const panels: Readonly<Record<TabName, HTMLElement>> = {
-        tape: createPanel('tape'),
-        details: createPanel('details'),
-        steps: createPanel('steps'),
+    const { tablist, tabs, panels, select, selected } = createTabbedReport(
+        'std',
+        'Verlauf, Details und Rechenweg',
+        TABS,
+        (name) => {
+            if (name === 'tape') showLatest();
+            if (name === 'steps') renderPath();
+        },
+    );
+    const showLatest = (): void => {
+        panels.tape.scrollTop = panels.tape.scrollHeight;
     };
-    const tape = h('div', { class: 'std-tape', role: 'log', 'aria-label': 'Rechenverlauf' });
-    const examples = h(
-        'div',
-        { class: 'report-examples' },
-        h('p', { class: 'report-empty' }, 'Rechne los oder starte mit einem Beispiel:'),
-        ...EXAMPLES.map(([source, note]) => {
-            const item = button('', () => {
-                setText(display, source);
-                execute();
-            });
-            item.append(h('span', {}, source), h('small', {}, note));
-            return item;
-        }),
+    const tape = h('div', {
+        class: 'std-tape',
+        role: 'log',
+        'aria-label': 'Rechenverlauf',
+        'aria-live': 'off',
+    });
+    // Vorgelesen wird nur das neue Ergebnis, und zwar in jedem Reiter.
+    const announcement = h('p', { class: 'sr-only', role: 'status' });
+    const examples = renderExamples(
+        'Rechne los oder starte mit einem Beispiel:',
+        EXAMPLES.map(([source, note]) => ({
+            source,
+            note,
+            onChoose: () => {
+                keepFocus(
+                    () => {
+                        setText(display, source);
+                        execute();
+                    },
+                    () => panels.tape,
+                );
+            },
+        })),
+    );
+    const clearKey = button(
+        'Verlauf leeren',
+        () => {
+            keepFocus(clearTape, () => panels[selected()]);
+            announcement.textContent = 'Verlauf geleert';
+        },
+        {
+            class: 'std-clear',
+            title: 'Alle Zeilen löschen; ANS und Variablen bleiben',
+            'data-std-clear': true,
+        },
     );
     panels.tape.append(examples, tape);
-    const status = h('p', { class: 'report-message', role: 'alert', hidden: true });
+    const message = createReportMessage();
     const preview = h('div', { class: 'std-preview', 'data-std-preview': true });
-
-    const tabs = TABS.map(([name, label]) =>
-        button(
-            label,
-            () => {
-                select(name);
-            },
-            { id: `std-tab-${name}`, role: 'tab', 'aria-controls': `std-panel-${name}` },
-        ),
-    );
-    enableTabKeys(tabs);
-    const select = (name: TabName): void => {
-        const tab = tabs[TABS.findIndex(([candidate]) => candidate === name)];
-        if (tab !== undefined) markSelectedTab(tabs, tab);
-        for (const [candidate] of TABS) panels[candidate].hidden = candidate !== name;
-        if (name === 'tape') panels.tape.scrollTop = panels.tape.scrollHeight;
-    };
 
     display.before(
         h(
             'div',
             { class: 'std-shell' },
-            h(
-                'div',
-                {
-                    class: 'report-tabs',
-                    role: 'tablist',
-                    'aria-label': 'Verlauf, Details und Rechenweg',
-                },
-                ...tabs,
-            ),
-            store,
+            tablist,
+            h('div', { class: 'std-status' }, store, clearKey),
             ...Object.values(panels),
-            status,
+            message.element,
+            announcement,
             preview,
         ),
     );
 
-    const isActive = (): boolean => display.closest('[data-layout="tape"]') !== null;
-    const showStatus = (message: string): void => {
-        status.textContent = message;
-        status.hidden = message === '';
+    // --- Meldungen und Vorschau ---
+
+    /** Winkelmaß und Werte, mit denen die gezeigte Meldung zustande kam */
+    let stated = environmentOf();
+    const showStatus = (content: string): void => {
+        stated = environmentOf();
+        message.show(content);
+        // Die Meldung nimmt der Vorschau Platz.
+        markScrolling();
     };
 
-    // --- Werte ---
+    /** Hohe Brüche rollen in der Vorschau, breite Zahlen in ihrer eigenen Zeile. */
+    const markScrolling = (): void => {
+        setScrollable(preview, 'Vorschau', preview.scrollHeight > preview.clientHeight);
+        Array.from(preview.children).forEach((line, index) => {
+            const label = index === 0 ? 'Vorschau der Eingabe' : 'Vorschau des Ergebnisses';
+            setScrollable(line, label, line.scrollWidth > line.clientWidth);
+        });
+    };
+    window.addEventListener('resize', markScrolling);
 
-    const readAns = (): Value | null => {
-        if (exactAns?.shared === session.ans) return exactAns.value;
-        if (session.ans === null) return null;
-        const isShort = String(session.ans).length <= MAX_DECIMAL_LENGTH;
-        return {
-            value: session.ans,
-            exact: isShort ? number(fromDecimal(session.ans)) : null,
-        };
+    const isAtLatest = (): boolean => {
+        const { scrollHeight, scrollTop, clientHeight } = panels.tape;
+        return scrollHeight - scrollTop - clientHeight < 2;
     };
-    const saveAns = (value: Value): void => {
-        // 200! ist hier exakt bekannt, für die anderen Modi aber zu groß.
-        session.ans = Number.isFinite(value.value) ? value.value : null;
-        exactAns = { value, shared: session.ans };
+    /** Meldet, warum es noch kein Ergebnis gibt; beim Tippen ist das normal und kein Fehler. */
+    const renderPreview = (): CalculatorError | null => {
+        const wasAtLatest = isAtLatest();
+        const error = writePreview();
+        markScrolling();
+        // Die Vorschau nimmt dem Verlauf Platz; die letzte Zeile bleibt trotzdem zu sehen.
+        if (wasAtLatest) showLatest();
+        return error;
     };
-    const environmentOf = (): Environment => ({
-        angleUnit: session.angleUnit,
-        ans: readAns(),
-        variables,
-    });
-    const setVariable = (name: string, value: Value | null): void => {
-        const next = new Map(variables);
-        if (value === null) next.delete(name);
-        else next.set(name, value);
-        variables = next;
-        renderStore();
+    const writePreview = (): CalculatorError | null => {
+        const input = display.value.trim();
+        preview.replaceChildren();
+        preview.hidden = true;
+        if (isFresh || input === '') return null;
+        try {
+            const environment = environmentOf();
+            const statement = readStatement(continueInput(input, environment), environment);
+            preview.append(renderFormula(writeStatement(statement, environment)));
+            preview.hidden = false;
+            if (statement.type === 'equation') return null;
+            const result = writeResult(createEntry(input, environment, entries));
+            preview.append(renderFormula(result, 'formula std-preview-result'));
+            return null;
+        } catch (error) {
+            if (error instanceof CalculatorError) return error;
+            throw error;
+        }
     };
 
     const renderStore = (): void => {
-        const ans = readAns();
-        const chip = (name: string, value: Value): HTMLElement =>
+        const { ans, angleUnit } = environmentOf();
+        const chip = (name: string, value: Value, inserted = name): HTMLElement =>
             button(
-                `${name} = ${present(value).plain}`,
+                writeStored(name, value),
                 () => {
-                    insertText(display, name === 'ANS' ? 'Ans' : name);
+                    insert(inserted);
                 },
                 { title: `${name} einfügen`, 'data-std-value': name },
             );
+        const answer = ans === null ? h('span', {}, 'ANS: –') : chip('ANS', ans, 'Ans');
+        answer.dataset['stdAns'] = '';
+        const hasVariables = [...variables.keys()].some((name) => name !== MEMORY);
         store.replaceChildren(
-            h('span', { class: 'std-unit', 'data-std-unit': true }, session.angleUnit),
-            ...(ans === null ? [h('span', {}, 'ANS: –')] : [chip('ANS', ans)]),
-            ...Array.from(variables, ([name, value]) => chip(labelOf(name), value)),
+            h('span', { class: 'std-unit', 'data-std-unit': true }, angleUnit),
+            answer,
+            ...Array.from(variables, ([name, value]) => chip(nameOf(name), value)),
+            ...(hasVariables ? [forgetKey] : []),
         );
-        const badge = store.children[1];
-        badge?.setAttribute('data-std-ans', '');
-        unitKey.textContent = session.angleUnit;
-        unitKey.setAttribute('aria-label', `Winkelmaß umschalten: ${session.angleUnit}`);
+        unitKey.textContent = angleUnit;
+        unitKey.setAttribute('aria-label', `Winkelmaß umschalten: ${angleUnit}`);
     };
+
+    /** Nach einem neuen Winkelmaß oder Speicherwert: Alles Sichtbare gehört zum neuen Stand. */
+    const refresh = (): void => {
+        const { angleUnit, ans } = environmentOf();
+        const isCurrent =
+            stated.angleUnit === angleUnit && stated.ans === ans && stated.variables === variables;
+        renderStore();
+        const error = renderPreview();
+        if (message.element.hidden || isCurrent) return;
+        showStatus(error === null ? '' : session.explain(error));
+    };
+
+    const setVariables = (next: ReadonlyMap<string, Value>): void => {
+        variables = next;
+        refresh();
+    };
+    const forgetKey = button(
+        'Variablen löschen',
+        () => {
+            keepFocus(
+                () => {
+                    setVariables(new Map([...variables].filter(([name]) => name === MEMORY)));
+                },
+                () => store.querySelector('button') ?? tabs.tape,
+            );
+        },
+        { title: 'Alle Variablen löschen; der Speicher M bleibt', 'data-std-forget': true },
+    );
 
     // --- Rechnen ---
-
-    const readStatement = (source: string): Statement =>
-        parseStatement(source, new Set(variables.keys()));
-
-    const compute = (source: string): Entry => {
-        const statement = readStatement(source);
-        const environment = environmentOf();
-        const ans = readAns();
-        // Im Verlauf steht der Wert von damals; „Ans“ hieße später etwas anderes.
-        const described = describeWithAns(source, ans === null ? null : insertionOf(present(ans)));
-        const formula = writeStatement(readStatement(described));
-        const base = { source: described, statement, environment, formula };
-        if (statement.type === 'equation') {
-            const { values, unknown, period, isIdentity } = solve(statement, environment);
-            const solutions = values.map((value) => present(value));
-            const parts = solutions.flatMap(({ main, approximation }, index): Notation[] => {
-                const name =
-                    values.length === 1
-                        ? symbol(unknown)
-                        : subscript(symbol(unknown), { type: 'number', text: String(index + 1) });
-                return [
-                    ...(index === 0 ? [] : [operator(', ')]),
-                    name,
-                    ...(toText(main).startsWith('≈') ? [text(' ')] : [operator(' = ')]),
-                    main,
-                    ...(approximation === null ? [] : [operator(' ≈ '), approximation]),
-                ];
-            });
-            if (period !== null && values.length > 0) {
-                const multiple = row(symbol('k'), operator('·'), present(period).main);
-                parts.push(text(', jeweils '), operator('+ '), multiple);
-            }
-            const none = isIdentity ? 'gilt für jede Zahl' : 'keine reelle Lösung';
-            const [only] = values.length === 1 ? values : [];
-            return {
-                ...base,
-                result: parts.length === 0 ? text(none) : row(...parts),
-                approximation: null,
-                value: only ?? null,
-                insertion: solutions[0] === undefined ? '' : insertionOf(solutions[0]),
-                plain: solutions[0]?.plain ?? '',
-            };
-        }
-        const value = evaluateExactly(statement.expression, environment);
-        const presentation = present(value);
-        const { main, approximation, plain } = presentation;
-        // √2 = √2 sagt nichts; dann zählt nur der Dezimalwert.
-        const isEcho =
-            approximation !== null &&
-            toText(main) === toText(writeExpression(statement.expression));
-        return {
-            ...base,
-            result: isEcho ? row(operator('≈ '), approximation) : main,
-            approximation: isEcho ? null : approximation,
-            value,
-            insertion: insertionOf(presentation),
-            plain,
-        };
-    };
-
-    const writeResult = ({ result }: Entry): Notation => {
-        const written = toText(result);
-        // „≈“ und Lösungen von Gleichungen bringen ihr Zeichen schon mit.
-        const isPlain = !written.startsWith('≈') && !/^(?:gilt|keine|\S+ [=≈])/.test(written);
-        return isPlain ? row(operator('= '), result) : result;
-    };
-
-    const renderPreview = (): void => {
-        const source = display.value.trim();
-        preview.replaceChildren();
-        preview.hidden = true;
-        if (isFresh || source === '') return;
-        try {
-            const statement = readStatement(continueFromAns(source, session.ans));
-            preview.append(renderFormula(writeStatement(statement)));
-            preview.hidden = false;
-            if (statement.type === 'equation') return;
-            const entry = compute(continueFromAns(source, session.ans));
-            preview.append(renderFormula(writeResult(entry), 'formula std-preview-result'));
-        } catch (error) {
-            if (!(error instanceof CalculatorError)) throw error;
-            // Während des Tippens ist ein unfertiger Ausdruck normal und kein Fehler.
-        }
-    };
 
     const execute = (): void => {
         const input = display.value.trim();
         if (input === '' || isFresh) return;
+        let entry: Entry;
         try {
-            const source = continueFromAns(input, session.ans);
-            const entry = compute(source);
-            entries = [...entries, entry].slice(-MAX_ENTRIES);
-            if (entry.value !== null) saveAns(entry.value);
-            if (entry.statement.type === 'assignment' && entry.value !== null) {
-                setVariable(entry.statement.name, entry.value);
-            }
-            showStatus('');
-            choose(entry);
-            renderTape();
-            setText(display, entry.plain);
-            display.select();
-            isFresh = entry.plain !== '';
-            renderPreview();
+            entry = createEntry(input, environmentOf(), entries);
         } catch (error) {
             // Die Eingabe bleibt stehen, damit sie korrigiert werden kann.
-            showStatus(toUserMessage(error));
+            showStatus(session.explain(error));
+            return;
+        }
+        const { statement, value, answer, plain } = entry;
+        recalled = null;
+        session.ans = answer;
+        shownResult = session.resultCount;
+        if (statement.type === 'assignment' && value !== null) {
+            variables = new Map(variables).set(statement.name, value);
+        }
+        append(entry);
+        choose(entry);
+        renderStore();
+        announcement.textContent = toText(writeLine(entry, false));
+        setText(display, plain);
+        // Anders als `select()` gibt das dem Feld nicht den Fokus, der auf Telefonen stört.
+        display.setSelectionRange(0, plain.length);
+        isFresh = plain !== '';
+        renderPreview();
+    };
+
+    /** M+ und M− verrechnen die aktuelle Eingabe oder, wenn sie leer ist, ANS. */
+    const addToMemory = (key: keyof typeof MEMORY_KEYS): void => {
+        try {
+            const input = display.value.trim();
+            const environment = environmentOf();
+            const entry = input === '' || isFresh ? null : createEntry(input, environment, entries);
+            const value = entry === null ? environment.ans : entry.value;
+            if (value === null) {
+                const code = entry === null ? 'ans-unavailable' : 'input';
+                throw new CalculatorError(code, 'Noch kein Wert für den Speicher');
+            }
+            const stored = variables.get(MEMORY) ?? EMPTY_MEMORY;
+            const operands = new Map([
+                [MEMORY, stored],
+                ['v', value],
+            ]);
+            const total = evaluateResult(MEMORY_KEYS[key], {
+                ...environment,
+                variables: operands,
+            });
+            showStatus('');
+            setVariables(new Map(variables).set(MEMORY, total));
+        } catch (error) {
+            showStatus(session.explain(error));
         }
     };
 
-    // --- Ausgabe ---
+    // --- Verlauf ---
+
+    /**
+     * Stellt eine Zeile zum Bearbeiten ein. Variablen behalten ihren heutigen Wert; die damaligen
+     * stehen im Verlauf daneben.
+     */
+    const reopen = (entry: Entry): void => {
+        const { angleUnit, resultCount } = session;
+        // Neuer Text beendet erst, was zur vorigen Zeile gehörte.
+        setText(display, entry.source);
+        recalled = { ...entry, own: { angleUnit, resultCount } };
+        refresh();
+    };
+    /** Was inzwischen umgestellt oder gerechnet wurde, gilt auch für eine wieder geöffnete Zeile. */
+    const stillValid = (line: Recalled | null): Recalled | null =>
+        line && {
+            ...line,
+            unit: line.own.angleUnit === session.angleUnit ? line.unit : null,
+            usesAns: line.usesAns && line.own.resultCount === session.resultCount,
+        };
+    /** Die wieder geöffnete Zeile hat das Feld verlassen. */
+    const release = (): void => {
+        if (recalled === null) return;
+        recalled = null;
+        renderStore();
+    };
+
+    /** Zeile, bei der das Blättern gerade steht */
+    let browsing: number | null = null;
+    /** Angefangene Eingabe, zu der ↓ hinter der letzten Zeile zurückführt */
+    let draft: { readonly text: string; readonly recalled: Recalled | null } | null = null;
+    const browse = (step: -1 | 1): void => {
+        if (browsing === null) draft = { text: isFresh ? '' : display.value, recalled };
+        const index = Math.max(0, (browsing ?? entries.length) + step);
+        const entry = entries[index];
+        if (entry !== undefined) {
+            reopen(entry);
+            browsing = index;
+            return;
+        }
+        browsing = null;
+        setText(display, draft?.text ?? '');
+        recalled = stillValid(draft?.recalled ?? null);
+        refresh();
+    };
+    /** Ob der Pfeil im Feld noch eine Textzeile weiterführt. Der Rand ist schmaler als eine Zeile. */
+    const hasTextLine = (isUp: boolean): boolean => {
+        const { top, height } = measureSelection(display);
+        return isUp ? top > height : top + 2 * height < display.scrollHeight;
+    };
 
     const renderEntry = (entry: Entry): HTMLElement => {
-        const expression = button(
-            '',
+        const { formula, approximation, insertion } = entry;
+        const notes = writeNotes(entry);
+        const expression = createFormulaButton(
+            `${toText(writeInput(entry))}, erneut bearbeiten`,
+            [formula, notes],
             () => {
-                setText(display, entry.source);
+                reopen(entry);
                 choose(entry);
             },
             { class: 'std-expression', title: 'Rechnung erneut bearbeiten' },
         );
-        expression.append(renderFormula(entry.formula));
-        const result = button(
-            '',
+        const rounded = approximation === null ? null : markRounded(approximation);
+        const written = [writeResult(entry), ...(rounded === null ? [] : [rounded])]
+            .map(toText)
+            .join(' ');
+        const result = createFormulaButton(
+            insertion === '' ? written : `${written}, einsetzen`,
+            [writeResult(entry), rounded],
             () => {
                 const isReplacing = isFresh || display.value.trim() === '';
-                const isSimple = /^[\d.E+]*$/.test(entry.insertion);
-                if (isReplacing) setText(display, entry.insertion);
-                else insertText(display, isSimple ? entry.insertion : `(${entry.insertion})`);
+                const isSimple = /^[\d.E+]*$/.test(insertion);
+                if (isReplacing) setText(display, insertion);
+                else insert(isSimple ? insertion : `(${insertion})`);
                 choose(entry);
             },
-            { class: 'std-result', title: 'Ergebnis einsetzen' },
+            { class: 'std-result', title: 'Ergebnis einsetzen', disabled: insertion === '' },
         );
-        result.append(renderFormula(writeResult(entry)));
-        if (entry.approximation !== null) {
-            result.append(h('small', {}, renderFormula(row(operator('≈ '), entry.approximation))));
-        }
-        result.disabled = entry.insertion === '';
-        return h(
-            'div',
-            { class: `std-entry${entry === selected ? ' is-selected' : ''}` },
-            expression,
-            result,
-        );
+        return h('div', { class: 'std-entry' }, expression, result);
     };
 
-    const renderTape = (): void => {
+    const append = (entry: Entry): void => {
+        entries = [...entries, entry];
+        tape.append(renderEntry(entry));
+        if (entries.length > MAX_ENTRIES) {
+            entries = entries.slice(1);
+            tape.firstElementChild?.remove();
+        }
+        showTape();
+        showLatest();
+    };
+    /** Beispiele stehen nur da, solange es keine Zeilen gibt. */
+    const showTape = (): void => {
         examples.hidden = entries.length > 0;
-        tape.replaceChildren(...entries.map(renderEntry));
-        panels.tape.scrollTop = panels.tape.scrollHeight;
-        renderStore();
+        clearKey.hidden = entries.length === 0;
+    };
+    /** Löscht nur die Zeilen; Eingabe, ANS und Variablen gehören nicht dazu. */
+    const clearTape = (): void => {
+        entries = [];
+        browsing = null;
+        tape.replaceChildren();
+        choose(null);
+        showTape();
     };
 
-    /** Wählt die Rechnung, die Details und Rechenweg zeigen. */
-    const choose = (entry: Entry | null): void => {
-        selected = entry;
-        entries.forEach((candidate, index) => {
-            tape.children[index]?.classList.toggle('is-selected', candidate === entry);
+    /** Rechnung, die Details und Rechenweg zeigen */
+    let chosen: Entry | null = null;
+    const choose = (next: Entry | null): void => {
+        chosen = next;
+        entries.forEach((entry, index) => {
+            tape.children[index]?.classList.toggle('is-selected', entry === chosen);
         });
-        renderDetails();
-        renderSteps();
+        panels.details.replaceChildren(
+            ...(chosen === null ? [renderEmpty('Noch kein Ergebnis.')] : renderDetails(chosen)),
+        );
+        panels.steps.replaceChildren();
+        if (selected() === 'steps') renderPath();
     };
 
-    const renderEmpty = (content: string): HTMLElement =>
-        h('p', { class: 'report-empty' }, content);
-
-    const renderDetails = (): void => {
-        const { details: panel } = panels;
-        if (selected === null) {
-            panel.replaceChildren(renderEmpty('Noch kein Ergebnis.'));
-            return;
-        }
-        const { formula, value, approximation } = selected;
-        const equation =
-            selected.statement.type === 'equation'
-                ? selected.result
-                : row(formula, operator(' '), writeResult(selected));
-        const full =
-            approximation === null ? equation : row(equation, operator(' ≈ '), approximation);
-        const facts = value === null ? [] : describe(value);
-        panel.replaceChildren(
-            h('div', { class: 'std-summary' }, renderFormula(full, 'formula is-result')),
-            h(
-                'dl',
-                { class: 'report-facts' },
-                ...facts.flatMap(({ label, content }) => [
-                    h('dt', {}, label),
-                    h('dd', {}, renderFormula(content)),
-                ]),
+    const renderDetails = (entry: Entry): HTMLElement[] => {
+        const line = writeLine(entry);
+        return [
+            h('div', { class: 'std-summary' }, renderFormula(line, 'formula is-result')),
+            renderFacts(
+                describeEntry(entry).map(({ label, content }) => [label, renderFormula(content)]),
             ),
-            h(
-                'div',
-                { class: 'report-export', role: 'group', 'aria-label': 'Ergebnis weitergeben' },
-                button('Text', () => void clipboard.copy(toText(full)), {
-                    title: 'Als Text kopieren',
-                }),
-                button('LaTeX', () => void clipboard.copy(toLatex(full)), {
-                    title: 'Als LaTeX kopieren',
-                }),
-                clipboard.feedback,
-            ),
-        );
+            renderExport(line),
+        ];
     };
 
-    const renderSteps = (): void => {
-        const { steps: panel } = panels;
-        const statement = selected?.statement;
-        const steps =
-            selected === null || statement === undefined || statement.type === 'equation'
-                ? []
-                : explain(statement.expression, selected.environment);
-        if (selected === null || steps.length === 0) {
-            const isEquation = statement?.type === 'equation';
-            panel.replaceChildren(
-                renderEmpty(
-                    isEquation
-                        ? 'Gleichungen werden als Ganzes gelöst und durch Einsetzen geprüft.'
-                        : 'Noch kein Rechenweg.',
-                ),
-            );
-            return;
-        }
-        panel.replaceChildren(
-            h('div', { class: 'std-summary' }, renderFormula(selected.formula)),
-            h(
-                'ol',
-                { class: 'report-steps' },
-                ...steps.map(({ rule, formula }) =>
-                    h('li', {}, h('p', {}, rule), renderFormula(chain(row(), formula))),
-                ),
-            ),
+    /** Der Rechenweg entsteht erst im offenen Reiter; ein langer bremste sonst jede Rechnung. */
+    const renderPath = (): void => {
+        if (panels.steps.childElementCount > 0) return;
+        panels.steps.replaceChildren(
+            ...(chosen === null ? [renderEmpty('Noch kein Rechenweg.')] : describePath(chosen)),
         );
+    };
+    const describePath = (entry: Entry): HTMLElement[] => {
+        const { statement, environment } = entry;
+        if (statement.type === 'equation') {
+            const hint = 'Gleichungen werden als Ganzes gelöst und durch Einsetzen geprüft.';
+            return [renderEmpty(hint)];
+        }
+        const steps = explain(statement.expression, environment);
+        if (steps.length === 0) return [renderEmpty('Noch kein Rechenweg.')];
+        return [
+            h('div', { class: 'std-summary' }, renderFormula(writeInput(entry))),
+            renderSteps(
+                steps.map(({ rule, formula }) => [rule, renderFormula(chain(row(), formula))]),
+            ),
+        ];
     };
 
     // --- Eingaben ---
@@ -517,65 +560,53 @@ export function createStandardView({ display, submenu, session }: ViewContext): 
     const continues = (key: string): boolean =>
         isFresh && isWholeSelected() && CONTINUING_KEYS.has(key);
 
-    const recall = (next: number | null): void => {
-        const entry = next === null ? undefined : entries[next];
-        setText(display, entry?.source ?? '');
-        cursor = next;
-    };
-
+    /** Ein Rechenzeichen von einer Tottaste oder Eingabehilfe ersetzt gerade das Ergebnis. */
+    let isComposingOperator = false;
     display.addEventListener('beforeinput', (event) => {
-        if (!isActive() || event.data === null || !continues(event.data)) return;
+        if (!isActive()) return;
+        // Wer die ganze Zeile überschreibt, beginnt eine neue Rechnung.
+        if (isWholeSelected()) release();
+        if (event.data === null || !continues(event.data)) return;
+        // Eine laufende Eingabehilfe lässt sich nicht aufhalten; „Ans“ kommt danach dazu.
+        isComposingOperator = !event.cancelable;
+        if (isComposingOperator) return;
         event.preventDefault();
         insertText(display, `Ans${event.data}`);
     });
+    display.addEventListener('compositionend', () => {
+        const { value } = display;
+        if (isComposingOperator && CONTINUING_KEYS.has(value.charAt(0))) {
+            setText(display, `Ans${value}`);
+        }
+        isComposingOperator = false;
+    });
     display.addEventListener('input', () => {
-        cursor = null;
-        isFresh = false;
+        // In BIN hat die Zeile einen eigenen Text; Meldung und Ergebnis von hier gelten weiter.
         if (!isActive()) return;
+        browsing = null;
+        isFresh = false;
+        if (display.value.trim() === '') release();
         showStatus('');
         renderPreview();
     });
     display.addEventListener('keydown', (event) => {
-        if (!isActive() || entries.length === 0) return;
-        if (event.key === 'ArrowUp') {
-            event.preventDefault();
-            recall(cursor === null ? entries.length - 1 : Math.max(0, cursor - 1));
-        } else if (event.key === 'ArrowDown' && cursor !== null) {
-            event.preventDefault();
-            recall(cursor + 1 < entries.length ? cursor + 1 : null);
-        }
+        // Eine Eingabehilfe wählt mit den Pfeilen Vorschläge aus.
+        if (!isActive() || event.isComposing || event.shiftKey || isBrowserShortcut(event)) return;
+        const isBack = event.key === 'ArrowUp';
+        if (!isBack && (event.key !== 'ArrowDown' || browsing === null)) return;
+        if (entries.length === 0) return;
+        // Hinter einer gerade geholten Zeile geht das Blättern weiter, auch wenn sie umbricht.
+        const isUntouched = browsing !== null && display.selectionStart === display.value.length;
+        if (!isUntouched && !isWholeSelected() && hasTextLine(isBack)) return;
+        event.preventDefault();
+        browse(isBack ? -1 : 1);
     });
 
-    /** M+ und M− verrechnen die aktuelle Eingabe oder, wenn sie leer ist, ANS. */
-    const addToMemory = (sign: -1 | 1): void => {
-        try {
-            const input = display.value.trim();
-            const entry = input === '' || isFresh ? null : compute(input);
-            const value = entry === null ? readAns() : entry.value;
-            if (value === null) {
-                throw new CalculatorError('ans-unavailable', 'Noch kein Wert für den Speicher');
-            }
-            const stored = variables.get(MEMORY) ?? { value: 0, exact: number(rational(0n)) };
-            const signed = value.exact === null || sign > 0 ? value.exact : negate(value.exact);
-            setVariable(MEMORY, {
-                value: stored.value + sign * value.value,
-                exact: stored.exact === null || signed === null ? null : sum(stored.exact, signed),
-            });
-            showStatus('');
-        } catch (error) {
-            showStatus(toUserMessage(error));
-        }
+    /** Fügt wie die Tastatur ein: Wer die ganze Zeile überschreibt, beginnt eine neue Rechnung. */
+    const insert = (value: string): void => {
+        if (isWholeSelected()) release();
+        insertText(display, value);
     };
-
-    const insertKey = ([label, value, title]: Insertion): HTMLElement =>
-        button(
-            label,
-            () => {
-                insertText(display, continues(value) ? `Ans${value}` : value);
-                showLayer(0);
-            },
-            { title, 'aria-label': `${title}: ${label}`, 'data-std-insert': value.trim() },
-        );
     const memoryKey = (label: string, title: string, onClick: () => void): HTMLElement =>
         button(
             label,
@@ -588,10 +619,11 @@ export function createStandardView({ display, submenu, session }: ViewContext): 
     const unitKey = button(
         'DEG',
         () => {
-            const next = ANGLE_UNITS.indexOf(session.angleUnit) + 1;
+            const next = ANGLE_UNITS.indexOf(environmentOf().angleUnit) + 1;
             session.angleUnit = ANGLE_UNITS[next % ANGLE_UNITS.length] ?? 'DEG';
-            renderStore();
-            renderPreview();
+            // Ausdrücklich gewählt gilt es auch für eine wieder geöffnete Zeile.
+            if (recalled !== null) recalled = { ...recalled, unit: null };
+            refresh();
         },
         { title: 'Zwischen Grad, Bogenmaß und Gon umschalten', 'data-std-angle': true },
     );
@@ -609,22 +641,27 @@ export function createStandardView({ display, submenu, session }: ViewContext): 
     const memoryKeys = [
         [
             memoryKey('M+', 'Zum Speicher addieren', () => {
-                addToMemory(1);
+                addToMemory('M+');
             }),
             memoryKey('MR', 'Speicher einfügen', () => {
-                insertText(display, 'M');
+                insert('M');
             }),
         ],
         [
             memoryKey('M−', 'Vom Speicher abziehen', () => {
-                addToMemory(-1);
+                addToMemory('M−');
             }),
             memoryKey('MC', 'Speicher löschen', () => {
-                setVariable(MEMORY, null);
+                setVariables(new Map([...variables].filter(([name]) => name !== MEMORY)));
             }),
         ],
     ] as const;
-    const layerKeys = LAYERS.map((insertions) => insertions.map(insertKey));
+    const layerKeys = LAYERS.map((insertions) =>
+        createInsertKeys('std', insertions, (value) => {
+            insert(continues(value) ? `Ans${value}` : value);
+            showLayer(0);
+        }),
+    );
     const controls = h(
         'div',
         { class: 'submenu-keys' },
@@ -633,50 +670,61 @@ export function createStandardView({ display, submenu, session }: ViewContext): 
     );
     let layer: 0 | 1 = 0;
     const showLayer = (next: 0 | 1): void => {
-        const hadFocus = controls.contains(document.activeElement);
         layer = next;
         const keys = layerKeys[next] ?? [];
         const [first, second] = controls.children;
-        first?.replaceChildren(shiftKey, ...keys.slice(0, 5));
-        second?.replaceChildren(unitKey, ...memoryKeys[next], ...keys.slice(5));
-        shiftKey.setAttribute('aria-pressed', String(next === 1));
         // Die gedrückte Taste kann beim Umschalten verschwinden, der Fokus soll es nicht.
-        if (hadFocus && !controls.contains(document.activeElement)) shiftKey.focus();
+        keepFocus(
+            () => {
+                first?.replaceChildren(shiftKey, ...keys.slice(0, 5));
+                second?.replaceChildren(unitKey, ...memoryKeys[next], ...keys.slice(5));
+            },
+            () => shiftKey,
+        );
+        setFlag(shiftKey, 'aria-pressed', next === 1);
     };
-    showLayer(0);
 
+    /** AC: Gespeicherte Werte und Verlauf bleiben, sie gehören nicht zur laufenden Rechnung. */
     const clear = (): void => {
-        entries = [];
-        cursor = null;
+        browsing = null;
+        recalled = null;
         isFresh = false;
-        exactAns = null;
-        session.ans = null;
-        const memory = variables.get(MEMORY);
-        variables = memory === undefined ? new Map() : new Map([[MEMORY, memory]]);
         showStatus('');
+        // Unsichtbar bliebe das gelöschte Ergebnis sonst für den Lesecursor stehen.
+        announcement.textContent = '';
         choose(null);
-        renderTape();
+        renderStore();
         renderPreview();
         select('tape');
     };
-    clear();
+    const reset = (): void => {
+        clearTape();
+        variables = new Map();
+        showLayer(0);
+        clear();
+    };
+    reset();
 
     return {
         field: () => display,
+        // Nur die echte Tastatur meldet vorher, dass sie die ganze Zeile überschreibt.
+        handleKey: () => {
+            if (isWholeSelected()) release();
+            return false;
+        },
         translateKey: (value) => (continues(value) ? `Ans${value}` : value),
         activate: () => {
             submenu.replaceChildren(controls);
             submenu.classList.add('is-stacked');
             submenu.hidden = false;
-            isFresh = false;
-            renderStore();
-            renderPreview();
+            // Nach einem Ausflug knüpfen Rechenzeichen weiter an, solange ANS noch von hier stammt.
+            isFresh &&= shownResult === session.resultCount;
+            if (isFresh) display.setSelectionRange(0, display.value.length);
+            recalled = stillValid(recalled);
+            refresh();
         },
         execute,
         clear,
-        reset: () => {
-            variables = new Map();
-            clear();
-        },
+        reset,
     };
 }

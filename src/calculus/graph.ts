@@ -9,11 +9,14 @@ import {
     ScatterController,
     Tooltip,
     type ChartDataset,
+    type Plugin,
 } from 'chart.js';
-import { toFunction } from '../core/calculus/numeric.ts';
-import type { Curve, Graph } from '../core/calculus/reports.ts';
-import { formatNumber } from '../core/number-format.ts';
-import { readChartColors } from '../ui/chart-colors.ts';
+import type { SamplePoint } from '../core/curve/sampling.ts';
+import { createAxes } from '../plot/axes.ts';
+import { SOLID } from '../plot/strokes.ts';
+import { createTooltip } from '../plot/tooltip.ts';
+import { readChartColors, type ChartColors } from '../ui/chart-colors.ts';
+import type { CalculusScene } from './scene.ts';
 
 Chart.register(
     Filler,
@@ -26,87 +29,34 @@ Chart.register(
     Tooltip,
 );
 
-interface Point {
-    readonly x: number;
-    readonly y: number | null;
-}
-type Dataset = ChartDataset<'line' | 'scatter', Point[]>;
-export type CalculusChart = Chart<'line' | 'scatter', Point[]>;
+type Dataset = ChartDataset<'line' | 'scatter', SamplePoint[]>;
+export type CalculusChart = Chart<'line' | 'scatter', SamplePoint[]>;
 
-const SAMPLES = 600;
+const AREA_LABEL = 'Fläche';
 
-interface Window {
-    readonly low: number;
-    readonly high: number;
-}
-
-/**
- * Sichtbarer Wertebereich. Neben einem Pol sind einzelne Werte riesig; damit der Verlauf trotzdem
- * erkennbar bleibt, zählen nur die mittleren Werte.
- */
-function chooseWindow(curves: readonly (readonly Point[])[]): Window {
-    const values = curves
-        .flat()
-        .flatMap(({ y }) => (y === null ? [] : [y]))
-        .sort((a, b) => a - b);
-    const [lowest = -1] = values;
-    const highest = values.at(-1) ?? 1;
-    const quantile = (share: number): number =>
-        values[Math.round(share * (values.length - 1))] ?? 0;
-    const [low, high] = [quantile(0.06), quantile(0.94)];
-    const spread = Math.max(high - low, 1e-6, 0.05 * Math.abs(high));
-    const bottom = Math.max(lowest, low - 1.2 * spread);
-    const top = Math.min(highest, high + 1.2 * spread);
-    // Die x-Achse gehört ins Bild, sonst ist die Fläche nicht einzuordnen.
-    return { low: Math.min(0, bottom), high: Math.max(0, top) };
-}
-
-function sample({ term }: Curve, from: number, to: number): Point[] {
-    const f = toFunction(term);
-    return Array.from({ length: SAMPLES + 1 }, (_, index) => {
-        const x = from + ((to - from) * index) / SAMPLES;
-        const y = f(x);
-        return { x, y: Number.isNaN(y) ? null : y };
-    });
-}
-
-/** Unterbricht die Linie an Polen, statt sie senkrecht durchzuziehen. */
-function breakAtPoles(points: readonly Point[], { low, high }: Window): Point[] {
-    const height = high - low;
-    return points.map((point, index) => {
-        const previous = points[index - 1]?.y ?? null;
-        const isJump =
-            point.y !== null &&
-            previous !== null &&
-            Math.sign(previous) !== Math.sign(point.y) &&
-            Math.abs(point.y - previous) > height;
-        const isFar = point.y !== null && (point.y > high + height || point.y < low - height);
-        return isJump || isFar ? { x: point.x, y: null } : point;
-    });
-}
-
-const format = (value: number | null): string => (value === null ? '–' : formatNumber(value, 6));
-
-export function createCalculusChart(canvas: HTMLCanvasElement, graph: Graph): CalculusChart {
-    const { curves, from, to, shaded, point } = graph;
-    const colors = readChartColors();
-    const samples = curves.map((curve) => sample(curve, from, to));
-    const visible = chooseWindow(samples);
+/** Linien, Fläche und Berührpunkt in der Reihenfolge, in der Chart.js sie übereinanderlegt */
+function datasetsOf(
+    { lines, area, isAreaCut, point }: CalculusScene,
+    colors: ChartColors,
+): readonly Dataset[] {
     const line = { type: 'line', pointRadius: 0, borderWidth: 2.2, parsing: false } as const;
-    const datasets: Dataset[] = curves.map((curve, index) => ({
+    // Chart.js zeichnet frühere Datensätze über spätere. Die gestrichelte Linie liegt oben, damit
+    // beide zu sehen sind, wo sie zusammenfallen wie bei eˣ und seiner Ableitung.
+    const datasets: Dataset[] = lines.toReversed().map(({ label, role, points }) => ({
         ...line,
-        label: curve.label,
-        data: breakAtPoles(samples[index] ?? [], visible),
-        borderColor: (curve.role === 'main' ? colors.series[0] : colors.turn) ?? colors.text,
-        borderDash: curve.role === 'secondary' ? [7, 4] : [],
+        label,
+        data: [...points],
+        borderColor: (role === 'main' ? colors.series[0] : colors.turn) ?? colors.text,
+        borderDash: role === 'secondary' ? [7, 4] : [...SOLID],
+        // Spitze Ecken ragten bei schnellen Schwingungen weit über die Kurve hinaus.
+        borderJoinStyle: 'round',
         pointStyle: 'line',
     }));
-    const [first] = curves;
-    if (shaded !== null && first !== undefined) {
+    if (area.length > 0) {
         datasets.push({
             ...line,
-            label: 'Fläche',
-            data: breakAtPoles(sample(first, shaded.from, shaded.to), visible),
+            label: isAreaCut ? `${AREA_LABEL} (Ausschnitt)` : AREA_LABEL,
+            data: [...area],
             borderWidth: 0,
             backgroundColor: colors.area,
             fill: 'origin',
@@ -124,22 +74,27 @@ export function createCalculusChart(canvas: HTMLCanvasElement, graph: Graph): Ca
             borderWidth: 2,
         });
     }
+    return datasets;
+}
 
-    const ticks = {
-        color: colors.text,
-        font: { size: 10, weight: 600 },
-        includeBounds: false,
+export function createCalculusChart(
+    canvas: HTMLCanvasElement,
+    scene: CalculusScene,
+): CalculusChart {
+    const { view } = scene;
+    const colors = readChartColors();
+    const tooltip = createTooltip(() => view);
+    const listening = new AbortController();
+    const release: Plugin<'line' | 'scatter'> = {
+        id: 'release',
+        afterDestroy: () => {
+            listening.abort();
+        },
     };
-    const scale = {
-        type: 'linear' as const,
-        ticks,
-        grid: { color: colors.grid },
-        border: { color: colors.axis },
-    };
-    const margin = 0.06 * (visible.high - visible.low);
-    return new Chart<'line' | 'scatter', Point[]>(canvas, {
+    const chart: CalculusChart = new Chart<'line' | 'scatter', SamplePoint[]>(canvas, {
         type: 'line',
-        data: { datasets },
+        data: { datasets: [...datasetsOf(scene, colors)] },
+        plugins: [tooltip.plugin, release],
         options: {
             responsive: true,
             // Dezimalpunkt wie überall im Rechner
@@ -150,26 +105,23 @@ export function createCalculusChart(canvas: HTMLCanvasElement, graph: Graph): Ca
             plugins: {
                 legend: {
                     labels: {
+                        // In der Legende steht f vorn.
+                        sort: (a, b) => Number(b.text === 'f') - Number(a.text === 'f'),
                         color: colors.text,
                         usePointStyle: true,
-                        pointStyleWidth: 24,
+                        pointStyleWidth: 16,
                         padding: 10,
                         font: { size: 11, weight: 600 },
                     },
                 },
                 tooltip: {
-                    filter: ({ dataset }) => dataset.label !== 'Fläche',
-                    callbacks: {
-                        title: () => '',
-                        label: ({ dataset, parsed }) =>
-                            `${dataset.label ?? ''}: (${format(parsed.x)} | ${format(parsed.y)})`,
-                    },
+                    ...tooltip.options,
+                    filter: ({ dataset }) => dataset.label?.startsWith(AREA_LABEL) !== true,
                 },
             },
-            scales: {
-                x: { ...scale, min: from, max: to },
-                y: { ...scale, min: visible.low - margin, max: visible.high + margin },
-            },
+            scales: createAxes(view, colors, () => false),
         },
     });
+    tooltip.listen(chart, canvas, listening.signal);
+    return chart;
 }

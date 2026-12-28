@@ -1,10 +1,45 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { displayRational, formatRational, isExactWith } from '../../../src/core/exact/decimal.ts';
-import { fromNumber, parseRational, rational } from '../../../src/core/exact/rational.ts';
+import {
+    displayRational,
+    formatRational,
+    isExactWith,
+    roundToward,
+} from '../../../src/core/exact/decimal.ts';
+import {
+    compareRationals,
+    fromNumber,
+    parseRational,
+    rational,
+} from '../../../src/core/exact/rational.ts';
 import { formatNumber } from '../../../src/core/number-format.ts';
 
 describe('Dezimaldarstellung von Brüchen', () => {
+    it.each([
+        [rational(2n, 3n), '0.666', '0.667'],
+        [rational(-2n, 3n), '-0.667', '-0.666'],
+        [rational(1n, 8n), '0.125', '0.125'],
+        [rational(99_999n), '99900', '100000'],
+        [rational(12_345_678n), '12300000', '12400000'],
+        [rational(0n), '0', '0'],
+    ])('rundet %o nach unten auf %s und nach oben auf %s', (value, below, above) => {
+        expect(formatRational(roundToward(value, 3, -1))).toBe(below);
+        expect(formatRational(roundToward(value, 3, 1))).toBe(above);
+    });
+
+    it('rundet Schranken nie über den Wert hinaus', async () => {
+        const finite = fc.double({ noNaN: true, noDefaultInfinity: true });
+        await fc.assert(
+            fc.property(finite, fc.integer({ min: 1, max: 17 }), (number, digits) => {
+                const value = fromNumber(number);
+                const [low, high] = [roundToward(value, digits, -1), roundToward(value, digits, 1)];
+                expect(compareRationals(low, value)).not.toBe(1);
+                expect(compareRationals(high, value)).not.toBe(-1);
+                expect(isExactWith(low, digits) && isExactWith(high, digits)).toBe(true);
+            }),
+        );
+    });
+
     it.each([
         [rational(0n), '0'],
         [rational(1n, 3n), '0.333333333333'],

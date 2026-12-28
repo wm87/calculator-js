@@ -7,16 +7,32 @@
     padding: 6px;
     overflow: hidden;
 
-    & > .view-status {
+    & > .view-status:not(:empty) {
         margin: 0;
         padding: 5px 9px;
         font-size: 0.8rem;
         text-align: left;
+
+        &.is-warning {
+            border-color: var(--warn-border);
+            background: var(--warn-bg);
+            color: var(--warn-text);
+        }
     }
 }
 
 .plot-graph {
+    position: relative;
     gap: 4px;
+
+    /* Nur die Beispiele dürfen scrollen; am Graphen verschöbe das Mausrad sonst beides. */
+    &.is-empty {
+        overflow: auto;
+
+        & > .report-examples {
+            flex: 0 0 auto;
+        }
+    }
 }
 
 .plot-toolbar {
@@ -60,20 +76,54 @@
     }
 }
 
-/* Eigene Zeile, die bei vielen Funktionen umbricht statt Werte abzuschneiden. */
+/*
+ * Eigene Zeile, die bei vielen Funktionen umbricht, erst neben und dann unter den Tasten. Wird sie
+ * zu hoch, rollt sie: Mindestens die halbe Fläche gehört dem Graphen.
+ */
+.plot-readout {
+    flex: 0 1 auto;
+    min-height: 26px;
+    overflow-y: auto;
+}
+
+.plot-steps {
+    position: sticky;
+    top: 0;
+    float: right;
+    margin-left: 8px;
+    padding: 0;
+
+    /* Ohne Ziehen und ohne zweiten Finger bedienbar, also groß genug zum Tippen */
+    & button {
+        width: 28px;
+        min-height: 24px;
+        padding: 0;
+        color: var(--panel-text);
+        font-family: var(--font-sans);
+        font-size: 0.95rem;
+        line-height: 1;
+    }
+}
+
 .plot-inspect-values {
-    flex: 0 0 auto;
-    padding-inline: 2px;
+    display: block;
+    padding: 5px 2px 0;
     font-family: var(--font-mono);
     font-size: 0.74rem;
     line-height: 1.35;
-    overflow-wrap: anywhere;
+
+    /* Ein Zeilenumbruch mitten in f′(2) läse sich wie zwei Angaben. */
+    & span {
+        display: inline-block;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+    }
 }
 
 .plot-body {
     position: relative;
     flex: 1 1 0;
-    min-height: 0;
+    min-height: 50%;
     overflow: hidden;
 }
 
@@ -86,6 +136,12 @@
     border-radius: 8px;
     background: var(--chart-paper);
     cursor: crosshair;
+
+    /* Der Rahmen schneidet ab, was über ihn hinausragt. */
+    &:focus-visible {
+        outline: 2px solid var(--panel-accent);
+        outline-offset: -2px;
+    }
 }
 
 /* Kurvendiskussion */
@@ -248,7 +304,28 @@
     }
 
     .plot-inspect-values {
+        padding-top: 0;
         font-size: 0.7rem;
         line-height: 1.25;
+    }
+
+    .plot-readout {
+        min-height: 0.9rem;
+    }
+
+    /* Eine eigene Zeile kostete ein Viertel der Höhe. Neben dem Graphen verdecken sie nichts. */
+    .plot-steps {
+        position: absolute;
+        top: auto;
+        right: 0;
+        bottom: 0;
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        float: none;
+        margin: 0;
+    }
+
+    .plot-body {
+        margin-right: 62px;
     }
 }

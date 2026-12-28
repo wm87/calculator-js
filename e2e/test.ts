@@ -17,6 +17,31 @@ export const test = base.extend<{ page: Page }>({
 
 export const openTab = (page: Page, name: string) => page.getByRole('tab', { name }).click();
 
+/** Schriftgröße, wie sie der Browser vorgibt; alle Maße in rem wachsen mit. */
+export const enlargeText = (page: Page, percent: number): Promise<void> =>
+    page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`;
+    }, percent);
+
+/**
+ * Auswahlfelder, die ihren Wert abschneiden. Von „km – Kilometer“ zählt das Zeichen, das die
+ * Einheit schon eindeutig nennt.
+ */
+export const cutChoices = (page: Page): Promise<string[]> =>
+    page.locator('main').evaluate((main) => {
+        const pen = document.createElement('canvas').getContext('2d');
+        if (pen === null) throw new Error('Text lässt sich hier nicht messen');
+        return [...main.querySelectorAll('select')].flatMap((select) => {
+            const [text = ''] = (select.selectedOptions[0]?.text ?? '').split(' – ');
+            if (!select.checkVisibility()) return [];
+            const { font, fontSize, paddingLeft, paddingRight } = getComputedStyle(select);
+            pen.font = font;
+            const arrow = 1.3 * parseFloat(fontSize);
+            const used = parseFloat(paddingLeft) + parseFloat(paddingRight) + arrow;
+            return pen.measureText(text).width > select.clientWidth - used + 1 ? [text] : [];
+        });
+    });
+
 /** Farbübergänge müssen abgeschlossen sein, sonst misst axe Zwischentöne. */
 export const settle = (page: Page) =>
     page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));

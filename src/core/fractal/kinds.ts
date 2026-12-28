@@ -15,7 +15,10 @@ export interface Kind {
     readonly plane: Plane;
     /** Gegenstück in der anderen Ebene */
     readonly partner: FractalName;
-    /** Übersicht: Mittelpunkt und Ausdehnung der kürzeren Bildseite */
+    /**
+     * Übersicht: Mittelpunkt und Ausdehnung der kürzeren Bildseite. Parametermengen passen auch in ein
+     * quadratisches Bild ganz hinein.
+     */
     readonly home: Complex & { readonly span: number };
 }
 
@@ -46,7 +49,7 @@ const dynamic = (label: string, family: Family, partner: FractalName, span: numb
 });
 
 export const FRACTALS: Readonly<Record<FractalName, Kind>> = {
-    mandelbrot: parameter('Mandelbrot', 'quadratic', 'julia', { re: -0.65, im: 0, span: 2.6 }),
+    mandelbrot: parameter('Mandelbrot', 'quadratic', 'julia', { re: -0.65, im: 0, span: 2.8 }),
     multibrot3: parameter('Multibrot z³', 'cubic', 'multibrot3Julia', { re: 0, im: 0, span: 2.8 }),
     multibrot4: parameter('Multibrot z⁴', 'quartic', 'multibrot4Julia', {
         re: -0.15,
@@ -56,14 +59,14 @@ export const FRACTALS: Readonly<Record<FractalName, Kind>> = {
     burningShip: parameter('Burning Ship', 'burningShip', 'burningShipJulia', {
         re: -0.45,
         im: 0.5,
-        span: 3,
+        span: 3.2,
     }),
-    tricorn: parameter('Tricorn', 'tricorn', 'tricornJulia', { re: -0.25, im: 0, span: 3.4 }),
-    julia: dynamic('Julia', 'quadratic', 'mandelbrot', 2.6),
+    tricorn: parameter('Tricorn', 'tricorn', 'tricornJulia', { re: -0.25, im: 0, span: 3.6 }),
+    julia: dynamic('Julia', 'quadratic', 'mandelbrot', 3.3),
     multibrot3Julia: dynamic('Julia z³', 'cubic', 'multibrot3', 2.6),
     multibrot4Julia: dynamic('Julia z⁴', 'quartic', 'multibrot4', 2.6),
-    burningShipJulia: dynamic('Julia zum Burning Ship', 'burningShip', 'burningShip', 3),
-    tricornJulia: dynamic('Julia zum Tricorn', 'tricorn', 'tricorn', 3),
+    burningShipJulia: dynamic('Julia zum Burning Ship', 'burningShip', 'burningShip', 3.3),
+    tricornJulia: dynamic('Julia zum Tricorn', 'tricorn', 'tricorn', 3.3),
 };
 
 export const FRACTAL_NAMES = Object.keys(FRACTALS) as readonly FractalName[];

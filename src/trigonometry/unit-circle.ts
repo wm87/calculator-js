@@ -1,3 +1,4 @@
+import { isBrowserShortcut } from '../ui/dom.ts';
 import { setAttributes, svg } from '../ui/svg.ts';
 
 export interface UnitCircle {
@@ -9,6 +10,11 @@ export interface UnitCircle {
     readonly show: (degrees: number, description: string, solutions: readonly number[]) => void;
 }
 
+interface Point {
+    readonly x: number;
+    readonly y: number;
+}
+
 const RADIUS = 100;
 const MARGIN = 36;
 /** Winkel mit besonders einfachen Funktionswerten */
@@ -17,12 +23,17 @@ const SPECIAL_ANGLES = [
 ] as const;
 /** So nah an einem besonderen Winkel rastet der Zeiger beim Ziehen ein. */
 const SNAP_DISTANCE = 1.6;
-const MAX_TANGENT = RADIUS + MARGIN - 6;
+/** Längere Tangenten laufen samt dem Schenkel sichtbar aus dem Bild. */
+const MAX_TANGENT = RADIUS + MARGIN + 4;
+/** Grundlinie der Zahlen 1 und −1 unter der waagerechten Achse */
+const TICK_Y = 13;
+/** So nah an ihr überdeckt eine farbige Beschriftung die Zahl. */
+const TICK_SPACE = 12;
 const ARC_RADIUS = 27;
 
 const toRadians = (degrees: number): number => (degrees * Math.PI) / 180;
 /** Punkt auf einem Kreis; im Bild zeigt die y-Achse nach unten. */
-const pointAt = (degrees: number, radius: number): { readonly x: number; readonly y: number } => ({
+const pointAt = (degrees: number, radius: number): Point => ({
     x: radius * Math.cos(toRadians(degrees)),
     y: -radius * Math.sin(toRadians(degrees)),
 });
@@ -50,6 +61,8 @@ export function createUnitCircle(onChange: (degrees: number) => void): UnitCircl
         sin: line('sin'),
         cos: line('cos'),
         tan: line('tan'),
+        one: svg('text', { class: 'circle-tick', x: RADIUS + 7, y: TICK_Y }, '1'),
+        minusOne: svg('text', { class: 'circle-tick', x: -RADIUS - 20, y: TICK_Y }, '−1'),
         sinLabel: label('sin', 'sin'),
         cosLabel: label('cos', 'cos'),
         tanLabel: label('tan', 'tan'),
@@ -64,7 +77,7 @@ export function createUnitCircle(onChange: (degrees: number) => void): UnitCircl
             'aria-valuemin': 0,
             'aria-valuemax': 360,
         },
-        svg('circle', { class: 'circle-hit', r: 21 }),
+        svg('circle', { class: 'circle-hit', r: 24 }),
         svg('circle', { class: 'circle-point', r: 7 }),
     );
     const element = svg(
@@ -77,12 +90,8 @@ export function createUnitCircle(onChange: (degrees: number) => void): UnitCircl
             const { x, y } = pointAt(degrees, RADIUS);
             return svg('circle', { class: 'circle-mark', cx: x, cy: y, r: 2.4 });
         }),
-        ...[
-            ['1', RADIUS + 7, 13],
-            ['−1', -RADIUS - 20, 13],
-        ].map(([content = '', x = 0, y = 0]) =>
-            svg('text', { class: 'circle-tick', x, y }, String(content)),
-        ),
+        parts.one,
+        parts.minusOne,
         parts.arc,
         parts.secant,
         parts.tan,
@@ -107,11 +116,15 @@ export function createUnitCircle(onChange: (degrees: number) => void): UnitCircl
         setAttributes(parts.radius, { x1: 0, y1: 0, x2: x, y2: y });
         setAttributes(parts.cos, { x1: 0, y1: 0, x2: x, y2: 0 });
         setAttributes(parts.sin, { x1: x, y1: 0, x2: x, y2: y });
+        // Dicht über der Achse bleibt sie ganz darüber, damit bei 180° auch die −1 zu lesen ist.
+        const sinY = isBelow ? y / 2 + 4 : Math.min(y / 2 + 4, -4);
         setAttributes(parts.sinLabel, {
             x: x + (isLeft || isInside ? -7 : 7),
-            y: y / 2 + 4,
+            y: sinY,
             'text-anchor': isLeft || isInside ? 'end' : 'start',
         });
+        const hidesMinusOne = x < -0.9 * RADIUS && Math.abs(sinY - TICK_Y) < TICK_SPACE;
+        parts.minusOne.classList.toggle('is-hidden', hidesMinusOne);
         setAttributes(parts.cosLabel, { x: x / 2, y: isBelow ? -6 : 15, 'text-anchor': 'middle' });
 
         const tangent = Math.tan(toRadians(degrees)) * RADIUS;
@@ -126,12 +139,13 @@ export function createUnitCircle(onChange: (degrees: number) => void): UnitCircl
             x2: hasTangent ? RADIUS * reach : 0,
             y2: hasTangent ? height : 0,
         });
-        setAttributes(parts.tanLabel, {
-            x: RADIUS + 6,
-            y: height / 2 + (Math.abs(height) < 24 ? (height > 0 ? 24 : -14) : 4),
-            'text-anchor': 'start',
-        });
-        parts.tanLabel.classList.toggle('is-hidden', !hasTangent);
+        const tanY = height / 2 + (Math.abs(height) < 24 ? (height > 0 ? 26 : -14) : 4);
+        setAttributes(parts.tanLabel, { x: RADIUS + 6, y: tanY, 'text-anchor': 'start' });
+        for (const part of [parts.tan, parts.tanLabel]) {
+            part.classList.toggle('is-hidden', !hasTangent);
+        }
+        const hidesOne = hasTangent && Math.abs(tanY - TICK_Y) < TICK_SPACE;
+        parts.one.classList.toggle('is-hidden', hidesOne);
         const end = pointAt(degrees, ARC_RADIUS);
         const isLarge = degrees > 180 ? 1 : 0;
         parts.arc.setAttribute(
@@ -143,30 +157,40 @@ export function createUnitCircle(onChange: (degrees: number) => void): UnitCircl
         handle.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
     };
 
-    const degreesAt = ({ clientX, clientY }: MouseEvent): number => {
+    /** Mittelpunkt des Kreises im Fenster */
+    const centerOf = (): Point => {
         const { left, top, width, height } = element.getBoundingClientRect();
-        const [x, y] = [clientX - left - width / 2, clientY - top - height / 2];
-        return wrap((Math.atan2(-y, x) * 180) / Math.PI);
+        return { x: left + width / 2, y: top + height / 2 };
     };
-    let isDragging = false;
+    const degreesAt = ({ clientX, clientY }: MouseEvent, { x, y }: Point): number =>
+        wrap((Math.atan2(y - clientY, clientX - x) * 180) / Math.PI);
+    /**
+     * Finger oder Maus, die den Zeiger gerade halten; ein zweiter Finger dreht nicht mit. Der
+     * Mittelpunkt vom Anfang gilt bis zum Schluss: Braucht das Ergebnis eine zweite Zeile, rückt der
+     * Kreis nach unten, und der Winkel spränge unter dem ruhenden Finger hin und her.
+     */
+    let drag: { readonly pointerId: number; readonly center: Point } | null = null;
     handle.addEventListener('pointerdown', (event) => {
-        isDragging = true;
+        if (event.button !== 0 || drag !== null) return;
+        drag = { pointerId: event.pointerId, center: centerOf() };
         handle.setPointerCapture(event.pointerId);
         event.preventDefault();
         handle.focus();
     });
     handle.addEventListener('pointermove', (event) => {
-        if (isDragging) onChange(snap(degreesAt(event)));
+        if (event.pointerId === drag?.pointerId) onChange(snap(degreesAt(event, drag.center)));
     });
-    for (const type of ['pointerup', 'pointercancel'] as const) {
-        handle.addEventListener(type, () => {
-            isDragging = false;
+    // Öffnet sich das Kontextmenü, geht nur der Zugriff verloren; ein `pointerup` folgt nicht mehr.
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+        handle.addEventListener(type, (event) => {
+            if (event.pointerId === drag?.pointerId) drag = null;
         });
     }
     element.addEventListener('click', (event) => {
-        if (!handle.contains(event.target as Node)) onChange(snap(degreesAt(event)));
+        if (!handle.contains(event.target as Node)) onChange(snap(degreesAt(event, centerOf())));
     });
     handle.addEventListener('keydown', (event) => {
+        if (isBrowserShortcut(event)) return;
         const next = {
             ArrowRight: current + 1,
             ArrowUp: current + 1,

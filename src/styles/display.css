@@ -10,15 +10,15 @@
 #content-wrapper {
     position: relative;
     display: flex;
-    flex: 1 1 auto;
+    flex: 1 1 0;
     flex-direction: column;
-    width: calc(100% - 2 * var(--bezel-width));
-    height: 390px;
-    min-height: 200px;
+    /* Die Anzeige bekommt, was die Tasten übrig lassen, aber nie weniger als lesbar ist. */
+    min-height: 9.4rem;
     margin: var(--bezel-width);
     overflow: hidden;
     border-radius: 13px;
     background: var(--display-bg);
+    container: display / inline-size;
     /* Schwarze Einfassung mit einer Lichtkante an der Unterseite */
     box-shadow:
         0 0 0 var(--bezel-width) var(--bezel),
@@ -31,6 +31,11 @@
 #content-wrapper * {
     scrollbar-color: var(--panel-control) transparent;
     scrollbar-width: thin;
+}
+
+/* Wer mit der Tabulatortaste weiterrollt, sieht auch den Ring um das Element an der Kante ganz. */
+#content-wrapper :not(textarea) {
+    scroll-padding: 6px;
 }
 
 .off-content {
@@ -90,9 +95,6 @@
 
 @media (max-width: 520px) {
     #content-wrapper {
-        flex-basis: 0;
-        height: auto;
-        min-height: 120px;
         border-radius: 10px;
 
         --bezel-width: 3px;
@@ -102,14 +104,21 @@
 /* Auf sehr kleinen Bildschirmen bekommt die Ansicht den Platz der zweiten Eingabezeile. */
 @media (max-width: 520px) and (max-height: 700px) {
     [data-layout='display'] #display {
-        height: 34px;
+        height: max(34px, 2.125rem);
     }
 }
 
-@media (min-width: 521px) and (max-height: 820px) {
+/* Hier rollt die Seite ohnehin; dann darf auch die Anzeige ihren Platz haben. */
+@media (max-height: 520px) {
     #content-wrapper {
-        flex-basis: 0;
-        height: auto;
-        min-height: 0;
+        min-height: 15rem;
+    }
+}
+
+@media (min-width: 521px) and (max-height: 710px) {
+    #content-wrapper {
+        min-height: 12.5rem;
+        /* Ihr Inhalt rollt in ihr und streckt nicht die Zeilen des Rasters. */
+        contain: size;
     }
 }

@@ -1,8 +1,10 @@
 import { solve } from '../../matrix/elimination.ts';
 import { RATIONALS } from '../../matrix/field.ts';
-import { greatestCommonDivisor, rational } from '../../exact/rational.ts';
+import { greatestCommonDivisor, negate as negateRational, rational } from '../../exact/rational.ts';
 import {
+    addPolynomials,
     degreeOf,
+    derivativeOf,
     dividePolynomials,
     factorPolynomial,
     multiplyPolynomials,
@@ -17,170 +19,43 @@ import {
     toRationalFunction,
     type RationalFunction,
 } from '../polynomials.ts';
+import { certainSign } from '../precise.ts';
+import { simplify } from '../simplify.ts';
 import {
-    call,
-    constantValue,
     factorsOf,
     fraction,
-    HALF,
     integer,
     isInteger,
-    isNegative,
     isZero,
     negate,
     number,
     ONE,
-    PI,
     power,
     product,
     quotient,
     reciprocal,
     splitPower,
-    squareRoot,
     subtract,
     sum,
-    TWO,
     ZERO,
     type Term,
 } from '../term.ts';
 import {
-    operator,
+    looksLike,
     reduced,
-    row,
     solved,
+    solveSummand,
+    visibleCoefficients,
     writeIntegral,
+    writeIntegrals,
+    writePartly,
     type Context,
-    type Notation,
+    type Integral,
     type Step,
     type Strategy,
 } from './common.ts';
-
-const FOUR = integer(4);
-/** Darüber wird die Summe über die Einheitswurzeln unlesbar. */
-const MAX_BINOMIAL_DEGREE = 12;
-
-const logarithmOfAbsolute = (u: Term): Term => call('ln', call('abs', u));
-
-/** ∫ dx/(x² + bx + c)ʲ, zurückgeführt bis j = 1 */
-function integrateInverseQuadratic(b: Term, c: Term, exponent: number, x: Term): Term {
-    const quadratic = sum(power(x, TWO), product(b, x), c);
-    const slope = sum(product(TWO, x), b);
-    const discriminant = subtract(product(FOUR, c), power(b, TWO));
-    if (exponent > 1) {
-        const factor = reciprocal(product(integer(exponent - 1), discriminant));
-        return sum(
-            product(factor, slope, power(quadratic, integer(1 - exponent))),
-            product(
-                factor,
-                integer(2 * (2 * exponent - 3)),
-                integrateInverseQuadratic(b, c, exponent - 1, x),
-            ),
-        );
-    }
-    if (isZero(discriminant)) return negate(quotient(TWO, slope));
-    if (constantValue(discriminant) > 0) {
-        const root = squareRoot(discriminant);
-        return product(TWO, reciprocal(root), call('atan', quotient(slope, root)));
-    }
-    const root = squareRoot(negate(discriminant));
-    return product(
-        reciprocal(root),
-        logarithmOfAbsolute(quotient(subtract(slope, root), sum(slope, root))),
-    );
-}
-
-/** ∫ (Bx + C)/(x² + bx + c)ʲ dx */
-function integrateOverQuadratic(
-    [constant, linear]: readonly [Term, Term],
-    [c, b]: readonly [Term, Term],
-    exponent: number,
-    x: Term,
-): Term {
-    const quadratic = sum(power(x, TWO), product(b, x), c);
-    const half = product(HALF, linear);
-    const fromSlope =
-        exponent === 1
-            ? product(half, logarithmOfAbsolute(quadratic))
-            : product(half, fraction(-1, exponent - 1), power(quadratic, integer(1 - exponent)));
-    const rest = subtract(constant, product(half, b));
-    if (isZero(rest)) return fromSlope;
-    return sum(fromSlope, product(rest, integrateInverseQuadratic(b, c, exponent, x)));
-}
-
-/** Nenner x⁴ + px² + q ohne rationalen Teiler: reelle Zerlegung in zwei quadratische Faktoren */
-function integrateOverBiquadratic(
-    numerator: readonly Term[],
-    [q, p]: readonly [Term, Term],
-    x: Term,
-): Term {
-    const [n0 = ZERO, n1 = ZERO, n2 = ZERO, n3 = ZERO] = numerator;
-    const discriminant = subtract(power(p, TWO), product(FOUR, q));
-    // Der ungerade Anteil ist nach u = x² ein quadratischer Nenner.
-    const square = power(x, TWO);
-    const odd = product(HALF, integrateOverQuadratic([n1, n3], [q, p], 1, square));
-    if (constantValue(discriminant) >= 0) {
-        const root = squareRoot(discriminant);
-        const [y1, y2] = [root, negate(root)].map((part) => product(HALF, subtract(part, p)));
-        if (y1 === undefined || y2 === undefined) return odd;
-        const share = (y: Term, sign: Term): Term =>
-            product(sign, sum(product(n2, y), n0), reciprocal(root));
-        return sum(
-            odd,
-            integrateOverQuadratic([share(y1, ONE), ZERO], [negate(y1), ZERO], 1, x),
-            integrateOverQuadratic([share(y2, integer(-1)), ZERO], [negate(y2), ZERO], 1, x),
-        );
-    }
-    // x⁴ + px² + q = (x² + cx + s)(x² − cx + s) mit s = √q und c = √(2s − p)
-    const s = squareRoot(q);
-    const c = squareRoot(subtract(product(TWO, s), p));
-    const constant = quotient(n0, product(TWO, s));
-    const linear = quotient(subtract(product(TWO, constant), n2), product(TWO, c));
-    return sum(
-        odd,
-        integrateOverQuadratic([constant, linear], [s, c], 1, x),
-        integrateOverQuadratic([constant, negate(linear)], [s, negate(c)], 1, x),
-    );
-}
-
-/** ∫ xᵐ/(xⁿ + a) dx über die n-ten Wurzeln von −a */
-function integrateOverBinomial(m: number, n: number, a: Term, x: Term): Term {
-    const isPositive = constantValue(a) > 0;
-    const radius = power(isPositive ? a : negate(a), fraction(1, n));
-    // Residuum einer Nullstelle α: α^(m+1)/(n·αⁿ)
-    const weight = product(
-        power(radius, integer(m + 1)),
-        reciprocal(product(integer(n), negate(a))),
-    );
-    const terms: Term[] = [];
-    for (let k = 0; k < n; k += 1) {
-        const turns = isPositive ? fraction(2 * k + 1, n) : fraction(2 * k, n);
-        const angle = product(turns, PI);
-        const position = constantValue(turns);
-        if (position > 1) break;
-        const residueAngle = product(integer(m + 1), angle);
-        const cosine = call('cos', angle);
-        if (position === 0 || position === 1) {
-            const root = product(cosine, radius);
-            terms.push(
-                product(weight, call('cos', residueAngle), logarithmOfAbsolute(subtract(x, root))),
-            );
-            continue;
-        }
-        const center = product(radius, cosine);
-        const height = product(radius, call('sin', angle));
-        const quadratic = sum(power(x, TWO), product(integer(-2), center, x), power(radius, TWO));
-        terms.push(
-            product(weight, call('cos', residueAngle), call('ln', quadratic)),
-            product(
-                integer(-2),
-                weight,
-                call('sin', residueAngle),
-                call('atan', quotient(subtract(x, center), height)),
-            ),
-        );
-    }
-    return sum(...terms);
-}
+import { integrateOverIrreducible, LOGARITHMIC_RULE, reduceHermite } from './irreducible.ts';
+import { integrateOverQuadratic, logarithmOfAbsolute } from './quadratic.ts';
 
 interface PartialFraction {
     readonly numerator: RationalPolynomial;
@@ -246,74 +121,154 @@ function writePrimitive(factor: RationalPolynomial): {
     return { scale: polynomial.at(-1)?.n ?? 1n, polynomial };
 }
 
-/** Integriert einen Partialbruch oder meldet, dass seine Nullstellen keine einfache Form haben. */
-function integratePartialFraction(
-    { numerator, factor, exponent }: PartialFraction,
-    { x, report }: Context,
-): Term | null {
-    const coefficients = numerator.map(number);
-    if (degreeOf(factor) === 1) {
-        const { scale, polynomial } = writePrimitive(factor);
-        const base = fromPolynomial(polynomial, x);
-        const [constant = ZERO] = coefficients;
-        if (exponent === 1) return product(constant, logarithmOfAbsolute(base));
-        return product(
-            constant,
-            fraction(-1, exponent - 1),
-            integer(scale ** BigInt(exponent - 1)),
-            power(base, integer(1 - exponent)),
+/** Brüche über Potenzen eines Faktors vom Grad > 2 bleiben zusammen, dort kürzt sich oft viel weg. */
+function joinPowers(fractions: readonly PartialFraction[]): PartialFraction[] {
+    const joined: PartialFraction[] = [];
+    for (const part of fractions) {
+        const index = joined.findIndex(
+            ({ factor }) => factor === part.factor && degreeOf(factor) > 2,
         );
+        const known = joined[index];
+        if (known === undefined) {
+            joined.push(part);
+            continue;
+        }
+        const exponent = Math.max(known.exponent, part.exponent);
+        const lift = ({ numerator, exponent: own }: PartialFraction): RationalPolynomial =>
+            multiplyPolynomials(numerator, powerOfPolynomial(part.factor, exponent - own));
+        joined[index] = {
+            numerator: addPolynomials(lift(known), lift(part)),
+            factor: part.factor,
+            exponent,
+        };
     }
-    const terms = factor.map(number);
-    const [c = ZERO, b = ZERO, p = ZERO] = terms;
-    if (degreeOf(factor) === 2) {
-        const [constant = ZERO, linear = ZERO] = coefficients;
-        return integrateOverQuadratic([constant, linear], [c, b], exponent, x);
-    }
-    if (exponent === 1 && isBiquadratic(factor)) {
-        return integrateOverBiquadratic(coefficients, [c, p], x);
-    }
-    report('algebraic-roots');
-    return null;
+    return joined;
 }
 
-/** Nenner xⁿ + a, sofern seine Teiler sonst keine einfachen Nullstellen hätten */
-function integrateBinomialDenominator(
-    numerator: RationalPolynomial,
-    denominator: RationalPolynomial,
-    factors: readonly PolynomialFactor[],
-    x: Term,
-): Term | null {
-    const degree = degreeOf(denominator);
-    const isBinomial = denominator.slice(1, -1).every(({ n }) => n === 0n);
-    const isDifficult = factors.some(
-        ({ factor }) => degreeOf(factor) > 2 && !isBiquadratic(factor),
+const negatePolynomial = (polynomial: RationalPolynomial): RationalPolynomial =>
+    polynomial.map(negateRational);
+
+const writeFraction = ({ numerator, factor, exponent }: PartialFraction, x: Term): Term =>
+    quotient(fromPolynomial(numerator, x), power(fromPolynomial(factor, x), integer(exponent)));
+
+/** Integriert einen Partialbruch mit linearem Nenner */
+function integrateOverLinear({ numerator, factor, exponent }: PartialFraction, x: Term): Term {
+    const { scale, polynomial } = writePrimitive(factor);
+    const base = fromPolynomial(polynomial, x);
+    const constant = number(numerator[0] ?? RATIONALS.zero);
+    if (exponent === 1) return product(constant, logarithmOfAbsolute(base));
+    return product(
+        constant,
+        fraction(-1, exponent - 1),
+        integer(scale ** BigInt(exponent - 1)),
+        power(base, integer(1 - exponent)),
     );
-    const [a] = denominator;
-    if (!isBinomial || !isDifficult || a === undefined || degree > MAX_BINOMIAL_DEGREE) return null;
-    return sum(
-        ...numerator.map((value, m) =>
-            value.n === 0n
-                ? ZERO
-                : product(number(value), integrateOverBinomial(m, degree, number(a), x)),
+}
+
+/** Nenner vom Grad > 2: erst die Hermite-Reduktion, dann die Logarithmen */
+function integrateOverHigher(
+    { numerator, factor, exponent }: PartialFraction,
+    source: Term,
+    { x, report }: Context,
+): Integral | null {
+    const { fractions, rest } = reduceHermite(numerator, factor, exponent);
+    const algebraic = sum(
+        ...fractions.map((above, index) =>
+            writeFraction({ numerator: above, factor, exponent: index + 1 }, x),
         ),
     );
-}
-
-function isBiquadratic(factor: RationalPolynomial): boolean {
-    return degreeOf(factor) === 4 && factor[1]?.n === 0n && factor[3]?.n === 0n;
-}
-
-/** Summe von Integralen; Minuszeichen stehen davor. */
-function writeIntegrals(terms: readonly Term[], x: Term): Notation {
-    return row(
-        ...terms.flatMap((term, index): Notation[] => {
-            const isMinus = isNegative(term);
-            const integral = writeIntegral(isMinus ? negate(term) : term, x);
-            if (index === 0) return isMinus ? [operator('−'), integral] : [integral];
-            return [operator(isMinus ? ' − ' : ' + '), integral];
-        }),
+    if (rest.length === 0) return solved('Hermite-Reduktion', source, x, algebraic);
+    const remaining = writeFraction({ numerator: rest, factor, exponent: 1 }, x);
+    const logarithms = integrateOverIrreducible(rest, factor, x);
+    if (logarithms === 'unsolvable') report('algebraic-roots');
+    if (typeof logarithms === 'string') return null;
+    const { rule, term } = logarithms;
+    if (exponent === 1) return solved(rule, source, x, term);
+    const result = solveSummand(remaining, (integrand, isNegated) =>
+        solved(rule, integrand, x, isNegated ? negate(term) : term),
     );
+    const step = reduced('Hermite-Reduktion', source, x, writePartly(algebraic, remaining, x));
+    return { term: sum(algebraic, term), steps: [step, ...(result?.steps ?? [])] };
+}
+
+/** `source` ist der Bruch, wie er im Rechenweg angekündigt wurde. */
+function integratePartialFraction(
+    part: PartialFraction,
+    source: Term,
+    context: Context,
+): Integral | null {
+    const { numerator, factor, exponent } = part;
+    const { x } = context;
+    if (degreeOf(factor) === 1) {
+        const rule = exponent === 1 ? 'Grundintegral' : 'Potenzregel';
+        return solved(rule, source, x, integrateOverLinear(part, x));
+    }
+    if (degreeOf(factor) > 2) return integrateOverHigher(part, source, context);
+    const [constant = ZERO, linear = ZERO] = numerator.map(number);
+    const [c = ZERO, b = ZERO] = factor.map(number);
+    return solved(
+        'Quadratischer Nenner',
+        source,
+        x,
+        integrateOverQuadratic([constant, linear], [c, b], exponent, x),
+    );
+}
+
+/** c·D′/D wie 2x/(x² − 1): Dann ist c·ln|D| die Stammfunktion, ohne dass D zerlegt werden muss. */
+function integrateLogarithmically(
+    { numerator, denominator }: RationalFunction,
+    source: Term,
+    x: Term,
+): Integral | null {
+    const { quotient: whole, rest } = dividePolynomials(numerator, derivativeOf(denominator));
+    const [factor] = whole;
+    if (factor === undefined || whole.length > 1 || rest.length > 0) return null;
+    const logarithm = logarithmOfAbsolute(
+        fromPolynomial(writePrimitive(denominator).polynomial, x),
+    );
+    return solved(LOGARITHMIC_RULE, source, x, product(number(factor), logarithm));
+}
+
+/** Echter Bruch: Partialbruchzerlegung, danach jeder Partialbruch für sich */
+function integrateProperFraction(
+    { numerator, denominator }: RationalFunction,
+    source: Term,
+    context: Context,
+): Integral | null {
+    const logarithm =
+        degreeOf(denominator) > 1
+            ? integrateLogarithmically({ numerator, denominator }, source, context.x)
+            : null;
+    if (logarithm !== null) return logarithm;
+    const factors = factorPolynomial(denominator);
+    if (factors === null) return null;
+    const fractions = joinPowers(decompose({ numerator, denominator }, factors));
+    const [first] = fractions;
+    if (first !== undefined && fractions.length === 1) {
+        return integratePartialFraction(first, source, context);
+    }
+    const { x } = context;
+    const sources = fractions.map((part) => writeFraction(part, x));
+    const terms: Term[] = [];
+    const steps: Step[] = [reduced('Partialbruchzerlegung', source, x, writeIntegrals(sources, x))];
+    for (const [index, part] of fractions.entries()) {
+        const opposite = { ...part, numerator: negatePolynomial(part.numerator) };
+        const result = solveSummand(sources[index] ?? ZERO, (integrand, isNegated) =>
+            integratePartialFraction(isNegated ? opposite : part, integrand, context),
+        );
+        if (result === null) return null;
+        terms.push(result.term);
+        steps.push(...result.steps);
+    }
+    return { term: sum(...terms), steps };
+}
+
+/** Ganzrationaler Teil, gliedweise nach der Potenzregel */
+function integratePolynomial(polynomial: RationalPolynomial, source: Term, x: Term): Integral {
+    const terms = polynomial.map((value, degree) =>
+        product(number(value), fraction(1, degree + 1), power(x, integer(degree + 1))),
+    );
+    return solved('Potenzregel', source, x, sum(...terms));
 }
 
 /** Alle gebrochen rationalen Funktionen mit rationalen Koeffizienten */
@@ -329,59 +284,75 @@ export const byPartialFractions: Strategy = (integrand, context) => {
         const step = reduced('Kürzen', integrand, x, writeIntegral(polynomial, x));
         return { term: result.term, steps: [step, ...result.steps] };
     }
-    const steps: Step[] = [];
     const { quotient: whole, rest } = dividePolynomials(numerator, denominator);
-    const denominatorTerm = fromPolynomial(denominator, x);
-    const parts: Term[] = [];
-    let current = integrand;
-    if (whole.length > 0) {
-        const wholeTerm = fromPolynomial(whole, x);
-        const restTerm = quotient(fromPolynomial(rest, x), denominatorTerm);
-        steps.push(
-            reduced('Polynomdivision', integrand, x, writeIntegral(sum(wholeTerm, restTerm), x)),
-        );
-        parts.push(
-            ...whole.map((value, degree) =>
-                product(number(value), fraction(1, degree + 1), power(x, integer(degree + 1))),
-            ),
-        );
-        current = restTerm;
+    if (whole.length === 0) {
+        return integrateProperFraction(rationalFunction, integrand, context);
     }
-
-    const factors = factorPolynomial(denominator);
-    if (factors === null) return null;
-    const binomial = integrateBinomialDenominator(rest, denominator, factors, x);
-    if (binomial !== null) {
-        const source = quotient(fromPolynomial(rest, x), denominatorTerm);
-        return {
-            term: sum(...parts, binomial),
-            steps: [
-                ...steps,
-                ...solved('Zerlegung über Einheitswurzeln', source, x, binomial).steps,
-            ],
-        };
-    }
-    const fractions = decompose({ numerator: rest, denominator }, factors);
-    const integrands = fractions.map(({ numerator: n, factor, exponent }) =>
-        quotient(fromPolynomial(n, x), power(fromPolynomial(factor, x), integer(exponent))),
+    const parts = [
+        fromPolynomial(whole, x),
+        quotient(fromPolynomial(rest, x), fromPolynomial(denominator, x)),
+    ] as const;
+    const polynomial = solveSummand(parts[0], (source, isNegated) =>
+        integratePolynomial(isNegated ? negatePolynomial(whole) : whole, source, x),
     );
-    if (integrands.length > 1) {
-        steps.push(reduced('Partialbruchzerlegung', current, x, writeIntegrals(integrands, x)));
-    }
-    for (const [index, part] of fractions.entries()) {
-        const result = integratePartialFraction(part, context);
-        const source = integrands[index];
-        if (result === null || source === undefined) return null;
-        parts.push(result);
-        steps.push(...solved(describePart(part), source, x, result).steps);
-    }
-    return { term: sum(...parts), steps };
+    const proper = solveSummand(parts[1], (source, isNegated) =>
+        integrateProperFraction(
+            { numerator: isNegated ? negatePolynomial(rest) : rest, denominator },
+            source,
+            context,
+        ),
+    );
+    if (polynomial === null || proper === null) return null;
+    const isDivided = !looksLike(sum(...parts), integrand);
+    return {
+        term: sum(polynomial.term, proper.term),
+        steps: [
+            reduced(
+                isDivided ? 'Polynomdivision' : 'Summenregel',
+                integrand,
+                x,
+                writeIntegrals(parts, x),
+            ),
+            ...polynomial.steps,
+            ...proper.steps,
+        ],
+    };
 };
 
-function describePart({ factor, exponent }: PartialFraction): string {
-    if (degreeOf(factor) === 1) return exponent === 1 ? 'Grundintegral' : 'Potenzregel';
-    return degreeOf(factor) === 2 ? 'Quadratischer Nenner' : 'Reelle Zerlegung des Nenners';
-}
+/**
+ * (Bx + C)/((ax + b)·(cx + d)) mit beliebigen Konstanten, etwa 1/((x − √2)·(x − √3)); über den
+ * rationalen Zahlen zerlegt schon die Partialbruchzerlegung solche Nenner.
+ */
+export const byLinearFactors: Strategy = (integrand, { x, integrate }) => {
+    const linear = factorsOf(integrand).flatMap((factor) => {
+        const coefficients = visibleCoefficients(reciprocal(factor));
+        return coefficients?.length === 2 ? [{ factor, coefficients }] : [];
+    });
+    const [first, second] = linear;
+    if (first === undefined || second === undefined || linear.length > 2) return null;
+    const above = coefficientsOf(quotient(integrand, product(first.factor, second.factor)));
+    if (above === null || above.length > 2) return null;
+    const [n0 = ZERO, n1 = ZERO] = above;
+    const [[b = ZERO, a = ONE], [d = ZERO, c = ONE]] = [first.coefficients, second.coefficients];
+    const determinant = simplify(subtract(product(a, d), product(b, c)));
+    if ((certainSign(determinant) ?? 0) === 0) return null;
+    const share = (slope: Term, offset: Term): Term =>
+        quotient(subtract(product(n0, slope), product(n1, offset)), determinant);
+    const parts = [
+        product(simplify(share(a, b)), first.factor),
+        product(simplify(negate(share(c, d))), second.factor),
+    ].filter((part) => !isZero(part));
+    const solutions = parts.map((part) => solveSummand(part, integrate));
+    const found = solutions.filter((solution) => solution !== null);
+    if (found.length < solutions.length) return null;
+    return {
+        term: sum(...found.map(({ term }) => term)),
+        steps: [
+            reduced('Partialbruchzerlegung', integrand, x, writeIntegrals(parts, x)),
+            ...found.flatMap(({ steps }) => steps),
+        ],
+    };
+};
 
 /** (Bx + C)/(ax² + bx + c)ʲ mit beliebigen Konstanten wie √2 oder π */
 export const byConstantQuadratic: Strategy = (integrand, { x }) => {
@@ -392,7 +363,7 @@ export const byConstantQuadratic: Strategy = (integrand, { x }) => {
     const [below] = denominators;
     if (below === undefined || denominators.length > 1) return null;
     const [base, exponent] = splitPower(below);
-    const coefficients = coefficientsOf(base);
+    const coefficients = visibleCoefficients(base);
     const above = coefficientsOf(quotient(integrand, below));
     if (coefficients?.length !== 3 || above === null || above.length > 2) return null;
     const [c = ZERO, b = ZERO, a = ONE] = coefficients;

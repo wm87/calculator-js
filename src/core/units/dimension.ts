@@ -4,7 +4,7 @@ import { toSuperscript } from '../exact/decimal.ts';
  * Exponenten der sieben SI-Basisgrößen und der Datenmenge. Winkel sind im SI dimensionslos.
  * Die Reihenfolge bestimmt auch, wie Einheiten geschrieben werden: kg·m²·s⁻².
  */
-export const BASE_QUANTITIES = [
+const BASE_QUANTITIES = [
     { symbol: 'M', unit: 'kg' },
     { symbol: 'L', unit: 'm' },
     { symbol: 'T', unit: 's' },
@@ -16,6 +16,10 @@ export const BASE_QUANTITIES = [
 ] as const;
 
 export type Dimension = readonly number[];
+
+/** Plätze von Zeit und Lichtstärke in der Dimension */
+export const TIME = 2;
+export const LIGHT = 6;
 
 export const DIMENSIONLESS: Dimension = BASE_QUANTITIES.map(() => 0);
 
@@ -36,6 +40,11 @@ export function isSameDimension(a: Dimension, b: Dimension): boolean {
 /** Sind die Größen Kehrwerte voneinander, wie Verbrauch und Reichweite? */
 export function isReciprocal(a: Dimension, b: Dimension): boolean {
     return !isSameDimension(a, b) && a.every((value, index) => value + (b[index] ?? 0) === 0);
+}
+
+/** Nur eine Potenz der Zeit, wie bei Drehzahl, Frequenz und Winkelgeschwindigkeit */
+export function isPureTime(exponents: Dimension): boolean {
+    return exponents.every((exponent, index) => (index === TIME) === (exponent !== 0));
 }
 
 function write(exponents: Dimension, key: 'symbol' | 'unit'): string {

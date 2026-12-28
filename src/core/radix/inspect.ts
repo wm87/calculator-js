@@ -1,8 +1,16 @@
-import { absolute, type Rational } from '../exact/rational.ts';
-import { INPUT_BASES, type InputBase } from './evaluate.ts';
-import { digitOf, format as formatValue, groupDigits, groupSizeOf } from './positional.ts';
+import { displayRational } from '../exact/decimal.ts';
+import { absolute, add, bitLength, negate, rational, type Rational } from '../exact/rational.ts';
+import type { Answer } from './answer.ts';
+import { INPUT_BASES, type InputBase } from './bases.ts';
 import {
-    bitLength,
+    convertDigits,
+    digitOf,
+    format as formatValue,
+    groupDigits,
+    groupSizeOf,
+    roundTo,
+} from './positional.ts';
+import {
     countOnes,
     leadingZeros,
     smallestWidth,
@@ -39,6 +47,12 @@ export function patternOf(value: Rational, format: WordFormat): BitPattern | nul
     return width === null ? null : { bits: toPattern(value.n, width), width, isSigned };
 }
 
+/** Zahl des Worts, die ausgeschrieben am längsten ist */
+export function longestValue({ width, isSigned }: Omit<BitPattern, 'bits'>): Rational {
+    const { min, max } = rangeOf(width, isSigned);
+    return rational(isSigned ? min : max);
+}
+
 /** Kehrt ein Bit um und gibt den neuen Wert zurück. */
 export function toggleBit({ bits, width, isSigned }: BitPattern, index: number): bigint {
     const next = bits ^ (1n << BigInt(index));
@@ -61,6 +75,54 @@ export function formatInBase(
     const digits = digitOf(toPattern(value.n, format.width), radix);
     const full = isGrouped && radix !== 8 ? digits.padStart(paddingOf(digits, radix), '0') : digits;
     return groupSize > 0 ? groupDigits(full, groupSize) : full;
+}
+
+/** So viele Dezimalziffern eines gerundeten Werts stehen in der Anzeige, wie in den anderen Modi. */
+const SHOWN_DIGITS = 12;
+/** Im Eingabefeld sind es mehr, damit beim Weiterrechnen möglichst wenig verloren geht. */
+const INSERTED_DIGITS = 15;
+
+/**
+ * Rundet einen nur ungefähr bekannten Wert auf höchstens so viele Ziffern, wie `digits` dezimalen
+ * entsprechen. Eine Ziffer steht erst fest, wenn beide Enden der Fehlerschranke gleich runden; dann
+ * runden alle Werte dazwischen ebenso.
+ */
+function roundSafely({ value, error }: Answer, digits: number, radix: number): Rational {
+    if (error === null) return value;
+    const [low, high] = [add(value, negate(error)), add(value, error)];
+    let count = convertDigits(digits, radix);
+    let rounded = roundTo(low, count, radix);
+    while (count > 1 && add(rounded, negate(roundTo(high, count, radix))).n !== 0n) {
+        count -= 1;
+        rounded = roundTo(low, count, radix);
+    }
+    return rounded;
+}
+
+/** Ein genauer Wert selbst, von einem gerundeten die Ziffern, die feststehen */
+export const roundForDisplay = (answer: Answer, radix = 10): Rational =>
+    roundSafely(answer, SHOWN_DIGITS, radix);
+
+/** Die sicheren Ziffern eines gerundeten Werts für einen Satz, zu lesen nach `≈` */
+export const writeRounded = (answer: Answer): string => displayRational(roundForDisplay(answer));
+
+/** Schreibt einen Wert in Gruppen für die Anzeige, einen gerundeten mit `≈`. */
+export function displayInBase(answer: Answer, base: InputBase, format: WordFormat): string {
+    const rounded = roundForDisplay(answer, INPUT_BASES[base].radix);
+    const digits = formatInBase(rounded, base, format, true);
+    return answer.error === null ? digits : `≈ ${digits}`;
+}
+
+/** Schreibt einen Wert so, dass ihn BIN wieder lesen kann: periodische Brüche als Quotient. */
+export function writeSource(answer: Answer, base: InputBase, format: WordFormat): string {
+    const { radix } = INPUT_BASES[base];
+    const value = roundSafely(answer, INSERTED_DIGITS, radix);
+    // Ein gerundeter Wert hat kein Bitmuster, auch wenn gerade eine feste Breite gewählt ist.
+    const write = (number: Rational): string =>
+        answer.error === null ? formatInBase(number, base, format) : formatValue(number, radix);
+    const text = write(value);
+    if (!/[(…]/.test(text)) return text;
+    return `${write(rational(value.n))}/${write(rational(value.d))}`;
 }
 
 /** Binäre Zahlen werden auf ganze Halbbytes aufgefüllt. */

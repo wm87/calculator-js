@@ -1,0 +1,22 @@
+name: Idee vorschlagen
+description: Eine neue Funktion oder eine Verbesserung
+labels: [enhancement]
+body:
+    - type: dropdown
+      id: mode
+      attributes:
+          label: Modus
+          options: [STD, MAT, BIN, PLOT, ANA, TRIG, CONV, FRAC, Gerät und Tastenfeld, Neuer Modus]
+      validations:
+          required: true
+    - type: textarea
+      id: goal
+      attributes:
+          label: Was möchtest du rechnen oder erreichen?
+          placeholder: Am besten mit einem Beispiel und dem Ergebnis, das du dir vorstellst
+      validations:
+          required: true
+    - type: textarea
+      id: workaround
+      attributes:
+          label: Wie löst du das bisher?

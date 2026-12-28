@@ -1,0 +1,144 @@
+/*
+ * Druck und „Als PDF speichern“: vom Gerät bleibt der Name, vom offenen Modus der gewählte Reiter in
+ * voller Länge. Helle Farben schaltet ui/theme.ts für die Dauer des Drucks ein.
+ */
+@media print {
+    *,
+    *::before,
+    *::after {
+        transition: none;
+    }
+
+    body {
+        display: block;
+        min-height: 0;
+        padding: 0;
+        background: none;
+
+        &::before {
+            display: none;
+        }
+    }
+
+    /* Tasten und Auswahlen haben auf Papier keinen Sinn; die Eingabe von STD steht im Verlauf. */
+    #submenu,
+    #theme-toggle,
+    [data-layout='tape'] #display,
+    .copy-feedback,
+    .fractal-actions,
+    .fractal-target,
+    .fractal-tools,
+    .keypad,
+    .led,
+    .matrix-changes button,
+    .matrix-store,
+    .matrix-toolbar,
+    .plot-toolbar,
+    .report-details:not([open]),
+    .report-export,
+    .report-header button,
+    .report-tabs [aria-selected='false'],
+    .segmented,
+    .solar-cell,
+    .std-status {
+        display: none;
+    }
+
+    #calculator,
+    #content-wrapper {
+        display: block;
+        container-type: normal;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+    }
+
+    /* Was am Bildschirm rollt, nimmt sich hier seinen Platz und läuft auf der nächsten Seite weiter. */
+    #content-wrapper,
+    .matrix-overflow,
+    .matrix-scroll,
+    .report-panel,
+    .std-preview,
+    .std-shell,
+    .textarea-wrapper,
+    .trig-headline,
+    .view-content {
+        flex: none;
+        height: auto;
+        min-height: 0;
+        max-height: none;
+        overflow: visible;
+        contain: none;
+    }
+
+    /* Ein Rand am Ende ergäbe manchmal eine leere letzte Seite. */
+    .textarea-wrapper,
+    .view-content {
+        padding: 0;
+        border: 0;
+    }
+
+    .report-result {
+        padding: 8px 0 0;
+        border: 0;
+    }
+
+    /* Der gewählte Reiter ist die Überschrift. */
+    .report-tabs [aria-selected='true'] {
+        flex: none;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--panel-text);
+        font-size: 1rem;
+
+        & small {
+            background: none;
+            color: var(--panel-quiet);
+        }
+    }
+
+    /* Hält den Platz im Raster. */
+    .copy-button {
+        visibility: hidden;
+    }
+
+    /* Bilder so breit wie die Seite, im Seitenverhältnis vom Bildschirm */
+    .calculus-canvas,
+    .fractal-stage,
+    .plot-body {
+        flex: none;
+        height: auto;
+        break-inside: avoid;
+    }
+
+    .calculus-canvas canvas,
+    .fractal-stage canvas,
+    .plot-body canvas {
+        position: static;
+        display: block;
+        width: 100% !important;
+        height: auto !important;
+    }
+
+    .trig-circle {
+        flex: none;
+        grid-template-rows: auto;
+    }
+
+    /* Hier trägt die Fläche selbst eine Aussage. */
+    .radix-byte .is-set,
+    .radix-outputs [aria-pressed='true'] {
+        print-color-adjust: exact;
+    }
+
+    li,
+    tr,
+    .std-entry,
+    .plot-section {
+        break-inside: avoid;
+    }
+}

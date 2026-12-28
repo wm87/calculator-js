@@ -1,22 +1,23 @@
-import { FENCES, type Notation } from '../core/calculus/notation.ts';
+import { FENCES, row, toText, type Notation } from '../core/calculus/notation.ts';
 import { h } from './dom.ts';
 
 const NAMESPACE = 'http://www.w3.org/1998/Math/MathML';
 /** Unsichtbares Zeichen zwischen Funktionsname und Argument; Vorleseprogramme sagen „von“. */
 const APPLY_FUNCTION = '\u2061';
 const INVISIBLE_TIMES = '\u2062';
-/** Erlaubt einen Zeilenumbruch, ohne Platz zu beanspruchen */
-const ZERO_WIDTH_SPACE = '\u200B';
-/** Vor diesen Zeichen darf eine lange Formel umbrechen. */
+/** Vor diesen Zeichen darf eine lange Formel umbrechen, nach einem Komma ebenso. */
 const BREAKING_OPERATORS: ReadonlySet<string> = new Set([
     ' = ',
     ' ≈ ',
     ' + ',
     ' − ',
     ' ≤ ',
-    ', ',
     '  mit  ',
 ]);
+const COMMA = ', ';
+/** Kennzeichnet eine gerundete Zahl und gehört deshalb in dieselbe Zeile. */
+const ROUNDED = '≈ ';
+const NO_BREAK_SPACE = '\u00a0';
 const PRIMED_NAME = /^(\p{L})([′″‴])$/u;
 
 type Attributes = Readonly<Record<string, string>>;
@@ -190,6 +191,15 @@ function openParentheses(notation: Notation): readonly Notation[] | null {
     ];
 }
 
+/** Inhalt jedes gesetzten Abschnitts; aus dem MathML ließe er sich nicht zurücklesen. */
+const contents = new WeakMap<Element, Notation>();
+
+/** Schreibt einen Abschnitt aus `renderFormula` so aus, wie ihn die Eingabe liest. */
+export function textOfFormula(math: Element): string {
+    const content = contents.get(math);
+    return content === undefined ? math.textContent : toText(content);
+}
+
 /**
  * Setzt eine Formel mit MathML. Browser brechen MathML nicht um; deshalb entsteht vor jedem
  * Rechenzeichen der obersten Ebene ein eigener Abschnitt, und Text bleibt gewöhnlicher Text.
@@ -201,18 +211,29 @@ export function renderFormula(notation: Notation, className = 'formula'): HTMLEl
         if (chunk.length === 0) return;
         const math = element('math', { display: 'inline', displaystyle: 'true' });
         math.append(...renderRow(chunk).childNodes);
-        if (container.childNodes.length > 0) container.append(ZERO_WIDTH_SPACE);
+        contents.set(math, row(...chunk));
+        // Kein Umbruchzeichen: Neben Abschnitten, die breiter sind als die Zeile, stünde es allein
+        // in einer eigenen, leeren Zeile.
+        if (container.childNodes.length > 0) container.append(h('wbr', {}));
         container.append(math);
         chunk = [];
     };
     for (const item of flatten(notation)) {
         if (item.type === 'text') {
+            // Zwischen Formel und Text darf die Zeile umbrechen; ein ≈ allein stünde dann für sich.
+            const [first] = chunk;
+            const isMark =
+                chunk.length === 1 && first?.type === 'operator' && first.symbol === ROUNDED;
+            if (isMark) chunk = [];
             flush();
-            container.append(item.text);
+            container.append(isMark ? `≈${NO_BREAK_SPACE}${item.text}` : item.text);
             continue;
         }
-        if (item.type === 'operator' && BREAKING_OPERATORS.has(item.symbol)) flush();
+        const symbol = item.type === 'operator' ? item.symbol : '';
+        if (BREAKING_OPERATORS.has(symbol)) flush();
         chunk.push(item);
+        // Ein Komma steht am Ende der Zeile, nie am Anfang der nächsten.
+        if (symbol === COMMA) flush();
     }
     flush();
     return container;

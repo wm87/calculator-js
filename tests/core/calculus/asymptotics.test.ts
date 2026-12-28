@@ -55,7 +55,43 @@ describe('limitOf', () => {
         ['2^(-x)', '∞', '0'],
         ['x^(1/x)', '∞', '1'],
         ['sin(x)', '2+', 'sin(2)'],
+        ['1/sin(x/2)', '0+', '+∞'],
+        ['tan(x/2)', 'π-', '+∞'],
+        ['x/(e^(x/100)-1)', '0+', '100'],
+        ['e^(-30)/x', '0-', '−∞'],
+        ['x/10^12', '∞', '+∞'],
+        ['(√2-7/5)·x', '∞', '+∞'],
+        ['(√2·√3-√6)·x+1', '∞', '1'],
+        // Der Faktor ist −7,5·10⁻¹³ neben Summanden der Größe 2,6·10¹⁷.
+        ['(e^(π·√163)-262537412640768744)·x', '∞', '−∞'],
+        ['(√(10^20+1)-10^10)·x', '∞', '+∞'],
+        ['(√2+√3-√(5+2√6))·x+1', '∞', '1'],
+        ['(sin(1)²+cos(1)²-1)·x+2', '∞', '2'],
+        ['cos(10^6)·x', '∞', '+∞'],
+        ['ln(1+10^(-12))·x', '∞', '+∞'],
+        ['(1-2/√5)^3·x', '∞', '+∞'],
+        ['arcsin(10^(-12))·x', '∞', '+∞'],
+        ['cosh(3)·x', '∞', '+∞'],
+        ['x^√2', '∞', '+∞'],
+        ['x^(-π)', '∞', '0'],
+        ['x^π·ln(x)', '0+', '0'],
+        ['x^π/x³', '∞', '+∞'],
+        ['x^(√2+1)/x^(1+√2)', '∞', '1'],
+        ['(1+x^√2)^(1/√2)/x', '∞', '1'],
+        ['ln(x)^π/x', '∞', '0'],
+        ['e^(x^√2)/e^(2x)', '∞', '+∞'],
+        ['e^(π·ln(x)-√2·ln(x))/x²', '∞', '0'],
+        ['tanh(tan(x))/(x-1)', '1-', '−∞'],
+        ['cosh(x)', '1+', 'cosh(1)'],
+        ['sinh(x)/x', '0+', '1'],
+        ['tanh(1/x)', '0-', '−1'],
+        ['√(sin(x)²)/x', '0+', '1'],
+        ['arcsin(cos(x))', '0+', 'π/2'],
         ['ln(x)', '0-', 'undefined'],
+        ['√(cos(x)-1)', '0+', 'undefined'],
+        ['arcsin(e^x)', '0+', 'undefined'],
+        ['x^π', '0-', 'undefined'],
+        ['√(x·sin(1/x))', '0+', 'unknown'],
         ['√x', '0-', 'undefined'],
         ['arcsin(x)', '1+', 'undefined'],
         ['arcsin(x)', '3+', 'undefined'],
@@ -89,6 +125,56 @@ describe('limitOf', () => {
         expect(limit(call(name, X), at)).toBe(expected);
     });
 
+    // xˣ wächst schneller als jede Größenordnung e^(xᵃ) mit festem a < 1 und langsamer als e^(x²).
+    it.each([
+        ['x^x', '∞', '+∞'],
+        ['(x-3)^x', '∞', '+∞'],
+        ['x^(-x)', '∞', '0'],
+        ['(-x)^x', '-∞', '0'],
+        ['x^x', '-∞', 'undefined'],
+        ['x^x/e^x', '∞', '+∞'],
+        ['x^x/e^(x²)', '∞', '0'],
+        ['-x²·x^x', '∞', '−∞'],
+        ['(1-x)·(x²+1)^x', '∞', '−∞'],
+        ['(1-x)²·(x²+1)^x', '∞', '+∞'],
+        ['(-x)^(-x)·x³', '-∞', '−∞'],
+        ['x^ln(x)', '∞', '+∞'],
+        ['x^5·x^(-ln(x))', '∞', '0'],
+        ['(1/x)^(1/x)', '0+', '+∞'],
+        ['x^x·x^(-x)', '∞', '1'],
+        ['x^x·sin(x)', '∞', 'unknown'],
+        ['x^x·(2+sin(x))', '∞', 'unknown'],
+        // Hier wäre nur der Koeffizient 5000^(−5000) zu klein.
+        ['(1+x/5000)^5000', '∞', '+∞'],
+        ['(1+x/5000)^5001', '-∞', '−∞'],
+        ['(1+x/5000)^(-5000)', '∞', '0'],
+        ['(1+x/5000)^(-5000)', '-5000+', '+∞'],
+        ['(1+x/5000)^(-5001)', '-5000-', '−∞'],
+        ['(1+x/5000)^5000', '-5000-', '0'],
+        ['√(1+x/5000)·(1+x/5000)^5000', '-5000-', 'undefined'],
+    ])('entscheidet %s für x → %s über den Logarithmus: %s', (source, at, expected) => {
+        expect(limit(term(source), at)).toBe(expected);
+    });
+
+    // 1 − erf u ~ e^(−u²)/(u·√π) fällt nur dann schneller als jede Potenz, wenn u schnell genug wächst.
+    it.each([
+        ['x²·(1-erf(√(ln(x))))', '∞', '+∞'],
+        ['x·√(ln(x))·(1-erf(√(ln(x))))', '∞', '1/√(π)'],
+        ['x·(1-erf(√(ln(x))))', '∞', '0'],
+        ['x·√(ln(x))·(1+erf(-√(ln(x))))', '∞', '1/√(π)'],
+        ['x·(1-erf(ln(x)^(1/3)))', '∞', 'unknown'],
+        ['x·(1-erf(ln(x)))', '∞', '0'],
+        ['x·(1-erf(e^x))', '∞', '0'],
+        ['e^(x²)·(1-erf(x))', '∞', '0'],
+        ['x·e^(x²)·(1-erf(x))', '∞', '1/√(π)'],
+        ['x·e^(x²)·(1+erf(x))', '-∞', '−1/√(π)'],
+        ['e^(1/x²)·(1-erf(1/x))/x', '0+', '1/√(π)'],
+        ['ln(1-erf(x))/x²', '∞', '−1'],
+        ['erf(√(ln(x)))', '∞', '1'],
+    ])('%s strebt für %s gegen %s', (source, at, expected) => {
+        expect(limit(term(source), at)).toBe(expected);
+    });
+
     it('verrechnet Reihen von Integralfunktionen', () => {
         expect(limit(quotient(call('Si', X), X), '0+')).toBe('1');
         const difference = term('ln(x)');
@@ -107,6 +193,11 @@ describe('convergenceAt', () => {
         ['1/√x', '0+', '1/√(x)'],
         ['ln(x)', '0+', 'ln(x)'],
         ['1/√(1-x²)', '1-', '1/√(2 − 2·x)'],
+        ['x^(-π)', '∞', '1/x^π'],
+        ['(e^x-1)/x^(3/2)', '0+', '1/√(x)'],
+        ['667/10^13/x²', '∞', '667/(10^13·x^2)'],
+        ['1/√(sin(x/2))', '0+', '√(2)/√(x)'],
+        ['1/(x·ln(x)^√2)', '∞', '1/(x·(ln(x))^(√(2)))'],
     ])('∫ %s konvergiert für x → %s', (source, at, leading) => {
         const result = convergenceAt(term(source), locate(at));
         expect(result.type).toBe('converges');
@@ -123,6 +214,9 @@ describe('convergenceAt', () => {
     });
 
     it.each([
+        ['tan(x/2)', 'π-', 1],
+        ['1/x^(π-3)', '∞', 1],
+        ['1/(x-1)+1/(2+cos(x))', '1-', -1],
         ['1/x', '∞', 1],
         ['1/(x·ln(x))', '∞', 1],
         ['-1/x', '0+', -1],
@@ -131,6 +225,9 @@ describe('convergenceAt', () => {
         ['tan(x)', 'π/2-', 1],
         ['1/ln(x)', '1+', 1],
         ['x²', '∞', 1],
+        ['1-erf(√(ln(x)))', '∞', 1],
+        ['x²·(1-erf(√(ln(x))))', '∞', 1],
+        ['e^(2x)·(1-erf(√x))', '∞', 1],
     ])('∫ %s divergiert für x → %s', (source, at, sign) => {
         expect(convergenceAt(term(source), locate(at))).toMatchObject({ type: 'diverges', sign });
     });

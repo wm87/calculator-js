@@ -1,4 +1,5 @@
-import { absolute, type Rational } from './rational.ts';
+import { shorten, syntaxError } from '../errors.ts';
+import { absolute, rational, type Rational } from './rational.ts';
 
 /** Gerundete Dezimaldarstellung eines Bruchs, ohne Umweg über Gleitkommazahlen */
 interface Decimal {
@@ -15,13 +16,22 @@ const DEFAULT_DIGITS = 12;
 const MIN_PLAIN_EXPONENT = -6;
 const MAX_PLAIN_EXPONENT = 20;
 
-function toDecimal({ n, d }: Rational, count: number): Decimal {
+/** Zehnerexponent der ersten Ziffer, ohne zu runden */
+function leadingExponent({ n, d }: Rational): number {
+    const magnitude = absolute(n);
+    const exponent = String(magnitude).length - String(d).length;
+    const isBelow =
+        exponent >= 0
+            ? magnitude < d * 10n ** BigInt(exponent)
+            : magnitude * 10n ** BigInt(-exponent) < d;
+    return isBelow ? exponent - 1 : exponent;
+}
+
+function toDecimal(value: Rational, count: number): Decimal {
+    const { n, d } = value;
     if (n === 0n) return { isNegative: false, digits: '0', exponent: 0, isExact: true };
     const magnitude = absolute(n);
-    let exponent = String(magnitude).length - String(d).length;
-    const isBelow = (power: number): boolean =>
-        power >= 0 ? magnitude < d * 10n ** BigInt(power) : magnitude * 10n ** BigInt(-power) < d;
-    if (isBelow(exponent)) exponent -= 1;
+    const exponent = leadingExponent(value);
 
     const shift = count - 1 - exponent;
     const numerator = shift >= 0 ? magnitude * 10n ** BigInt(shift) : magnitude;
@@ -56,6 +66,11 @@ export function toSuperscript(value: number): string {
     );
 }
 
+/** Zehnerexponent der ersten Ziffer nach dem Runden; 999.96 hat mit drei Ziffern den Exponenten 3. */
+export function decimalExponent(value: Rational, digits = DEFAULT_DIGITS): number {
+    return toDecimal(value, digits).exponent;
+}
+
 /** Zum Weiterrechnen: `1.5E-7` */
 export function formatRational(value: Rational, digits = DEFAULT_DIGITS): string {
     return write(value, digits, (exponent) => `E${exponent > 0 ? '+' : ''}${exponent}`);
@@ -69,4 +84,31 @@ export function displayRational(value: Rational, digits = DEFAULT_DIGITS): strin
 /** Lässt sich der Wert mit so vielen Ziffern ohne Rundung schreiben? */
 export function isExactWith(value: Rational, digits = DEFAULT_DIGITS): boolean {
     return toDecimal(value, digits).isExact;
+}
+
+/**
+ * Nächste Dezimalzahl mit so vielen Ziffern in dieser Richtung. Eine Schranke, die zur nächsten
+ * Ziffer gerundet ist, wäre keine mehr.
+ */
+export function roundToward(value: Rational, digits: number, direction: -1 | 1): Rational {
+    if (value.n === 0n) return value;
+    const shift = digits - 1 - leadingExponent(value);
+    const size = 10n ** BigInt(Math.abs(shift));
+    const [n, d] = shift >= 0 ? [value.n * size, value.d] : [value.n, value.d * size];
+    const remainder = ((n % d) + d) % d;
+    const below = (n - remainder) / d;
+    const whole = direction > 0 && remainder !== 0n ? below + 1n : below;
+    return shift >= 0 ? rational(whole, size) : rational(whole * size);
+}
+
+/**
+ * 0.(3) ist die Schreibweise von BIN für ⅓. Als Produkt gelesen, wäre es stillschweigend null; 2.5(3)
+ * bleibt dagegen eines.
+ */
+export function rejectPeriod(whole: string, period: string): never {
+    const repeated = 10n ** BigInt(period.length) - 1n;
+    const { n, d } = rational(BigInt(whole) * repeated + BigInt(period), repeated);
+    const [number, fraction] = [`${whole}.(${period})`, d === 1n ? `${n}` : `${n}/${d}`];
+    const hint = `Periode als Bruch schreiben: ${shorten(fraction)} statt ${shorten(number)}`;
+    throw syntaxError(hint);
 }

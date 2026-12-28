@@ -1,6 +1,7 @@
 import { ESCAPE_RADIUS_SQUARED } from './codes.ts';
-import { FRACTION_BITS, toFixed, type Fixed } from './fixed.ts';
+import { FRACTION_BITS, toDouble, toFixed, type Fixed } from './fixed.ts';
 import { degreeOf, isHolomorphic, type Family, type Plane } from './kinds.ts';
+import { power } from './powers.ts';
 
 export interface FixedPoint {
     readonly re: Fixed;
@@ -11,12 +12,21 @@ export interface FixedPoint {
 export interface Orbit {
     /** z₀, z₁, …, abwechselnd Real- und Imaginärteil */
     readonly points: Float64Array;
-    /** Index des letzten Punkts; dort ist die Bahn entkommen oder die Grenze erreicht. */
+    /** Index des letzten Punkts; dort ist die Bahn entkommen, geschlossen oder die Grenze erreicht. */
     readonly last: number;
     readonly isEscaped: boolean;
-    /** Ab `start` wiederholt sich die Bahn, bis auf die letzten Bits genau. */
+    /** Vorzeitig beendet, weil weitere Punkte nichts mehr nützen */
+    readonly isStopped: boolean;
+    /**
+     * Ab `start` wiederholt sich die Bahn, bis auf die letzten Bits genau. Nähert sie sich dem
+     * Zyklus nur, kann `period` ein Vielfaches der wahren Periode sein.
+     */
     readonly cycle: { readonly start: number; readonly period: number } | null;
 }
+
+/** Betrag eines Bahnpunkts */
+export const sizeAt = (points: Float64Array, index: number): number =>
+    Math.hypot(points[2 * index] ?? 0, points[2 * index + 1] ?? 0);
 
 /** Referenz eines Bildes: Alle Bildpunkte werden als kleine Abweichung davon gerechnet. */
 export interface Reference {
@@ -25,7 +35,6 @@ export interface Reference {
     /** Punkt des Bildes, zu dem `main` gehört */
     readonly point: FixedPoint;
     readonly bits: number;
-    readonly limit: number;
     readonly main: Orbit;
     /** Bahn des kritischen Punkts 0. In der Parameterebene ist das `main` selbst. */
     readonly critical: Orbit;
@@ -50,15 +59,31 @@ const GUARD_BITS = 64;
 export const bitsFor = (pixel: number): number =>
     Math.min(FRACTION_BITS, Math.max(96, Math.ceil(-Math.log2(pixel)) + GUARD_BITS));
 
-const lower = (value: Fixed, bits: number): bigint => value >> BigInt(FRACTION_BITS - bits);
+/**
+ * Nachkommabits für die Referenz eines Bildes. In der dynamischen Ebene wird am kritischen Punkt aus
+ * dem Abstand δ die Potenz δ^d; erst auf so viele Stellen genau unterscheidet c dort zwei Punkte.
+ */
+export function referenceBits(family: Family, plane: Plane, pixel: number): number {
+    if (plane === 'parameter') return bitsFor(pixel);
+    return Math.max(96, degreeOf(family) * Math.ceil(-Math.log2(pixel)) + GUARD_BITS);
+}
+
+/** Bringt eine Festkommazahl auf `bits` Nachkommabits. */
+export const lower = (value: Fixed, bits: number): bigint =>
+    bits <= FRACTION_BITS
+        ? value >> BigInt(FRACTION_BITS - bits)
+        : value << BigInt(bits - FRACTION_BITS);
 
 /** Rundet auf Gleitkommazahlen, ohne deren Bereich zu verlassen. */
-function createRounder(bits: number): (value: bigint) => number {
+export function createRounder(bits: number): (value: bigint) => number {
     const drop = Math.max(0, bits - 960);
     const scale = 2 ** (drop - bits);
-    if (drop === 0) return (value) => Number(value) * scale;
     const shift = BigInt(drop);
-    return (value) => Number(value >> shift) * scale;
+    return (value) => {
+        const rounded = Number(drop === 0 ? value : value >> shift) * scale;
+        // Ab 2^64 ist der Zwischenwert zu groß; so weit draußen kommt es auf die Zeit nicht an.
+        return Number.isFinite(rounded) ? rounded : toDouble(value, bits);
+    };
 }
 
 /** Gleich bis auf 16 der 64 Schutzbits. Gerundet verglichen, sähen auch entkommende Bahnen gleich aus. */
@@ -69,7 +94,7 @@ const isSame = (a: bigint, b: bigint): boolean => {
 
 type Step = (x: bigint, y: bigint) => readonly [bigint, bigint];
 
-function createStep(family: Family, cx: bigint, cy: bigint, bits: number): Step {
+export function createStep(family: Family, cx: bigint, cy: bigint, bits: number): Step {
     const shift = BigInt(bits);
     const half = shift - 1n;
     switch (family) {
@@ -98,7 +123,48 @@ function createStep(family: Family, cx: bigint, cy: bigint, bits: number): Step 
     }
 }
 
-/** Kürzer wird keine Bahn, die in einem Zyklus endet. */
+/** Begleitet eine Bahn Punkt für Punkt, angefangen bei z₀, und meldet, ab wann sie enden kann. */
+export type Watch = (x: number, y: number) => boolean;
+
+/**
+ * Beendet eine Referenz, sobald benachbarte Bildpunkte dort einen Abstand über 1 haben. Beginnt die
+ * Störungsrechnung danach von vorn, verschiebt ihr Rundungsfehler den Bildpunkt um weit weniger als
+ * seine eigene Größe.
+ */
+export function watchSeparation(family: Family, plane: Plane, pixel: number): Watch {
+    const degree = degreeOf(family);
+    if (plane === 'dynamic') {
+        // Jede Familie streckt in alle Richtungen gleich, um |d·z^(d−1)|; am kritischen Punkt zählt δ^d.
+        let distance = Math.log2(pixel);
+        return (x, y) => {
+            const isSeparated = distance >= 0;
+            const size = Math.max(Math.log2(Math.hypot(x, y)), distance);
+            distance += Math.log2(degree) + (degree - 1) * size;
+            return isSeparated;
+        };
+    }
+    if (!isHolomorphic(family)) return () => false;
+    let [dx, dy] = [0, 0];
+    return (x, y) => {
+        const isSeparated = Math.hypot(dx, dy) * pixel >= 1;
+        [dx, dy] = derive(x, y, dx, dy, degree);
+        return isSeparated;
+    };
+}
+
+/** Ableitung nach c, einen Schritt weiter: z′ ↦ d·z^(d−1)·z′ + 1 */
+function derive(
+    x: number,
+    y: number,
+    dx: number,
+    dy: number,
+    degree: number,
+): [dx: number, dy: number] {
+    const [px, py] = power(x, y, degree - 1);
+    return [degree * (px * dx - py * dy) + 1, degree * (px * dy + py * dx)];
+}
+
+/** So weit wird eine geschlossene Bahn mindestens fortgesetzt; das erlaubt lange Abkürzungen. */
 const MIN_LENGTH = 1024;
 
 export function computeOrbit(
@@ -107,6 +173,8 @@ export function computeOrbit(
     c: FixedPoint,
     limit: number,
     bits: number,
+    watch: Watch = () => false,
+    escapeSquared = ESCAPE_RADIUS_SQUARED,
 ): Orbit {
     const step = createStep(family, lower(c.re, bits), lower(c.im, bits), bits);
     const round = createRounder(bits);
@@ -116,7 +184,6 @@ export function computeOrbit(
     let reference: readonly [bigint, bigint] | null = null;
     let checkedAt = 0;
     let checkAt = 64;
-    let cycle: Orbit['cycle'] = null;
     for (let index = 0; ; index += 1) {
         if (index === capacity) {
             capacity = Math.min(limit + 1, 2 * capacity);
@@ -127,26 +194,16 @@ export function computeOrbit(
         const [re, im] = [round(x), round(y)];
         points[2 * index] = re;
         points[2 * index + 1] = im;
-        const isEscaped = re * re + im * im > ESCAPE_RADIUS_SQUARED;
-        if (
-            cycle === null &&
-            reference !== null &&
-            isSame(x, reference[0]) &&
-            isSame(y, reference[1])
-        ) {
-            cycle = { start: checkedAt, period: index - checkedAt };
+        const isEscaped = re * re + im * im > escapeSquared;
+        if (reference !== null && isSame(x, reference[0]) && isSame(y, reference[1])) {
+            const cycle = { start: checkedAt, period: index - checkedAt };
+            const last = Math.max(MIN_LENGTH, index + cycle.period);
+            return { ...repeat(points, index, last, cycle.period), cycle };
         }
-        // Nach einer vollen Wiederholung bringt die Fortsetzung nichts Neues. Ein paar mehr davon
-        // erlauben längere Abkürzungen.
-        const hasRepeated = cycle !== null && index >= cycle.start + 2 * cycle.period;
-        const isComplete = hasRepeated && index >= MIN_LENGTH;
-        if (isEscaped || isComplete || index === limit) {
-            return {
-                points: points.slice(0, 2 * index + 2),
-                last: index,
-                isEscaped,
-                cycle: hasRepeated ? shorten(points, cycle) : null,
-            };
+        const isStopped = watch(re, im);
+        if (isEscaped || isStopped || index === limit) {
+            const reached = points.slice(0, 2 * index + 2);
+            return { points: reached, last: index, isEscaped, isStopped, cycle: null };
         }
         if (index === checkAt) {
             checkAt *= 2;
@@ -157,44 +214,67 @@ export function computeOrbit(
     }
 }
 
-/** Ein Vielfaches der Periode wird auf die Periode gekürzt. */
-function shorten(points: Float64Array, cycle: Orbit['cycle']): Orbit['cycle'] {
-    if (cycle === null) return null;
-    const { start, period } = cycle;
-    // Einzelne Punkte können sich zufällig nahe kommen, ein ganzer Umlauf nicht.
-    const isPeriod = (shorter: number): boolean => {
-        for (let index = 2 * start; index < 2 * (start + period); index += 1) {
-            const difference = (points[index + 2 * shorter] ?? 0) - (points[index] ?? 0);
-            if (Math.abs(difference) > 1e-9) return false;
-        }
-        return true;
-    };
-    for (let shorter = 1; shorter <= period / 2; shorter += 1) {
-        if (period % shorter === 0 && isPeriod(shorter)) return { start, period: shorter };
+/** Setzt eine geschlossene Bahn bis `last` fort, ohne weiter zu rechnen. */
+function repeat(points: Float64Array, index: number, last: number, period: number) {
+    const longer = new Float64Array(2 * last + 2);
+    longer.set(points.subarray(0, 2 * index + 2));
+    for (let at = 2 * index + 2; at < longer.length; at += 1) {
+        longer[at] = longer[at - 2 * period] ?? 0;
     }
-    return cycle;
+    return { points: longer, last, isEscaped: false, isStopped: false };
 }
 
 const ORIGIN: FixedPoint = { re: 0n, im: 0n };
 
+/** So groß darf dz/dc höchstens werden; darüber besteht z nur noch aus Rundungsfehlern. */
+const steepestFor = (bits: number): number => 2 ** (bits - 32);
+
+/** Mögliches Zentrum: seine Periode und der Abstand, in dem das Newton-Verfahren es suchen darf */
+interface Guess {
+    readonly period: number;
+    readonly reach: number;
+}
+
 /**
- * Schrittzahlen ab `from`, nach denen die Bahn der 0 näher kommt als je zuvor. Unter ihnen ist die
- * Periode jedes Zentrums in der Nähe.
+ * Zentren in der Nähe von c. Ihre Perioden sind Schrittzahlen ab `from`, nach denen die Bahn der 0
+ * näher kommt als je zuvor. Weiter weg als `NEAR_REACH` lohnt sich ein Zentrum nur, wenn c zu
+ * seiner verkleinerten Kopie der Menge gehört.
  */
-function closestReturns({ points, last }: Orbit, from: number): number[] {
-    const returns: number[] = [];
+function closestReturns(
+    degree: number,
+    { points, last }: Orbit,
+    from: number,
+    span: number,
+    bits: number,
+): Guess[] {
+    const guesses: Guess[] = [];
     let minimum = Infinity;
-    for (let index = 1; index <= last; index += 1) {
-        const [x = 0, y = 0] = [points[2 * index], points[2 * index + 1]];
-        const size = x * x + y * y;
-        if (size >= minimum) continue;
-        minimum = size;
-        if (index >= from) returns.push(index);
+    let [x, y, dx, dy] = [0, 0, 0, 0];
+    /** Zweierlogarithmus der Ableitung von z₁ nach z_n */
+    let stretch = 0;
+    for (let period = 1; period <= last; period += 1) {
+        [dx, dy] = derive(x, y, dx, dy, degree);
+        [x, y] = [points[2 * period] ?? 0, points[2 * period + 1] ?? 0];
+        const slope = Math.hypot(dx, dy);
+        if (!(slope <= steepestFor(bits))) break;
+        const size = Math.hypot(x, y);
+        if (size < minimum) {
+            minimum = size;
+            // Nach n Schritten ist die Abbildung nahe 0 fast z ↦ L·z^d + z_n. In den Koordinaten
+            // der ganzen Menge entspricht das der Konstante L^(1/(d−1))·z_n.
+            const isInCopy = Math.log2(size) + stretch / (degree - 1) <= 1;
+            const reach = (isInCopy ? MAX_DISTANCE : NEAR_REACH) * span;
+            // Der erste Newton-Schritt steht damit schon fest.
+            if (period >= from && size <= 1.01 * reach * slope) guesses.push({ period, reach });
+        }
+        stretch += Math.log2(degree) + (degree - 1) * Math.log2(size);
     }
-    return returns;
+    return guesses;
 }
 
 const MAX_NEWTON_STEPS = 40;
+/** Kleinere Schritte gehen im Rundungsfehler der Gleitkommazahlen unter. */
+const SMALLEST_MOVE = 2 ** -930;
 
 /**
  * Zentrum einer hyperbolischen Komponente: das c in der Nähe, dessen Bahn nach `period` Schritten
@@ -212,7 +292,8 @@ export function findNucleus(
     const degree = degreeOf(family);
     const round = createRounder(bits);
     const raise = BigInt(FRACTION_BITS - bits);
-    const tolerance = 2 ** Math.max(-1000, 24 - bits);
+    const tolerance = Math.max(SMALLEST_MOVE, 2 ** (24 - bits));
+    const steepest = steepestFor(bits);
     let [cx, cy] = [lower(guess.re, bits), lower(guess.im, bits)];
     let [movedX, movedY] = [0, 0];
     for (let attempt = 0; attempt < MAX_NEWTON_STEPS; attempt += 1) {
@@ -220,16 +301,16 @@ export function findNucleus(
         let [x, y] = [0n, 0n];
         let [dx, dy] = [0, 0];
         for (let index = 0; index < period; index += 1) {
-            // Ableitung nach c: z′ ↦ d·z^(d−1)·z′ + 1
             const [re, im] = [round(x), round(y)];
             if (re * re + im * im > ESCAPE_RADIUS_SQUARED) return null;
-            const [fx, fy] = power(re, im, degree - 1);
-            [dx, dy] = [degree * (fx * dx - fy * dy) + 1, degree * (fx * dy + fy * dx)];
+            [dx, dy] = derive(re, im, dx, dy, degree);
+            // Ein kleiner Newton-Schritt bewiese dann nichts mehr: Klein wäre er für jedes z.
+            if (!(Math.hypot(dx, dy) <= steepest)) return null;
             [x, y] = step(x, y);
         }
         const [re, im] = [round(x), round(y)];
         const size = Math.hypot(dx, dy);
-        if (!Number.isFinite(size) || size === 0 || !Number.isFinite(re + im)) return null;
+        if (size === 0) return null;
         const [ux, uy] = [dx / size, dy / size];
         const [moveX, moveY] = [(re * ux + im * uy) / size, (im * ux - re * uy) / size];
         movedX += moveX;
@@ -242,13 +323,6 @@ export function findNucleus(
     return null;
 }
 
-/** (x + iy)^n für kleine n */
-export function power(x: number, y: number, exponent: number): readonly [number, number] {
-    let [re, im] = [1, 0];
-    for (let count = 0; count < exponent; count += 1) [re, im] = [re * x - im * y, re * y + im * x];
-    return [re, im];
-}
-
 /** Kleinste Schrittzahl, nach der die Bahn des Zentrums wieder bei 0 ist */
 export function truePeriod(
     family: Family,
@@ -257,45 +331,54 @@ export function truePeriod(
     bits: number,
 ): number {
     const { points } = computeOrbit(family, ORIGIN, nucleus, period, bits);
-    const sizeAt = (index: number): number =>
-        Math.hypot(points[2 * index] ?? 0, points[2 * index + 1] ?? 0);
-    const zero = Math.max(1e3 * sizeAt(period), 2 ** (24 - bits));
+    const zero = Math.min(2 ** -20, Math.max(1e3 * sizeAt(points, period), 2 ** (24 - bits)));
     for (let shorter = 1; shorter < period; shorter += 1) {
-        if (period % shorter === 0 && sizeAt(shorter) <= zero) return shorter;
+        if (period % shorter === 0 && sizeAt(points, shorter) <= zero) return shorter;
     }
     return period;
 }
 
 const FIRST_STAGE = 4096;
 const STAGE_GROWTH = 4;
+/** So nah am Bild, gemessen an dessen Ausdehnung, ist ein Zentrum die beste Referenz. */
+const NEAR_REACH = 2;
+/** So weit darf eine Referenz neben dem Bild liegen, gemessen an dessen Ausdehnung. */
+export const MAX_DISTANCE = 1000;
 
 export function computeReference(request: ReferenceRequest): Reference {
     const { family, plane, center, seed, span, pixel, limit } = request;
-    const bits = bitsFor(pixel);
-    const base = { family, plane, bits, limit };
+    const bits = referenceBits(family, plane, pixel);
+    const base = { family, plane, bits };
     if (plane === 'dynamic') {
-        const main = computeOrbit(family, center, seed, limit, bits);
-        const critical = computeOrbit(family, ORIGIN, seed, limit, bits);
+        const orbitOf = (start: FixedPoint): Orbit =>
+            computeOrbit(family, start, seed, limit, bits, watchSeparation(family, plane, pixel));
+        const critical = orbitOf(ORIGIN);
+        const main = center.re === 0n && center.im === 0n ? critical : orbitOf(center);
         return { ...base, point: center, main, critical, period: null };
     }
+    /** Vom Zentrum aus sind auch Punkte im Inneren schnell als solche zu erkennen. */
+    const fromNucleus = (orbit: Orbit, from: number): Reference | null => {
+        if (!isHolomorphic(family)) return null;
+        for (const guess of closestReturns(degreeOf(family), orbit, from, span, bits)) {
+            const point = findNucleus(family, center, guess.period, guess.reach, bits);
+            if (point === null) continue;
+            const period = truePeriod(family, point, guess.period, bits);
+            const main = computeOrbit(family, ORIGIN, point, period, bits);
+            return { ...base, point, main, critical: main, period };
+        }
+        return null;
+    };
     // In Etappen, denn im Inneren genügt eine Periode statt der ganzen Bahn.
     let tried = 0;
     for (let stage = FIRST_STAGE; ; stage *= STAGE_GROWTH) {
         const length = Math.min(stage, limit);
-        const main = computeOrbit(family, ORIGIN, center, length, bits);
-        if (!main.isEscaped) {
-            for (const candidate of closestReturns(main, tried + 1)) {
-                const point = findNucleus(family, center, candidate, 2 * span, bits);
-                if (point === null) continue;
-                // Vom Zentrum aus sind auch Punkte im Inneren schnell als solche zu erkennen.
-                const period = truePeriod(family, point, candidate, bits);
-                const orbit = computeOrbit(family, ORIGIN, point, period, bits);
-                return { ...base, point, main: orbit, critical: orbit, period };
-            }
-            tried = length;
-        }
-        if (main.isEscaped || main.cycle !== null || length === limit) {
-            return { ...base, point: center, main, critical: main, period: null };
-        }
+        const watch = watchSeparation(family, plane, pixel);
+        const main = computeOrbit(family, ORIGIN, center, length, bits, watch);
+        const own = { ...base, point: center, main, critical: main, period: null };
+        if (main.isEscaped) return own;
+        const nucleus = fromNucleus(main, tried + 1);
+        if (nucleus !== null) return nucleus;
+        if (main.isStopped || main.cycle !== null || length === limit) return own;
+        tried = length;
     }
 }

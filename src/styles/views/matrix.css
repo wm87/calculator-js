@@ -26,6 +26,56 @@
         font-family: var(--font-mono);
         font-size: 0.8rem;
     }
+
+    & button:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+}
+
+.matrix-undo-icon {
+    display: block;
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Eine zweite Zeile nähme der Matrix den Platz. Schriften sind je System verschieden breit. */
+@container display (max-width: 27rem) {
+    .matrix-toolbar {
+        gap: 3px;
+
+        & button {
+            padding-inline: 5px;
+        }
+    }
+}
+
+@container display (max-width: 22rem) {
+    .matrix-toolbar {
+        gap: 2px;
+
+        & button {
+            padding-inline: 3px;
+        }
+    }
+}
+
+/* Die Größe steht auch im Reiter; das Malzeichen dazwischen ist hier entbehrlich. */
+@container display (max-width: 20.5rem) {
+    .matrix-toolbar {
+        & > [aria-hidden] {
+            display: none;
+        }
+
+        & button {
+            font-size: 0.68rem;
+        }
+    }
 }
 
 .matrix-scroll {
@@ -46,7 +96,7 @@
 
     & td {
         padding: 0;
-        border: 1px solid var(--panel-border);
+        border: 1px solid var(--panel-control);
     }
 
     & input {
@@ -76,6 +126,46 @@
 }
 
 /* Ergebnis; Reiter und Rahmen stehen in report.css */
+#view1 .report-header {
+    flex-wrap: wrap;
+
+    /* Bleibt für den Ausdruck weniger, rückt der Umschalter in die nächste Zeile. */
+    & h2 {
+        flex: 1 1 8rem;
+    }
+
+    & small {
+        color: var(--panel-quiet);
+        font-size: 0.72rem;
+        font-weight: 600;
+    }
+
+    /* Lange Ausdrücke brechen um, statt den Umschalter zu quetschen. */
+    & .segmented {
+        flex-shrink: 0;
+    }
+}
+
+/* Warum dieselbe Rechnung heute etwas anderes ergäbe */
+.matrix-changes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 10px;
+    padding: 4px 8px;
+    border: 1px solid var(--warn-border);
+    border-radius: 7px;
+    background: var(--warn-bg);
+    color: var(--warn-text);
+    font-size: 0.78rem;
+    font-weight: 600;
+
+    & p {
+        margin: 0;
+    }
+}
+
 .matrix-content {
     display: flex;
     flex-direction: column;
@@ -227,6 +317,40 @@
     }
 }
 
+/* In zwei Spalten blieben dem Ausdruck neben den Namen nur wenige Zeichen. */
+@media (min-width: 521px) and (max-height: 710px) {
+    @container submenu (max-width: 20rem) {
+        .matrix-expression {
+            flex-wrap: wrap;
+
+            & input {
+                flex-basis: 100%;
+            }
+
+            & .matrix-name-key {
+                flex: 1 1 30px;
+            }
+        }
+    }
+}
+
+/* Auf sehr niedrigen Telefonen geht Höhe vor, solange noch etwa acht Zeichen Platz haben. */
+@media (min-width: 521px) and (max-height: 349px) {
+    @container submenu (min-width: 17rem) {
+        .matrix-expression {
+            flex-wrap: nowrap;
+
+            & input {
+                flex-basis: 0;
+            }
+
+            & .matrix-name-key {
+                flex: 0 0 auto;
+            }
+        }
+    }
+}
+
 /* Auf sehr kleinen Bildschirmen zählt jede Zeile: Operationen seitlich scrollen. */
 @media (max-width: 520px) and (max-height: 640px) {
     #submenu .matrix-operations {
@@ -247,5 +371,11 @@
     & button {
         padding: 0 2px;
         overflow: hidden;
+    }
+}
+
+@container submenu (max-width: 17rem) {
+    .matrix-operations {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }

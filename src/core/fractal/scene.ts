@@ -1,10 +1,10 @@
-import { isInside, OPEN } from './codes.ts';
 import { escapeTime } from './escape.ts';
 import { toDouble } from './fixed.ts';
-import { FRACTALS, type FractalName } from './kinds.ts';
-import { createPlan, escapeNear, type PerturbationPlan } from './perturbation.ts';
+import { degreeOf, FRACTALS, type FractalName } from './kinds.ts';
+import { escapeNear } from './perturbation.ts';
 import type { FixedPoint, Reference } from './reference.ts';
-import { magnification, pixelSize, type Region, type Size } from './region.ts';
+import { pixelSize, type Region, type Size } from './region.ts';
+import { createPlan, type PerturbationPlan } from './track.ts';
 
 export interface Scene {
     readonly fractal: FractalName;
@@ -16,41 +16,14 @@ export interface Scene {
 /** Darunter reichen 64-Bit-Gleitkommazahlen allein nicht mehr für ein sauberes Bild. */
 const DIRECT_SPAN = 1e-9;
 
-export const needsReference = ({ span }: Region): boolean => span < DIRECT_SPAN;
+/** In der dynamischen Ebene zählt die Potenz: Am kritischen Punkt wird aus dem Abstand δ ja δ^d. */
+export function needsReference({ fractal, region }: Pick<Scene, 'fractal' | 'region'>): boolean {
+    const { family, plane } = FRACTALS[fractal];
+    return region.span ** (plane === 'dynamic' ? degreeOf(family) : 1) < DIRECT_SPAN;
+}
 
-export const MAX_ITERATIONS = 20_000_000;
 /** Länger wird keine Referenzbahn; danach beginnt sie für jeden Bildpunkt von vorn. */
 export const MAX_REFERENCE_LENGTH = 400_000;
-/** So viele Umläufe braucht ein Punkt im Inneren, bis sein Zyklus feststeht. */
-const TURNS = 300;
-
-/** Je tiefer der Ausschnitt, desto mehr Iterationen braucht der Rand, um Struktur zu zeigen. */
-export function initialLimit({ fractal, region }: Scene, reference: Reference | null): number {
-    const depth = Math.log2(Math.max(1, magnification(fractal, region)));
-    const usual = Math.round(500 + 200 * depth);
-    if (reference === null) return usual;
-    const { main, period } = reference;
-    const escape = main.isEscaped ? 3 * main.last : 0;
-    return Math.min(MAX_ITERATIONS, Math.max(usual, escape, TURNS * (period ?? 0)));
-}
-
-/**
- * Neue Grenze, falls die bisherige noch Struktur verschluckt: Dann entkommen viele Punkte erst
- * kurz davor, oder noch gar keiner.
- */
-export function deeperLimit(values: Float64Array, limit: number): number | null {
-    let [open, escaped, late] = [0, 0, 0];
-    for (const value of values) {
-        if (value === OPEN) open += 1;
-        else if (!isInside(value)) {
-            escaped += 1;
-            if (value > limit / 2) late += 1;
-        }
-    }
-    const isCut = late > 0.002 * escaped || (escaped === 0 && open === values.length);
-    if (open === 0 || !isCut || limit >= MAX_ITERATIONS) return null;
-    return Math.min(MAX_ITERATIONS, limit * 4);
-}
 
 /** Wert des Bildpunkts mit den Bildkoordinaten (x, y) */
 export type Sampler = (x: number, y: number) => number;

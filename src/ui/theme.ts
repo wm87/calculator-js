@@ -1,43 +1,47 @@
-import { requireElement } from './dom.ts';
+import { requireElement, setFlag } from './dom.ts';
 
 type Theme = 'dark' | 'light';
 
 const STORAGE_KEY = 'casio-fx-007-theme';
 const BROWSER_COLORS: Readonly<Record<Theme, string>> = { dark: '#1d232d', light: '#eef2f7' };
 
-function readStoredTheme(): Theme {
-    try {
-        return localStorage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark';
-    } catch {
-        return 'dark'; // Speicher kann durch Datenschutzeinstellungen gesperrt sein.
-    }
-}
-
 function storeTheme(theme: Theme): void {
     try {
         localStorage.setItem(STORAGE_KEY, theme);
     } catch {
-        // Ohne Speicher gilt die Auswahl nur für diese Sitzung.
+        // Datenschutzeinstellungen können den Speicher sperren; dann gilt sie nur für diese Sitzung.
     }
 }
 
 export function setupTheme(): void {
     const toggle = requireElement('#theme-toggle', HTMLButtonElement);
     const browserColor = requireElement('meta[name="theme-color"]', HTMLMetaElement);
-    let theme = readStoredTheme();
+    const { dataset } = document.documentElement;
+    // Die gespeicherte Auswahl trägt schon das Skript im Kopf von index.html ein, vor dem ersten Bild.
+    let theme: Theme = dataset['theme'] === 'light' ? 'light' : 'dark';
 
-    const apply = (): void => {
-        document.documentElement.dataset['theme'] = theme;
-        toggle.setAttribute('aria-pressed', String(theme === 'light'));
-        browserColor.content = BROWSER_COLORS[theme];
+    const show = (shown: Theme): void => {
+        dataset['theme'] = shown;
+        browserColor.content = BROWSER_COLORS[shown];
         // Graphen zeichnen auf ein Canvas und müssen ihre Farben selbst neu lesen.
         document.dispatchEvent(new Event('themechange'));
+    };
+    const apply = (): void => {
+        setFlag(toggle, 'aria-pressed', theme === 'light');
+        show(theme);
     };
 
     toggle.addEventListener('click', () => {
         theme = theme === 'dark' ? 'light' : 'dark';
         storeTheme(theme);
         apply();
+    });
+    // Browser drucken keine Flächen; helle Linien und Graphen verschwänden auf dem Papier.
+    window.addEventListener('beforeprint', () => {
+        show('light');
+    });
+    window.addEventListener('afterprint', () => {
+        show(theme);
     });
     apply();
 }

@@ -1,8 +1,8 @@
+import { provenSign } from '../identity.ts';
 import { coefficientsOf, linearCoefficients } from '../polynomials.ts';
 import { simplify } from '../simplify.ts';
 import {
     call,
-    constantValue,
     expand,
     factorsOf,
     HALF,
@@ -42,11 +42,13 @@ function smoothArctangent(argument: Term, { t, theta }: Angle): Term | null {
     const linear = linearCoefficients(argument);
     if (linear === null) return null;
     const { slope: p, offset: q } = linear;
-    if (constantValue(p) < 0) {
+    const sign = provenSign(p);
+    if (sign === -1) {
         const mirrored = smoothArctangent(negate(argument), { t, theta });
         return mirrored === null ? null : negate(mirrored);
     }
-    if (constantValue(q) ** 2 >= 4 * constantValue(p)) return null;
+    const gap = subtract(power(q, TWO), product(integer(4), p));
+    if (sign !== 1 || provenSign(gap) !== -1) return null;
     const double = product(TWO, theta);
     const [s, c] = [call('sin', double), call('cos', double)];
     if (isZero(q)) {

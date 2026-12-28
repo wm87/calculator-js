@@ -1,115 +1,12 @@
+import { approach } from './approach.ts';
 import { ESCAPE_RADIUS_SQUARED, OPEN, smoothEscape } from './codes.ts';
-import { degreeOf, isHolomorphic, type Family } from './kinds.ts';
-import type { Orbit, Reference } from './reference.ts';
+import { degreeOf } from './kinds.ts';
+import { periodNear } from './main-body.ts';
+import { differenceOfAbsolutes } from './powers.ts';
+import { STRIDE, type PerturbationPlan } from './track.ts';
 
-/**
- * Bilineare Näherungen: Solange die Abweichung δ von der Referenz klein ist, gilt für viele
- * Schritte auf einmal δ ↦ A·δ + B·δc. Stufe k fasst 2^k Schritte zusammen.
- */
-interface Shortcuts {
-    /** Je Eintrag A, B (komplex) und das Quadrat des Radius, in dem die Näherung gilt */
-    readonly entries: Float64Array;
-    /** Erster Eintrag jeder Stufe, beginnend mit Stufe 1 */
-    readonly offsets: Int32Array;
-    /** Für größere |δ|² gibt es nirgends eine Näherung. */
-    readonly largest: number;
-}
+export type { PerturbationPlan } from './track.ts';
 
-const STRIDE = 5;
-/** Vernachlässigter Anteil je Schritt; weit unter dem, was ein Bildpunkt ausmacht */
-const TOLERANCE = 2 ** -32;
-const NO_SHORTCUTS: Shortcuts = {
-    entries: new Float64Array(0),
-    offsets: new Int32Array(0),
-    largest: 0,
-};
-
-function createShortcuts(family: Family, { points, last }: Orbit, reach: number): Shortcuts {
-    // Eintrag i der Stufe 0 führt von z_(i+1) nach z_(i+2); bei z₀ = 0 gibt es keine Näherung.
-    const count = last - 1;
-    if (!isHolomorphic(family) || count < 2) return NO_SHORTCUTS;
-    const degree = degreeOf(family);
-    let level = new Float64Array(STRIDE * count);
-    for (let index = 0; index < count; index += 1) {
-        const [x = 0, y = 0] = [points[2 * index + 2], points[2 * index + 3]];
-        let [re, im] = [x, y];
-        if (degree > 2) [re, im] = [x * x - y * y, 2 * x * y];
-        if (degree > 3) [re, im] = [re * x - im * y, re * y + im * x];
-        const at = STRIDE * index;
-        level[at] = degree * re;
-        level[at + 1] = degree * im;
-        level[at + 2] = 1;
-        level[at + 4] = TOLERANCE * Math.hypot(x, y);
-    }
-    const levels: Float64Array[] = [];
-    for (let size = count >> 1; size > 0; size >>= 1) {
-        const next = new Float64Array(STRIDE * size);
-        for (let index = 0; index < size; index += 1) merge(level, 2 * index, next, index, reach);
-        levels.push(next);
-        level = next;
-    }
-    const offsets: number[] = [];
-    let total = 0;
-    for (const { length } of levels) {
-        offsets.push(total);
-        total += length;
-    }
-    const entries = new Float64Array(total);
-    levels.forEach((part, index) => {
-        entries.set(part, offsets[index]);
-    });
-    // Im Vergleich steht |δ|², also auch hier das Quadrat.
-    let largest = 0;
-    for (let at = STRIDE - 1; at < total; at += STRIDE) {
-        const radius = (entries[at] ?? 0) ** 2;
-        entries[at] = radius;
-        if (radius > largest) largest = radius;
-    }
-    return { entries, offsets: Int32Array.from(offsets), largest };
-}
-
-/** Verkettet zwei aufeinanderfolgende Näherungen: erst (A₁, B₁), dann (A₂, B₂). */
-function merge(
-    from: Float64Array,
-    index: number,
-    to: Float64Array,
-    target: number,
-    reach: number,
-): void {
-    const [p, q, at] = [STRIDE * index, STRIDE * (index + 1), STRIDE * target];
-    const [ax = 0, ay = 0, bx = 0, by = 0, r = 0] = from.subarray(p, p + STRIDE);
-    const [cx = 0, cy = 0, dx = 0, dy = 0, s = 0] = from.subarray(q, q + STRIDE);
-    to[at] = cx * ax - cy * ay;
-    to[at + 1] = cx * ay + cy * ax;
-    to[at + 2] = cx * bx - cy * by + dx;
-    to[at + 3] = cx * by + cy * bx + dy;
-    const size = Math.hypot(ax, ay);
-    const rest = (s - Math.hypot(bx, by) * reach) / size;
-    to[at + 4] = size === 0 ? 0 : Math.max(0, Math.min(r, rest));
-}
-
-export interface PerturbationPlan {
-    readonly reference: Reference;
-    readonly main: Shortcuts;
-    readonly critical: Shortcuts;
-}
-
-/** `reach` ist der größte Abstand eines Bildpunkts von der Referenz. */
-export function createPlan(reference: Reference, reach: number): PerturbationPlan {
-    const { family, plane } = reference;
-    const offset = plane === 'parameter' ? reach : 0;
-    const main = createShortcuts(family, reference.main, offset);
-    const critical =
-        reference.critical === reference.main
-            ? main
-            : createShortcuts(family, reference.critical, offset);
-    return { reference, main, critical };
-}
-
-/** Index, den keine Bahn erreicht; als ganze Zahl bleibt die Schleife bei schneller Rechnung. */
-const NEVER = 2 ** 30;
-/** Auf diesen Anteil muss eine Abweichung schrumpfen, damit sie sicher im Zyklus der Referenz endet. */
-const CAPTURED_SQUARED = 1e-12;
 /** Punkte eines Zyklus gelten bis auf diesen Anteil als gleich. */
 const SAME_POINT_SQUARED = 1e-12;
 
@@ -118,34 +15,46 @@ const SAME_POINT_SQUARED = 1e-12;
  * näher als der Referenz, beginnt die Referenz von vorn; so gehen keine Stellen verloren.
  */
 export function escapeNear(
-    { reference, main, critical }: PerturbationPlan,
+    plan: PerturbationPlan,
     offsetX: number,
     offsetY: number,
     limit: number,
 ): number {
+    const { reference, critical, body, finest } = plan;
     const { family, plane } = reference;
+    if (body !== null) {
+        const period = periodNear(body, offsetX, offsetY);
+        if (period > 0) return -period;
+    }
     const isParameter = plane === 'parameter';
     const cx = isParameter ? offsetX : 0;
     const cy = isParameter ? offsetY : 0;
     const degree = degreeOf(family);
     // Die Schleife vergleicht Zahlen statt Text und kommt ohne Zwischenobjekte aus.
     const sign = degree > 2 ? 2 : family === 'quadratic' ? 1 : family === 'tricorn' ? -1 : 0;
-    let orbit = reference.main;
-    let points = orbit.points;
-    let last = orbit.last;
-    let captureFrom = orbit.cycle === null ? NEVER : orbit.cycle.start;
-    let { entries, offsets, largest } = main;
-    let levels = offsets.length;
+    let track = plan.main;
     let dx = isParameter ? 0 : offsetX;
     let dy = isParameter ? 0 : offsetY;
     let index = 0;
     let iteration = 0;
+    if (Math.abs(dx) < finest && Math.abs(dy) < finest && (dx !== 0 || dy !== 0)) {
+        const arrival = approach(plan, dx, dy, limit);
+        if (typeof arrival === 'number') return arrival;
+        ({ track, dx, dy, index, iteration } = arrival);
+    }
+    let { points, last, cycle } = track.orbit;
+    let { entries, offsets, largest, trap, isRepelling, slack } = track;
+    let levels = offsets.length;
+    // Zustand an einem früheren Rundenende im Zyklus der Referenz
+    let turnX = NaN;
+    let turnY = NaN;
+    let turns = 0;
+    let turnAt = 1;
     let storedX = NaN;
     let storedY = NaN;
     let storedAt = 0;
     let isCaught = false;
-    // In der Parameterebene hat jeder Bildpunkt sein eigenes c; dort beweist das Schrumpfen nichts.
-    const captured = isParameter ? -1 : CAPTURED_SQUARED * (offsetX ** 2 + offsetY ** 2);
+    let round = 0;
     let rebases = 0;
     let storeAt = 1;
 
@@ -159,15 +68,32 @@ export function escapeNear(
         if (isCaught) {
             const distance = (wx - storedX) ** 2 + (wy - storedY) ** 2;
             const isBack = distance <= SAME_POINT_SQUARED * (storedX ** 2 + storedY ** 2);
-            if (isBack && iteration > storedAt) return storedAt - iteration;
+            const steps = iteration - storedAt;
+            // Fast im Zentrum einer Komponente ist das Gemerkte selbst nur Rundungsfehler. Dann gilt
+            // die Runde, nach der sich der Zustand genau wiederholt hat.
+            if ((isBack && steps > 0) || steps >= round) return -steps;
         } else if (iteration >= limit) return OPEN;
         let size = dx * dx + dy * dy;
-        if (index >= captureFrom && size <= captured && orbit.cycle !== null) {
-            return -orbit.cycle.period;
-        }
-        if (index === last && radius >= size && orbit.cycle !== null) {
-            // Im Zyklus der Referenz geht es eine Runde früher mit demselben δ weiter.
-            index -= orbit.cycle.period;
+        if (index === last && cycle !== null && size < trap) return -cycle.period;
+        if (index === last && radius >= size) {
+            if (cycle !== null) {
+                const isBack = dx === turnX && dy === turnY;
+                if (!isBack) {
+                    // Im Zyklus der Referenz geht es eine Runde früher mit demselben δ weiter.
+                    index -= cycle.period;
+                    turns += 1;
+                    if (turns === turnAt) {
+                        turnAt *= 2;
+                        turnX = dx;
+                        turnY = dy;
+                    }
+                } else if (isParameter || trap > 0 || (size === 0 && isRepelling)) {
+                    return -cycle.period;
+                } else if (!isRepelling || radius > size * slack) {
+                    // Neben einem neutralen Zyklus geht die Bewegung nur im Rundungsfehler unter.
+                    return OPEN;
+                }
+            } else if (radius > size * slack) return OPEN;
         }
         if (index > 0 && (radius < size || index === last)) {
             dx = wx;
@@ -176,17 +102,18 @@ export function escapeNear(
             index = 0;
             zx = 0;
             zy = 0;
-            if (orbit !== reference.critical) {
-                orbit = reference.critical;
-                ({ points, last } = orbit);
-                captureFrom = orbit.cycle === null ? NEVER : orbit.cycle.start;
-                ({ entries, offsets, largest } = critical);
+            turnX = NaN;
+            if (track !== critical) {
+                track = critical;
+                ({ points, last, cycle } = track.orbit);
+                ({ entries, offsets, largest, trap, isRepelling, slack } = track);
                 levels = isCaught ? 0 : offsets.length;
             }
             if (!isCaught && dx === storedX && dy === storedY) {
                 // Derselbe Zustand noch einmal: Die Bahn läuft für immer im Kreis. Noch eine Runde
                 // ohne Abkürzungen zeigt, ob die Periode in Wahrheit kleiner ist.
                 isCaught = true;
+                round = iteration - storedAt;
                 storedAt = iteration;
                 levels = 0;
             }
@@ -264,7 +191,7 @@ export function escapeNear(
         const from = index;
         drift[0] = dx;
         drift[1] = dy;
-        const end = Math.min(last, index + limit - iteration, captureFrom);
+        const end = Math.min(last, index + limit - iteration);
         if (levels > 0) index = leap(points, entries, offsets, index, end, cx, cy, largest);
         index = glide(points, index, end, cx, cy, largest);
         dx = drift[0];
@@ -363,10 +290,4 @@ function glide(
     drift[0] = dx;
     drift[1] = dy;
     return index;
-}
-
-/** |a + b| − |a| ohne Auslöschung */
-function differenceOfAbsolutes(a: number, b: number): number {
-    if (a >= 0) return a + b >= 0 ? b : -b - 2 * a;
-    return a + b > 0 ? b + 2 * a : -b;
 }

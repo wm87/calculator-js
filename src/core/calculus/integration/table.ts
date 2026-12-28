@@ -1,7 +1,10 @@
-import { coefficientsOf, linearCoefficients } from '../polynomials.ts';
+import { coefficientsOf, isMultipliedOut, linearCoefficients } from '../polynomials.ts';
 import {
     call,
+    equals,
     exp,
+    expand,
+    factorsOf,
     fraction,
     HALF,
     integer,
@@ -14,6 +17,7 @@ import {
     product,
     quotient,
     reciprocal,
+    splitPower,
     squareRoot,
     subtract,
     sum,
@@ -21,9 +25,21 @@ import {
     type FunctionName,
     type Term,
 } from '../term.ts';
-import { solved, type Strategy } from './common.ts';
+import { reduced, solved, writeIntegral, type Strategy } from './common.ts';
+import { logarithmOfAbsolute } from './quadratic.ts';
 
-const logarithmOfAbsolute = (u: Term): Term => call('ln', call('abs', u));
+/** u, falls der Term das Vorzeichen von u ist: u/|u| oder |u|/u */
+function signedBy(term: Term): Term | null {
+    const [first, second, ...others] = factorsOf(term);
+    if (first === undefined || second === undefined || others.length > 0) return null;
+    const u = [first, second].map((factor) => splitPower(factor)[0]).find(isAbsolute)?.argument;
+    if (u === undefined) return null;
+    const size = call('abs', u);
+    return equals(term, quotient(u, size)) || equals(term, quotient(size, u)) ? u : null;
+}
+
+const isAbsolute = (term: Term): term is Extract<Term, { type: 'function' }> =>
+    isFunction(term, 'abs');
 
 /** Stammfunktion der Funktion selbst */
 function ofFunction(name: FunctionName, u: Term): Term | null {
@@ -90,6 +106,10 @@ function ofReciprocal(name: FunctionName, exponent: bigint, u: Term): Term | nul
             return logarithmOfAbsolute(call('tanh', half));
         case 'sinh^-2':
             return negate(quotient(call('cosh', u), call('sinh', u)));
+        case 'tan^-1':
+            return logarithmOfAbsolute(call('sin', u));
+        case 'tanh^-1':
+            return logarithmOfAbsolute(call('sinh', u));
         default:
             return null;
     }
@@ -106,6 +126,8 @@ function lookUp(integrand: Term): { readonly u: Term; readonly result: Term } | 
         const result = ofFunction(name, argument);
         return result === null ? null : { u: argument, result };
     }
+    const signed = signedBy(integrand);
+    if (signed !== null) return { u: signed, result: call('abs', signed) };
     if (integrand.type !== 'power') return null;
     const { base, exponent } = integrand;
     if (base.isConstant) {
@@ -143,5 +165,14 @@ export const byPowerRule: Strategy = (integrand, { x }) => {
     const terms = coefficients.map((value, degree) =>
         product(value, fraction(1, degree + 1), power(x, integer(degree + 1))),
     );
-    return solved('Potenzregel', integrand, x, sum(...terms));
+    const result = sum(...terms);
+    if (isMultipliedOut(integrand)) return solved('Potenzregel', integrand, x, result);
+    const powers = expand(integrand);
+    return {
+        term: result,
+        steps: [
+            reduced('Ausmultiplizieren', integrand, x, writeIntegral(powers, x)),
+            ...solved('Potenzregel', powers, x, result).steps,
+        ],
+    };
 };

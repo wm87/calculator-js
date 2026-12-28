@@ -16,6 +16,7 @@
     --accent-soft: rgba(59, 130, 246, 0.2);
     --lamp: #f7c548;
     --focus-ring: #7db4ff;
+    --selection: rgba(125, 180, 255, 0.42);
     --line: rgba(148, 163, 184, 0.2);
 
     /* Seite */
@@ -51,7 +52,7 @@
     --entry-bg: #111a28;
     --input-bg: #080e18;
     --input-text: #f4f8ff;
-    --input-border: #42536d;
+    --input-border: #64789a;
 
     /* Startbildschirm */
     --intro-bg:
@@ -71,7 +72,7 @@
     --panel-highlight: #182843;
     --panel-border: #33435b;
     --panel-line: #243146;
-    --panel-control: #4d607d;
+    --panel-control: #64789a;
     --panel-text: #e9f0fa;
     --panel-quiet: #a5b5cb;
     --panel-link: #93bfff;
@@ -79,10 +80,8 @@
     --panel-accent-edge: #6b9ffb;
     --panel-accent-soft: rgba(96, 165, 250, 0.18);
     --panel-on-accent: #ffffff;
-    --panel-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
     --good-text: #7fe3ab;
     --good-bg: #10291d;
-    --good-border: #2f6b4c;
     --warn-text: #fdc27c;
     --warn-bg: #2e2010;
     --warn-border: #a2691f;
@@ -154,6 +153,7 @@
     --accent-soft: rgba(29, 78, 216, 0.14);
     --lamp: #b45309;
     --focus-ring: #1d4ed8;
+    --selection: rgba(29, 78, 216, 0.3);
     --line: #c6d0dd;
 
     /* Seite */
@@ -189,7 +189,7 @@
     --entry-bg: #e3eaf3;
     --input-bg: #ffffff;
     --input-text: #0b1322;
-    --input-border: #8a99ae;
+    --input-border: #75859c;
 
     /* Startbildschirm */
     --intro-bg:
@@ -209,17 +209,15 @@
     --panel-highlight: #ecf3ff;
     --panel-border: #c9d3e0;
     --panel-line: #e1e8f1;
-    --panel-control: #8a99ae;
+    --panel-control: #75859c;
     --panel-text: #0f172a;
     --panel-quiet: #475569;
     --panel-link: #1d4ed8;
     --panel-accent: #2563eb;
     --panel-accent-edge: #1d4ed8;
     --panel-accent-soft: rgba(37, 99, 235, 0.12);
-    --panel-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
     --good-text: #166534;
     --good-bg: #f0fdf4;
-    --good-border: #86c5a0;
     --warn-text: #9a3412;
     --warn-bg: #fff7ed;
     --warn-border: #f0a95f;

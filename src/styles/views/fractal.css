@@ -7,7 +7,7 @@
     padding: 6px;
     overflow: hidden;
 
-    & h3 {
+    & h2 {
         margin: 6px 0 2px;
         color: var(--panel-link);
         font-size: 0.78rem;
@@ -19,6 +19,8 @@
     /* Über dem Bild gelten in beiden Themes dieselben Farben. */
     --overlay-bg: rgba(8, 12, 20, 0.8);
     --overlay-text: #f1f5f9;
+    --overlay-ring: #ffffff;
+    --overlay-ring-edge: #0b1220;
 
     position: relative;
     flex: 1 1 auto;
@@ -30,6 +32,23 @@
     &:fullscreen {
         border-radius: 0;
     }
+
+    /*
+     * Das Bild kann jede Farbe haben, deshalb ist der Fokusring hell und dunkel zugleich. Ein innerer
+     * Schatten der Zeichenfläche selbst läge unter ihrem Inhalt.
+     */
+    &:has(> canvas:focus-visible)::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        box-shadow:
+            inset 0 0 0 2px var(--overlay-ring),
+            inset 0 0 0 4px var(--overlay-ring-edge);
+        pointer-events: none;
+        /* Auch bei erzwungenen Farben: Das Bild behält seine, eine einzelne hebt sich davon nicht ab. */
+        forced-color-adjust: none;
+    }
 }
 
 #fractal-canvas {
@@ -38,16 +57,16 @@
     width: 100%;
     height: 100%;
     cursor: crosshair;
-    /* Die Seite selbst ist nicht scrollbar; alle Fingergesten gelten dem Bild. */
+    /* Alle Fingergesten gelten dem Bild. Rollt die Seite in kleinen Fenstern, dann daneben. */
     touch-action: none;
 
     &:active {
         cursor: grabbing;
     }
 
+    /* Den Fokus zeigt der Ring der Bühne. */
     &:focus-visible {
-        outline: 2px solid #60a5fa;
-        outline-offset: -2px;
+        outline: none;
     }
 }
 
@@ -62,6 +81,8 @@
         0 0 0 1.5px #0b1220,
         inset 0 0 0 1.5px #0b1220;
     pointer-events: none;
+    /* Hell und dunkel wie der Fokusring, damit sie auf jedem Bild zu sehen ist */
+    forced-color-adjust: none;
 }
 
 .fractal-tools {
@@ -91,6 +112,13 @@
         &:hover,
         &[aria-pressed='true'] {
             background: rgba(148, 163, 184, 0.3);
+        }
+
+        /* Innen, damit der Ring die Nachbartaste nicht überdeckt */
+        &:focus-visible {
+            outline: 2px solid var(--overlay-ring);
+            outline-offset: -2px;
+            box-shadow: inset 0 0 0 4px var(--overlay-ring-edge);
         }
     }
 }
@@ -123,6 +151,36 @@
     font-family: var(--font-sans);
     font-size: 0.76rem;
     font-weight: 600;
+
+    /* Nur unsichtbar statt verborgen: Aus einem verborgenen Bereich wird Neues nicht vorgelesen. */
+    &:empty {
+        position: absolute;
+        padding: 0;
+    }
+}
+
+/* Falsche Eingaben und gescheiterte Berechnungen: über dem Bild oder unter den Reitern */
+.fractal-problems {
+    display: grid;
+    gap: 4px;
+
+    /* Bleibt für Vorlesehilfen vorhanden, braucht aber keinen Platz. */
+    &:empty {
+        position: absolute;
+    }
+
+    & p {
+        margin: 0;
+        padding: 4px 8px;
+        border: 1px solid var(--bad-border);
+        border-radius: 7px;
+        background: var(--bad-bg);
+        color: var(--bad-text);
+        font-size: 0.76rem;
+        font-weight: 600;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
 }
 
 .fractal-progress {
@@ -157,7 +215,9 @@
 
     & .report-facts {
         grid-template-columns: minmax(0, auto) minmax(0, 1fr);
-        overflow-wrap: anywhere;
+        /* Wörter trennt der Browser an Silben; nur lange Zahlen brechen, wo es gerade eng wird. */
+        overflow-wrap: break-word;
+        hyphens: auto;
     }
 }
 
@@ -253,10 +313,6 @@
         color: var(--input-text);
         font-family: var(--font-mono);
         font-size: 0.76rem;
-
-        &[aria-invalid] {
-            border-color: var(--bad-border);
-        }
     }
 
     & button {
@@ -279,6 +335,11 @@
         flex: 1 1 0;
         min-width: 0;
     }
+
+    /* „Burning Ship“ ist länger als alles daneben. */
+    & > :first-child {
+        flex-grow: 1.15;
+    }
 }
 
 .fractal-seed {
@@ -297,7 +358,15 @@
     }
 }
 
-@media (max-width: 420px) {
+/* Auf Telefonen zählt jeder Bildpunkt, damit neben dem Pfeil der ganze Name steht. */
+@container submenu (max-width: 23rem) {
+    #submenu .fractal-row select {
+        padding-inline: 4px;
+    }
+}
+
+/* Neben dem Tastenfeld ist die Anzeige nur halb so breit wie das Fenster. */
+@container display (max-width: 27rem) {
     .fractal-point {
         grid-template-columns: minmax(0, 1fr);
     }

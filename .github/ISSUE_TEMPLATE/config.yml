@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+    - name: Sicherheitslücke
+      url: https://github.com/wm87/calculator-js/security/policy
+      about: Bitte vertraulich melden, nicht als öffentliches Issue
+    - name: Bedienung und bekannte Grenzen
+      url: https://github.com/wm87/calculator-js#bedienung
+      about: Tastenkürzel, Schreibweisen und was FX-007 bewusst nicht kann

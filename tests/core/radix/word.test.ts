@@ -1,7 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
-    bitLength,
     countOnes,
     fromGray,
     leadingZeros,
@@ -35,8 +34,7 @@ describe('Maschinenwörter', () => {
         expect(smallestWidth(1n << 128n, false)).toBeNull();
     });
 
-    it('zählt Stellen, Einsen und Nullen', () => {
-        expect([0n, 1n, 255n, -256n].map(bitLength)).toEqual([0, 1, 8, 9]);
+    it('zählt Einsen und Nullen', () => {
         expect(countOnes(0b1011_0110n)).toBe(5);
         expect(leadingZeros(1n, 32)).toBe(31);
         expect(trailingZeros(0b1000n, 32)).toBe(3);
@@ -56,6 +54,25 @@ describe('Maschinenwörter', () => {
                 expect(swapBytes(value, 32)).toBe(BigInt(view.getUint32(0, true)));
             }),
         );
+    });
+
+    it('liest Gray-Code jeder Länge', async () => {
+        const gray = fc.oneof(
+            fc.bigInt({ min: 0n, max: 300n }),
+            fc.bigInt({ min: 0n, max: 1n << 500n }),
+        );
+        await fc.assert(
+            fc.property(gray, (code) => {
+                // Von links gelesen wechselt der Wert bei jeder Eins zwischen 0 und 1.
+                let bit = '0';
+                const digits = Array.from(code.toString(2), (digit) => {
+                    if (digit === '1') bit = bit === '1' ? '0' : '1';
+                    return bit;
+                });
+                expect(fromGray(code)).toBe(BigInt(`0b${digits.join('')}`));
+            }),
+        );
+        expect(fromGray(1n << 20_000n)).toBe((1n << 20_001n) - 1n);
     });
 
     it('macht Umkehrungen rückgängig', async () => {

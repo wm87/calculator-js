@@ -1,4 +1,4 @@
-import { CalculatorError } from '../errors.ts';
+import { CalculatorError, shorten, syntaxError, undefinedValue } from '../errors.ts';
 import {
     applyBinary,
     applyFunction,
@@ -6,7 +6,7 @@ import {
     fromDegrees,
     type AngleUnit,
 } from './math-functions.ts';
-import { parseExpression, type Expression } from './parser.ts';
+import { unknownFunctionIn, type Expression } from './parser.ts';
 
 export { ANGLE_UNITS, FULL_TURN, type AngleUnit } from './math-functions.ts';
 
@@ -16,23 +16,41 @@ export interface EvaluationOptions {
     readonly variables?: ReadonlyMap<string, number>;
 }
 
-export function missingVariable(name: string): CalculatorError {
-    return new CalculatorError(
-        'syntax',
-        `${name} hat noch keinen Wert. Mit „${name} = 5“ zuweisen.`,
-    );
+/** `asProduct` sagt, was fehlt, falls das Wort doch ein Produkt sein sollte. */
+export const unknownFunction = (word: string, asProduct = ''): CalculatorError =>
+    syntaxError(`Unbekannte Funktion: ${shorten(word)}${asProduct}`);
+
+export function missingVariable(
+    variable: Extract<Expression, { readonly type: 'variable' }>,
+    known: ReadonlyMap<string, unknown> = new Map(),
+): CalculatorError {
+    const { name } = variable;
+    const word = unknownFunctionIn(variable, known);
+    if (word !== null) {
+        return unknownFunction(word, `. Für ein Produkt erst „${name} = 5“ zuweisen.`);
+    }
+    return syntaxError(`${name} hat noch keinen Wert. Mit „${name} = 5“ zuweisen.`);
 }
 
 export const missingAns = (): CalculatorError =>
     new CalculatorError('ans-unavailable', 'ANS ist noch nicht verfügbar');
 
+/** Nach einem Überlauf wären ∞ ÷ ∞ und ∞ − ∞ unbestimmt, obwohl der Ausdruck einen Wert hat. */
+function computePart(expression: Expression, options: EvaluationOptions): number {
+    const value = compute(expression, options);
+    if (value === Infinity || value === -Infinity) {
+        throw new CalculatorError('overflow', 'Zwischenergebnis zu groß');
+    }
+    return value;
+}
+
 function compute(expression: Expression, options: EvaluationOptions): number {
     const { angleUnit = 'DEG', ans = null, variables } = options;
     switch (expression.type) {
         case 'number': {
-            const value = Number(expression.text.replace(',', '.'));
+            const value = Number(expression.text);
             if (!Number.isFinite(value)) {
-                throw new CalculatorError('overflow', 'Zahl außerhalb des Wertebereichs');
+                throw new CalculatorError('overflow', 'Zahl zu groß');
             }
             return value;
         }
@@ -41,7 +59,7 @@ function compute(expression: Expression, options: EvaluationOptions): number {
                 expression.degrees,
                 expression.minutes,
                 expression.seconds,
-            ].map((part) => Number(part.replace(',', '.')));
+            ].map(Number);
             return fromDegrees(degrees + minutes / 60 + seconds / 3600, angleUnit);
         }
         case 'constant':
@@ -51,7 +69,7 @@ function compute(expression: Expression, options: EvaluationOptions): number {
             return ans;
         case 'variable': {
             const value = variables?.get(expression.name);
-            if (value === undefined) throw missingVariable(expression.name);
+            if (value === undefined) throw missingVariable(expression, variables);
             return value;
         }
         case 'group':
@@ -61,25 +79,25 @@ function compute(expression: Expression, options: EvaluationOptions): number {
         case 'binary':
             return applyBinary(
                 expression.operator,
-                compute(expression.left, options),
-                compute(expression.right, options),
+                computePart(expression.left, options),
+                computePart(expression.right, options),
             );
         case 'postfix':
             return applyPostfix(
                 expression.operator,
-                compute(expression.operand, options),
+                computePart(expression.operand, options),
                 angleUnit,
             );
         case 'call':
             return applyFunction(
                 expression.name,
-                expression.values.map((value) => compute(value, options)),
+                expression.values.map((value) => computePart(value, options)),
                 angleUnit,
             );
     }
 }
 
-/** Meldung, wenn die Rechnung keine Zahl ergibt, auch bei ∞ ÷ ∞ nach einem Überlauf */
+/** Meldung, wenn die Rechnung keine reelle Zahl ergibt */
 export const UNDEFINED_RESULT = 'Nicht definiert';
 
 /** Gleitkommawert eines gelesenen Ausdrucks */
@@ -88,11 +106,7 @@ export function evaluateExpression(
     options: EvaluationOptions = {},
 ): number {
     const value = compute(expression, options);
-    if (Number.isNaN(value)) throw new CalculatorError('domain', UNDEFINED_RESULT);
+    if (Number.isNaN(value)) throw undefinedValue(UNDEFINED_RESULT);
     if (!Number.isFinite(value)) throw new CalculatorError('overflow', 'Ergebnis zu groß');
     return value === 0 ? 0 : value;
-}
-
-export function evaluate(source: string, options: EvaluationOptions = {}): number {
-    return evaluateExpression(parseExpression(source), options);
 }

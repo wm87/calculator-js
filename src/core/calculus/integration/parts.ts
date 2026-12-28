@@ -7,17 +7,22 @@ import {
     isFunction,
     isInteger,
     isZero,
+    negate,
     product,
     quotient,
     splitPower,
-    subtract,
+    sum,
+    ZERO,
     type FunctionName,
     type Term,
 } from '../term.ts';
 import {
+    equation,
     operator,
     reduced,
-    writeIntegral,
+    solveSummand,
+    symbol,
+    writePartly,
     writeTerm,
     type Context,
     type Integral,
@@ -47,7 +52,7 @@ function isPreferred(factor: Term): boolean {
     return isFunction(base, ...PREFERRED) && isInteger(exponent) && exponent.value.n > 0n;
 }
 
-/** ∫ u·v′ dx = u·v − ∫ u′·v dx mit u = Logarithmus, Arkus- oder Integralfunktion */
+/** ∫ u·g′ dx = u·g − ∫ u′·g dx mit u = Logarithmus, Arkus- oder Integralfunktion */
 export const byParts: Strategy = (integrand, context) =>
     integrateByParts(integrand, factorsOf(integrand).filter(isPreferred), context);
 
@@ -68,25 +73,29 @@ function integrateByParts(
     { x, integrate }: Context,
 ): Integral | null {
     for (const u of candidates) {
-        const inner = quotient(integrand, u);
-        const v = integrate(inner);
-        if (v === null || hasSpecialFunction(v.term)) continue;
-        const primitive = simplify(v.term);
-        const remaining = simplify(product(differentiate(u), primitive));
-        const rest = isZero(remaining) ? { term: remaining, steps: [] } : integrate(remaining);
+        const slope = quotient(integrand, u);
+        const g = integrate(slope);
+        if (g === null || hasSpecialFunction(g.term)) continue;
+        const primitive = simplify(g.term);
+        const known = product(u, primitive);
+        const remaining = negate(simplify(product(differentiate(u), primitive)));
+        const rest = isZero(remaining)
+            ? { term: ZERO, steps: [] }
+            : solveSummand(remaining, integrate);
         if (rest === null) continue;
         const step = reduced(
             'Partielle Integration',
             integrand,
             x,
-            writeTerm(product(u, primitive)),
-            operator(' − '),
-            writeIntegral(remaining, x),
+            () => (isZero(remaining) ? writeTerm(known) : writePartly(known, remaining, x)),
+            operator('  mit  '),
+            () => equation(symbol('g′'), writeTerm(slope)),
+            operator(',  '),
+            () => equation(symbol('g'), writeTerm(primitive)),
         );
-        return {
-            term: subtract(product(u, primitive), rest.term),
-            steps: [step, ...rest.steps],
-        };
+        // Woher g kommt, zeigt der Rechenweg nur, wenn es mehr als ein Grundintegral war.
+        const origin = g.steps.length > 1 ? g.steps : [];
+        return { term: sum(known, rest.term), steps: [step, ...origin, ...rest.steps] };
     }
     return null;
 }

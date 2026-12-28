@@ -1,4 +1,5 @@
 import { add, multiply, rational, toNumber, type Rational } from '../../exact/rational.ts';
+import { certainSign } from '../precise.ts';
 import { simplify } from '../simplify.ts';
 import {
     equals,
@@ -72,7 +73,8 @@ export const byChebyshev: Strategy = (integrand, context) => {
     const s = multiply(add(m, rational(1n)), rational(n.d, n.n));
     const total = add(s, p);
     if (!isWhole(s) && !isWhole(total)) {
-        report('chebyshev');
+        // Verschwindet a oder b in Wahrheit, bleibt eine Potenz von x übrig.
+        if ([a, b].every((value) => (certainSign(value) ?? 0) !== 0)) report('chebyshev');
         return null;
     }
     const q = integer(p.d);
@@ -104,7 +106,7 @@ export const byChebyshev: Strategy = (integrand, context) => {
         ),
     );
     if (Math.abs(toNumber(exponent)) > 12) return null;
-    return substitute(target, (context) => {
+    return substitute(integrand, target, (context) => {
         const result = context.integrate(transformed);
         if (result === null) return null;
         const step = reduced(

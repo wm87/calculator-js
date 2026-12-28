@@ -1,14 +1,9 @@
+import { spend, withBudget } from '../budget.ts';
 import { CalculatorError } from '../errors.ts';
-import {
-    add as addRationals,
-    multiply as multiplyRationals,
-    negate as negateRational,
-    rational,
-    type Rational,
-} from '../exact/rational.ts';
+import { add as addRationals } from '../exact/rational.ts';
 import { differentiate } from './differentiate.ts';
 import { isProvablyZero } from './identity.ts';
-import { valueOf } from './numeric.ts';
+import { certainSign } from './precise.ts';
 import { simplify } from './simplify.ts';
 import {
     call,
@@ -17,7 +12,10 @@ import {
     GAMMA,
     HALF,
     integer,
+    isInteger,
+    isNonNegative,
     isNumber,
+    isOne,
     isZero,
     MINUS_ONE,
     negate,
@@ -29,6 +27,7 @@ import {
     quotient,
     reciprocal,
     replace,
+    splitPower,
     subtract,
     sum,
     variable,
@@ -44,11 +43,11 @@ import {
  * uneigentliches Integral konvergiert.
  */
 
-/** Größenordnung sᵃ·(ln s)ᵇ·e^(P(s)); P hat nur positive Exponenten */
+/** Größenordnung sᵃ·(ln s)ᵇ·e^(P(s)) mit beliebigen Konstanten a und b; P wächst unbeschränkt. */
 interface Order {
-    readonly power: Rational;
-    readonly log: Rational;
-    readonly exponent: readonly { readonly power: Rational; readonly coefficient: Term }[];
+    readonly power: Term;
+    readonly log: Term;
+    readonly exponent: readonly { readonly power: Term; readonly coefficient: Term }[];
 }
 
 interface Monomial extends Order {
@@ -81,16 +80,18 @@ export type Convergence =
     | { readonly type: 'unknown' };
 
 const S = variable('s');
-const NONE = rational(0n);
-const WHOLE = rational(1n);
-/** So viele Glieder einer Taylorreihe werden mitgeführt; sie gleichen Auslöschung aus. */
-const TAYLOR_ORDER = 6;
+/**
+ * So viele Glieder einer Taylorreihe werden mitgeführt. Meist genügt das erste; mehr sind nur
+ * nötig, wenn sich die führenden Glieder aufheben.
+ */
+const TAYLOR_COUNTS = [1, 2, 4, 8] as const;
 const MAX_TERMS = 24;
-const NUMERIC_ZERO = 1e-10;
+/** Rechenschritte je Grenzwert */
+const EXPANSION_BUDGET = 150_000;
 
-const UNIT: Order = { power: NONE, log: NONE, exponent: [] };
+const UNIT: Order = { power: ZERO, log: ZERO, exponent: [] };
 /** Kleiner als jede Potenz von s, die in Rechnungen vorkommt */
-const NEGLIGIBLE: Order = { power: rational(-400n), log: NONE, exponent: [] };
+const NEGLIGIBLE: Order = { power: integer(-400), log: ZERO, exponent: [] };
 
 /** Die Entwicklung gelingt nicht, eine Aussage ist damit nicht möglich. */
 class Undecided extends Error {}
@@ -99,54 +100,70 @@ class NotReal extends Error {}
 
 // --- Ordnungen -----------------------------------------------------------------------------------
 
+/** Vorzeichen einer Konstanten; wirft, wenn es sich nicht sicher bestimmen lässt. */
 function signOf(constant: Term): number {
-    const value = valueOf(constant);
-    if (Number.isNaN(value)) throw new Undecided();
-    if (Math.abs(value) > NUMERIC_ZERO) return Math.sign(value);
-    if (isProvablyZero(constant)) return 0;
-    throw new Undecided();
+    switch (constant.type) {
+        case 'number':
+            return constant.value.n === 0n ? 0 : constant.value.n > 0n ? 1 : -1;
+        case 'constant':
+            return 1;
+        case 'product':
+            return constant.factors.reduce((sign, factor) => sign * signOf(factor), 1);
+        case 'power': {
+            const sign = signOf(constant.base);
+            if (sign === 0) throw new Undecided();
+            return sign > 0 ||
+                !isInteger(constant.exponent) ||
+                constant.exponent.value.n % 2n === 0n
+                ? 1
+                : -1;
+        }
+        case 'function':
+        case 'sum': {
+            const sign = certainSign(constant);
+            if (sign !== null) return sign;
+            // Bei e^(√2)·e^(−√2) − 1 und Ähnlichem hilft nur die Algebra.
+            if (isProvablyZero(constant)) return 0;
+            throw new Undecided();
+        }
+        case 'variable':
+            throw new Undecided();
+    }
 }
 
-const compareRationals = (a: Rational, b: Rational): number => {
-    const difference = a.n * b.d - b.n * a.d;
-    return difference === 0n ? 0 : difference > 0n ? 1 : -1;
-};
+const addConstants = (a: Term, b: Term): Term =>
+    isNumber(a) && isNumber(b) ? number(addRationals(a.value, b.value)) : sum(a, b);
+
+const compareConstants = (a: Term, b: Term): number => signOf(addConstants(a, negate(b)));
 
 function addExponents(
     a: Order['exponent'],
     b: Order['exponent'],
     factor: Term = ONE,
 ): Order['exponent'] {
-    const collected = new Map<string, { readonly power: Rational; coefficient: Term }>();
-    for (const [list, scale] of [
-        [a, ONE],
-        [b, factor],
-    ] as const) {
-        for (const { power: degree, coefficient } of list) {
-            const key = number(degree).key;
-            const present = collected.get(key)?.coefficient ?? ZERO;
-            collected.set(key, {
-                power: degree,
-                coefficient: sum(present, product(scale, coefficient)),
-            });
-        }
+    const collected = a.map((entry) => ({ ...entry }));
+    for (const { power: degree, coefficient } of b) {
+        const scaled = product(factor, coefficient);
+        const known = collected.find((entry) => compareConstants(entry.power, degree) === 0);
+        if (known === undefined) collected.push({ power: degree, coefficient: scaled });
+        else known.coefficient = sum(known.coefficient, scaled);
     }
-    return [...collected.values()]
-        .filter(({ coefficient }) => !isZero(coefficient) && signOf(coefficient) !== 0)
-        .sort((left, right) => compareRationals(right.power, left.power));
+    return collected
+        .filter(({ coefficient }) => signOf(coefficient) !== 0)
+        .sort((left, right) => compareConstants(right.power, left.power));
 }
 
 /** Positiv, wenn `a` für s → ∞ schneller wächst als `b` */
 function compareOrders(a: Order, b: Order): number {
     const [leading] = addExponents(a.exponent, b.exponent, MINUS_ONE);
     if (leading !== undefined) return signOf(leading.coefficient);
-    return compareRationals(a.power, b.power) || compareRationals(a.log, b.log);
+    return compareConstants(a.power, b.power) || compareConstants(a.log, b.log);
 }
 
 function multiplyOrders(a: Order, b: Order): Order {
     return {
-        power: addRationals(a.power, b.power),
-        log: addRationals(a.log, b.log),
+        power: addConstants(a.power, b.power),
+        log: addConstants(a.log, b.log),
         exponent: addExponents(a.exponent, b.exponent),
     };
 }
@@ -161,6 +178,7 @@ function largerOrder(...orders: readonly (Order | null)[]): Order | null {
 // --- Rechnen mit Reihen --------------------------------------------------------------------------
 
 function normalize(terms: readonly Monomial[], error: Order | null): Series {
+    spend(10 * terms.length);
     const merged: Monomial[] = [];
     for (const term of terms) {
         const index = merged.findIndex((other) => compareOrders(other, term) === 0);
@@ -204,11 +222,11 @@ function multiplySeries(a: Series, b: Series): Series {
 const scaleSeries = (series: Series, factor: Term): Series =>
     multiplySeries(series, constantSeries(factor));
 
-function powerOfOrder(order: Order, exponent: Rational): Order {
+function powerOfOrder(order: Order, exponent: Term): Order {
     return {
-        power: multiplyRationals(order.power, exponent),
-        log: multiplyRationals(order.log, exponent),
-        exponent: addExponents([], order.exponent, number(exponent)),
+        power: product(order.power, exponent),
+        log: product(order.log, exponent),
+        exponent: addExponents([], order.exponent, exponent),
     };
 }
 
@@ -222,7 +240,7 @@ function composeTaylor(coefficients: readonly Term[], delta: Series): Series {
     }
     const lead = delta.terms[0] ?? delta.error;
     if (lead === null) return result;
-    const rest = powerOfOrder(lead, rational(BigInt(coefficients.length)));
+    const rest = powerOfOrder(lead, integer(coefficients.length));
     return addSeries(result, errorSeries(rest));
 }
 
@@ -236,38 +254,36 @@ function splitLeading(series: Series): Split {
     const [lead] = series.terms;
     if (lead === undefined) throw new Undecided();
     const inverse: Series = {
-        terms: [
-            { ...powerOfOrder(lead, rational(-1n)), coefficient: reciprocal(lead.coefficient) },
-        ],
+        terms: [{ ...powerOfOrder(lead, MINUS_ONE), coefficient: reciprocal(lead.coefficient) }],
         error: null,
     };
     const rest: Series = { terms: series.terms.slice(1), error: series.error };
     return { lead, delta: multiplySeries(rest, inverse) };
 }
 
-function powerOfSeries(base: Series, exponent: Rational): Series {
-    if (exponent.d === 1n && exponent.n >= 0n && exponent.n <= 12n) {
+/** Potenz mit konstantem Exponenten */
+function powerOfSeries(base: Series, exponent: Term, count: number): Series {
+    if (isInteger(exponent) && exponent.value.n >= 0n && exponent.value.n <= 12n) {
         let result = constantSeries(ONE);
-        for (let index = 0n; index < exponent.n; index += 1n) result = multiplySeries(result, base);
+        for (let index = 0n; index < exponent.value.n; index += 1n) {
+            result = multiplySeries(result, base);
+        }
         return result;
     }
     if (base.terms.length === 0) {
-        if (exponent.n < 0n) throw new Undecided();
+        if (signOf(exponent) < 0) throw new Undecided();
         return base.error === null ? base : errorSeries(powerOfOrder(base.error, exponent));
     }
     const { lead, delta } = splitLeading(base);
-    if (exponent.d !== 1n && signOf(lead.coefficient) < 0) throw new NotReal();
+    if (!isInteger(exponent) && signOf(lead.coefficient) < 0) throw new NotReal();
     const binomials: Term[] = [ONE];
-    for (let k = 1; k < TAYLOR_ORDER; k += 1) {
-        const factor = quotient(sum(number(exponent), integer(1 - k)), integer(k));
+    for (let k = 1; k < count; k += 1) {
+        const factor = quotient(sum(exponent, integer(1 - k)), integer(k));
         binomials.push(product(binomials[k - 1] ?? ONE, factor));
     }
     const outside: Series = {
         terms: [
-            {
-                ...powerOfOrder(lead, exponent),
-                coefficient: power(lead.coefficient, number(exponent)),
-            },
+            { ...powerOfOrder(lead, exponent), coefficient: power(lead.coefficient, exponent) },
         ],
         error: null,
     };
@@ -286,32 +302,27 @@ function splitByGrowth(series: Series) {
     return { growing, constant: constant?.coefficient ?? ZERO, small, isPrecise };
 }
 
-function exponentialOfSeries(series: Series): Series {
+function exponentialOfSeries(series: Series, count: number): Series {
     const { growing, constant, small, isPrecise } = splitByGrowth(series);
-    const exponent: { power: Rational; coefficient: Term }[] = [];
-    let degree = NONE;
+    const exponent: { power: Term; coefficient: Term }[] = [];
+    let degree: Term = ZERO;
     for (const term of growing) {
-        const isPlain = term.exponent.length === 0;
-        if (isPlain && term.log.n === 0n) {
+        if (term.exponent.length > 0) throw new Undecided();
+        if (isZero(term.log)) {
             exponent.push({ power: term.power, coefficient: term.coefficient });
-        } else if (
-            isPlain &&
-            term.power.n === 0n &&
-            compareRationals(term.log, WHOLE) === 0 &&
-            isNumber(term.coefficient)
-        ) {
+        } else if (isZero(term.power) && isOne(term.log)) {
             // e^(c·ln s) = sᶜ
-            degree = addRationals(degree, term.coefficient.value);
+            degree = addConstants(degree, term.coefficient);
         } else {
             throw new Undecided();
         }
     }
-    const order: Order = { power: degree, log: NONE, exponent };
+    const order: Order = { power: degree, log: ZERO, exponent };
     if (!isPrecise) {
         if (series.error !== null && compareOrders(series.error, UNIT) > 0) throw new Undecided();
         return errorSeries(order);
     }
-    const factorials = Array.from({ length: TAYLOR_ORDER }, (_, k) => fraction(1, factorial(k)));
+    const factorials = Array.from({ length: count }, (_, k) => fraction(1, factorial(k)));
     return multiplySeries(
         { terms: [{ ...order, coefficient: exp(constant) }], error: null },
         composeTaylor(factorials, small),
@@ -324,19 +335,17 @@ function factorial(k: number): bigint {
     return result;
 }
 
-function logarithmOfSeries(series: Series): Series {
+function logarithmOfSeries(series: Series, count: number): Series {
     const { lead, delta } = splitLeading(series);
     if (signOf(lead.coefficient) < 0) throw new NotReal();
-    if (lead.log.n !== 0n) throw new Undecided();
+    if (!isZero(lead.log)) throw new Undecided();
     const terms: Monomial[] = lead.exponent.map(({ power: degree, coefficient }) => ({
         ...UNIT,
         power: degree,
         coefficient,
     }));
-    if (lead.power.n !== 0n) {
-        terms.push({ ...UNIT, log: WHOLE, coefficient: number(lead.power) });
-    }
-    const coefficients = Array.from({ length: TAYLOR_ORDER }, (_, k) =>
+    if (!isZero(lead.power)) terms.push({ ...UNIT, log: ONE, coefficient: lead.power });
+    const coefficients = Array.from({ length: count }, (_, k) =>
         k === 0 ? call('ln', lead.coefficient) : fraction(k % 2 === 0 ? -1 : 1, k),
     );
     return addSeries({ terms, error: null }, composeTaylor(coefficients, delta));
@@ -349,20 +358,41 @@ function absoluteOfSeries(series: Series): Series {
 }
 
 /** Taylorreihe einer Funktion um eine Stelle, an der sie glatt ist */
-function functionAtPoint(name: FunctionName, point: Term, delta: Series): Series {
-    const coefficients: Term[] = [];
+function functionAtPoint(name: FunctionName, point: Term, delta: Series, count: number): Series {
     let derivative = call(name, X);
-    for (let k = 0; k < TAYLOR_ORDER; k += 1) {
+    const coefficients = [call(name, point)];
+    for (let k = 1; k < count; k += 1) {
+        derivative = simplify(differentiate(derivative));
         const value = replace(derivative, X, point);
         coefficients.push(product(fraction(1, factorial(k)), value));
-        derivative = simplify(differentiate(derivative));
     }
     return composeTaylor(coefficients, delta);
 }
 
+/** Schneller als √(ln s) wächst jedes u, für das e^(−u²) schneller fällt als alle Potenzen von s. */
+const ROOT_OF_LOGARITHM: Order = { ...UNIT, log: HALF };
+
+/** erf u − (±1) = −e^(−u²)/(u·√π)·(1 − 1/(2·u²) + …) für unbeschränkt wachsendes u */
+function errorFunctionTail(u: Series, inverse: Series, count: number): Series {
+    try {
+        const square = scaleSeries(multiplySeries(u, u), MINUS_ONE);
+        const envelope = multiplySeries(exponentialOfSeries(square, count), inverse);
+        return multiplySeries(
+            scaleSeries(envelope, negate(power(PI, negate(HALF)))),
+            composeTaylor([ONE, negate(HALF)], multiplySeries(inverse, inverse)),
+        );
+    } catch (error) {
+        if (!(error instanceof Undecided)) throw error;
+        // Für u = ln s oder u = eˢ gibt es keine Reihe; dass der Rest unerheblich ist, steht fest.
+        const [lead] = u.terms;
+        if (lead === undefined || compareOrders(lead, ROOT_OF_LOGARITHM) <= 0) throw error;
+        return errorSeries(NEGLIGIBLE);
+    }
+}
+
 /** Funktionen, deren Argument unbeschränkt wächst; `u` ist das Argument, `sign` sein Vorzeichen */
-function functionAtInfinity(name: FunctionName, u: Series, sign: number): Series {
-    const inverse = powerOfSeries(u, rational(-1n));
+function functionAtInfinity(name: FunctionName, u: Series, sign: number, count: number): Series {
+    const inverse = powerOfSeries(u, MINUS_ONE, count);
     const signTerm = integer(sign);
     const decay = (order: Series): Series => errorSeries(order.terms[0] ?? UNIT);
     switch (name) {
@@ -378,7 +408,7 @@ function functionAtInfinity(name: FunctionName, u: Series, sign: number): Series
                 ),
             );
         case 'erf':
-            return addSeries(constantSeries(signTerm), errorSeries(NEGLIGIBLE));
+            return addSeries(constantSeries(signTerm), errorFunctionTail(u, inverse, count));
         case 'Si':
             return addSeries(constantSeries(product(HALF, signTerm, PI)), decay(inverse));
         case 'S':
@@ -388,12 +418,12 @@ function functionAtInfinity(name: FunctionName, u: Series, sign: number): Series
             if (sign < 0) throw new NotReal();
             return decay(inverse);
         case 'Ei': {
-            const envelope = multiplySeries(exponentialOfSeries(u), inverse);
+            const envelope = multiplySeries(exponentialOfSeries(u, count), inverse);
             return multiplySeries(envelope, composeTaylor([ONE, ONE], inverse));
         }
         case 'erfi': {
             const square = multiplySeries(u, u);
-            const envelope = multiplySeries(exponentialOfSeries(square), inverse);
+            const envelope = multiplySeries(exponentialOfSeries(square, count), inverse);
             const scale = power(PI, negate(HALF));
             return multiplySeries(
                 scaleSeries(envelope, scale),
@@ -405,57 +435,73 @@ function functionAtInfinity(name: FunctionName, u: Series, sign: number): Series
     }
 }
 
-function functionOfSeries(name: FunctionName, argument: Series): Series {
+/** sinh, cosh und tanh über Exponentialreihen, für unbeschränkte Argumente */
+function hyperbolicAtInfinity(
+    name: 'cosh' | 'sinh' | 'tanh',
+    argument: Series,
+    count: number,
+): Series {
+    const rising = exponentialOfSeries(argument, count);
+    const falling = exponentialOfSeries(scaleSeries(argument, MINUS_ONE), count);
+    const cosh = scaleSeries(addSeries(rising, falling), HALF);
+    if (name === 'cosh') return cosh;
+    const sinh = scaleSeries(addSeries(rising, scaleSeries(falling, MINUS_ONE)), HALF);
+    return name === 'sinh' ? sinh : multiplySeries(sinh, powerOfSeries(cosh, MINUS_ONE, count));
+}
+
+function functionOfSeries(name: FunctionName, argument: Series, count: number): Series {
     switch (name) {
         case 'abs':
             return absoluteOfSeries(argument);
         case 'ln':
-            return logarithmOfSeries(argument);
+            return logarithmOfSeries(argument, count);
         case 'tan':
             return multiplySeries(
-                functionOfSeries('sin', argument),
-                powerOfSeries(functionOfSeries('cos', argument), rational(-1n)),
-            );
-        case 'sinh':
-        case 'cosh': {
-            const falling = exponentialOfSeries(scaleSeries(argument, MINUS_ONE));
-            const second = name === 'sinh' ? scaleSeries(falling, MINUS_ONE) : falling;
-            return scaleSeries(addSeries(exponentialOfSeries(argument), second), HALF);
-        }
-        case 'tanh':
-            return multiplySeries(
-                functionOfSeries('sinh', argument),
-                powerOfSeries(functionOfSeries('cosh', argument), rational(-1n)),
+                functionOfSeries('sin', argument, count),
+                powerOfSeries(functionOfSeries('cos', argument, count), MINUS_ONE, count),
             );
         default:
             break;
     }
     const { growing, constant, small, isPrecise } = splitByGrowth(argument);
     const [first] = growing;
+    if (name === 'sinh' || name === 'cosh' || name === 'tanh') {
+        return first === undefined && isPrecise
+            ? functionAtPoint(name, constant, small, count)
+            : hyperbolicAtInfinity(name, argument, count);
+    }
     if (first !== undefined) {
-        return functionAtInfinity(name, argument, signOf(first.coefficient));
+        return functionAtInfinity(name, argument, signOf(first.coefficient), count);
     }
     if (!isPrecise) {
         const isBounded = name === 'sin' || name === 'cos' || name === 'atan' || name === 'erf';
         if (isBounded) return errorSeries(UNIT);
         throw new Undecided();
     }
-    return functionNear(name, constant, small, argument);
+    return functionNear(name, constant, small, argument, count);
 }
 
 /** Funktionen an einer endlichen Stelle einschließlich ihrer eigenen Randpunkte */
-function functionNear(name: FunctionName, point: Term, delta: Series, argument: Series): Series {
+function functionNear(
+    name: FunctionName,
+    point: Term,
+    delta: Series,
+    argument: Series,
+    count: number,
+): Series {
     if (name === 'asin' || name === 'acos') {
-        const distance = 1 - Math.abs(valueOf(point));
-        if (distance < -NUMERIC_ZERO) throw new NotReal();
-        if (distance < NUMERIC_ZERO) {
-            const inward = signOf(delta.terms[0]?.coefficient ?? ZERO) * signOf(point);
-            if (inward > 0) throw new NotReal();
-            const lead = delta.terms[0] ?? delta.error;
+        const distance = signOf(subtract(ONE, call('abs', point)));
+        if (distance < 0) throw new NotReal();
+        if (distance === 0) {
             const value = constantSeries(call(name, point));
-            return lead === null
-                ? value
-                : addSeries(value, errorSeries(powerOfOrder(lead, rational(1n, 2n))));
+            const [lead] = delta.terms;
+            if (lead === undefined) {
+                if (delta.error !== null) throw new Undecided();
+                return value;
+            }
+            const isOutside = signOf(lead.coefficient) * signOf(point) > 0;
+            if (isOutside) throw new NotReal();
+            return addSeries(value, errorSeries(powerOfOrder(lead, HALF)));
         }
     }
     if (signOf(point) === 0) {
@@ -479,32 +525,41 @@ function functionNear(name: FunctionName, point: Term, delta: Series, argument: 
                       ];
             const logarithm = logarithmOfSeries(
                 name === 'Ci' ? argument : absoluteOfSeries(argument),
+                count,
             );
             return addSeries(logarithm, composeTaylor(coefficients, argument));
         }
     }
-    return functionAtPoint(name, point, delta);
+    return functionAtPoint(name, point, delta, count);
 }
 
-function toSeries(term: Term): Series {
+/** Entwickelt einen Term in s; `count` ist die Zahl der Glieder jeder Taylorreihe. */
+function toSeries(term: Term, count: number): Series {
     if (term.isConstant) return constantSeries(term);
+    const convert = (part: Term): Series => toSeries(part, count);
     switch (term.type) {
         case 'variable':
-            return { terms: [{ ...UNIT, power: WHOLE, coefficient: ONE }], error: null };
+            return { terms: [{ ...UNIT, power: ONE, coefficient: ONE }], error: null };
         case 'sum':
-            return term.terms.map(toSeries).reduce(addSeries);
+            return term.terms.map(convert).reduce(addSeries);
         case 'product':
-            return term.factors.map(toSeries).reduce(multiplySeries);
+            return term.factors.map(convert).reduce(multiplySeries);
         case 'power': {
             const { base, exponent } = term;
-            if (isNumber(exponent)) return powerOfSeries(toSeries(base), exponent.value);
+            if (exponent.isConstant) {
+                const series = convert(base);
+                // Ohne führendes Glied bleibt offen, ob die Wurzel überhaupt reell ist.
+                const isOpen = series.terms.length === 0 && series.error !== null;
+                if (isOpen && !isInteger(exponent) && !isNonNegative(base)) throw new Undecided();
+                return powerOfSeries(series, exponent, count);
+            }
             const logarithm = base.isConstant
                 ? constantSeries(call('ln', base))
-                : logarithmOfSeries(toSeries(base));
-            return exponentialOfSeries(multiplySeries(toSeries(exponent), logarithm));
+                : logarithmOfSeries(convert(base), count);
+            return exponentialOfSeries(multiplySeries(convert(exponent), logarithm), count);
         }
         case 'function':
-            return functionOfSeries(term.name, toSeries(term.argument));
+            return functionOfSeries(term.name, convert(term.argument), count);
         case 'number':
         case 'constant':
             return constantSeries(term);
@@ -530,23 +585,87 @@ function attempt<T>(compute: () => T, onUndefined: T, onUnknown: T): T {
     }
 }
 
+/**
+ * Rechnet erst mit kurzen, dann mit längeren Reihen, bis das Ergebnis feststeht. Reicht keine
+ * Reihe oder das Rechenbudget nicht aus, gilt das beste vorläufige Ergebnis.
+ */
+function refine<T>(
+    expand: (count: number) => T,
+    rate: (result: T) => 'final' | 'partial' | 'useless',
+    onUndefined: T,
+    onUnknown: T,
+): T {
+    let best = onUnknown;
+    return withBudget(
+        EXPANSION_BUDGET,
+        () => {
+            for (const count of TAYLOR_COUNTS) {
+                const result = attempt(() => expand(count), onUndefined, onUnknown);
+                const rating = rate(result);
+                if (rating !== 'useless') best = result;
+                if (rating === 'final') break;
+            }
+            return best;
+        },
+        () => best,
+    );
+}
+
+function limitOfSeries({ terms, error }: Series): Limit {
+    const isPrecise = error === null || compareOrders(error, UNIT) < 0;
+    const [lead] = terms;
+    if (lead === undefined) {
+        return isPrecise ? { type: 'finite', value: ZERO } : { type: 'unknown' };
+    }
+    const growth = compareOrders(lead, UNIT);
+    if (growth > 0) {
+        return { type: 'infinite', sign: signOf(lead.coefficient) > 0 ? 1 : -1 };
+    }
+    if (!isPrecise) return { type: 'unknown' };
+    return { type: 'finite', value: growth === 0 ? lead.coefficient : ZERO };
+}
+
+/**
+ * Grenzwert eines Produkts von Potenzen über seinen Logarithmus. Für xˣ = e^(x·ln x) gibt es keine
+ * Größenordnung sᵃ·(ln s)ᵇ·e^(P(s)), aber x·ln x wächst, und damit auch xˣ. Bei (1 + x/5000)^5000
+ * wäre nur der Koeffizient zu groß, deshalb kommt x erst in Basis und Exponent einzeln an die Stelle.
+ */
+function limitByLogarithm(term: Term, location: Location, count: number): Limit {
+    const expandPart = (part: Term): Series => toSeries(moveToInfinity(part, location), count);
+    let sign = 1;
+    const logarithms = (term.type === 'product' ? term.factors : [term]).map((factor) => {
+        const [base, exponent] = splitPower(factor);
+        const series = expandPart(base);
+        const [lead] = series.terms;
+        if (lead === undefined) throw new Undecided();
+        if (!isInteger(exponent)) {
+            const logarithm = logarithmOfSeries(series, count);
+            return multiplySeries(expandPart(exponent), logarithm);
+        }
+        if (exponent.value.n % 2n !== 0n) sign *= signOf(lead.coefficient);
+        return scaleSeries(logarithmOfSeries(absoluteOfSeries(series), count), exponent);
+    });
+    const growth = limitOfSeries(logarithms.reduce(addSeries));
+    if (growth.type !== 'infinite') return { type: 'unknown' };
+    if (growth.sign < 0) return { type: 'finite', value: ZERO };
+    return { type: 'infinite', sign: sign > 0 ? 1 : -1 };
+}
+
+function expandLimit(term: Term, location: Location, count: number): Limit {
+    try {
+        return limitOfSeries(toSeries(moveToInfinity(term, location), count));
+    } catch (error) {
+        const isTooLarge = error instanceof CalculatorError && error.code === 'overflow';
+        if (!(error instanceof Undecided || isTooLarge)) throw error;
+        return limitByLogarithm(term, location, count);
+    }
+}
+
 /** Exakter Grenzwert an einer Stelle oder im Unendlichen */
 export function limitOf(term: Term, location: Location): Limit {
-    return attempt<Limit>(
-        () => {
-            const { terms, error } = toSeries(moveToInfinity(term, location));
-            const isPrecise = error === null || compareOrders(error, UNIT) < 0;
-            const [lead] = terms;
-            if (lead === undefined) {
-                return isPrecise ? { type: 'finite', value: ZERO } : { type: 'unknown' };
-            }
-            const growth = compareOrders(lead, UNIT);
-            if (growth > 0) {
-                return { type: 'infinite', sign: signOf(lead.coefficient) > 0 ? 1 : -1 };
-            }
-            if (!isPrecise) return { type: 'unknown' };
-            return { type: 'finite', value: growth === 0 ? lead.coefficient : ZERO };
-        },
+    return refine<Limit>(
+        (count) => expandLimit(term, location, count),
+        ({ type }) => (type === 'unknown' ? 'useless' : 'final'),
         { type: 'undefined' },
         { type: 'unknown' },
     );
@@ -559,15 +678,13 @@ function writeLeading(lead: Monomial, location: Location): Term {
     const isRight = isInfinite ? location.sign > 0 : location.side === 'above';
     const offset = isInfinite ? X : subtract(X, location.point);
     const distance = isRight ? offset : negate(offset);
-    const powerOfScale = (degree: Rational): Term =>
-        power(distance, number(isInfinite ? degree : negateRational(degree)));
+    const powerOfScale = (degree: Term): Term =>
+        power(distance, isInfinite ? degree : negate(degree));
     const logarithm = call('ln', distance);
     return product(
         lead.coefficient,
         powerOfScale(lead.power),
-        lead.log.n === 0n
-            ? ONE
-            : power(isInfinite ? logarithm : negate(logarithm), number(lead.log)),
+        isZero(lead.log) ? ONE : power(isInfinite ? logarithm : negate(logarithm), lead.log),
         exp(
             sum(
                 ...lead.exponent.map(({ power: degree, coefficient }) =>
@@ -583,17 +700,16 @@ function isIntegrable(order: Order, isInfinite: boolean): boolean {
     const [growth] = order.exponent;
     if (growth !== undefined) return signOf(growth.coefficient) < 0;
     // Bei x = p ± 1/s kommt dx = ds/s² hinzu.
-    const degree = isInfinite ? order.power : addRationals(order.power, rational(-2n));
-    const comparison = compareRationals(degree, rational(-1n));
-    return comparison < 0 || (comparison === 0 && compareRationals(order.log, rational(-1n)) < 0);
+    const comparison = compareConstants(order.power, isInfinite ? MINUS_ONE : ONE);
+    return comparison < 0 || (comparison === 0 && compareConstants(order.log, MINUS_ONE) < 0);
 }
 
 /** Entscheidet über die Konvergenz des Integrals an einem Rand anhand der führenden Ordnung. */
 export function convergenceAt(integrand: Term, location: Location): Convergence {
-    return attempt<Convergence>(
-        () => {
+    return refine<Convergence>(
+        (count) => {
             const isInfinite = location.type === 'infinity';
-            const { terms, error } = toSeries(moveToInfinity(integrand, location));
+            const { terms, error } = toSeries(moveToInfinity(integrand, location), count);
             const [lead] = terms;
             if (lead === undefined) {
                 const isBounded = error === null || isIntegrable(error, isInfinite);
@@ -602,11 +718,12 @@ export function convergenceAt(integrand: Term, location: Location): Convergence 
             const leading = writeLeading(lead, location);
             return isIntegrable(lead, isInfinite)
                 ? { type: 'converges', leading }
-                : {
-                      type: 'diverges',
-                      leading,
-                      sign: signOf(lead.coefficient) > 0 ? 1 : -1,
-                  };
+                : { type: 'diverges', leading, sign: signOf(lead.coefficient) > 0 ? 1 : -1 };
+        },
+        (result) => {
+            if (result.type === 'unknown') return 'useless';
+            // Mit mehr Gliedern findet sich vielleicht noch die führende Ordnung.
+            return result.type === 'converges' && result.leading === null ? 'partial' : 'final';
         },
         { type: 'undefined' },
         { type: 'unknown' },

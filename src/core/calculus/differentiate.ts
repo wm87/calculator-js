@@ -7,7 +7,7 @@ import {
     writeTerm,
     type Notation,
 } from './notation.ts';
-import { coefficientsOf } from './polynomials.ts';
+import { isMultipliedOut, isPolynomial } from './polynomials.ts';
 import { simplify } from './simplify.ts';
 import {
     call,
@@ -43,17 +43,18 @@ export interface Step {
 
 /** Ableitung der äußeren Funktion an der Stelle u */
 function outerDerivative(name: FunctionName, u: Term): Term {
-    const square = power(u, TWO);
+    // Erst bei Bedarf: Für ln(10^5000·x) wäre das Quadrat zu groß, und gebraucht wird es nicht.
+    const square = (): Term => power(u, TWO);
     const gaussian = product(TWO, power(PI, negate(HALF)));
     switch (name) {
         case 'abs':
             return quotient(u, call('abs', u));
         case 'acos':
-            return negate(power(subtract(ONE, square), negate(HALF)));
+            return negate(power(subtract(ONE, square()), negate(HALF)));
         case 'asin':
-            return power(subtract(ONE, square), negate(HALF));
+            return power(subtract(ONE, square()), negate(HALF));
         case 'atan':
-            return reciprocal(sum(square, ONE));
+            return reciprocal(sum(square(), ONE));
         case 'cos':
             return negate(call('sin', u));
         case 'cosh':
@@ -69,19 +70,19 @@ function outerDerivative(name: FunctionName, u: Term): Term {
         case 'tanh':
             return power(call('cosh', u), integer(-2));
         case 'C':
-            return call('cos', product(HALF, PI, square));
+            return call('cos', product(HALF, PI, square()));
         case 'Ci':
             return quotient(call('cos', u), u);
         case 'Ei':
             return quotient(exp(u), u);
         case 'S':
-            return call('sin', product(HALF, PI, square));
+            return call('sin', product(HALF, PI, square()));
         case 'Si':
             return quotient(call('sin', u), u);
         case 'erf':
-            return product(gaussian, exp(negate(square)));
+            return product(gaussian, exp(negate(square())));
         case 'erfi':
-            return product(gaussian, exp(square));
+            return product(gaussian, exp(square()));
     }
 }
 
@@ -163,13 +164,14 @@ class Explanation {
         if (term.isConstant || term.type === 'variable' || this.#seen.has(term.key)) return;
         this.#seen.add(term.key);
 
-        if (coefficientsOf(term) !== null && term.type !== 'power') {
+        // x³ − 2x geht gliedweise in einer Zeile; (x − 1)²·(x + 2)³ verlangt die Produktregel.
+        if (term.type !== 'power' && isPolynomial(term) && isMultipliedOut(term)) {
             this.#add('Potenzregel', term, writeTerm(derivativeOf(term)));
             return;
         }
         const [constant, rest] = splitConstant(term);
         if (!isOne(constant)) {
-            this.#add('Faktorregel', term, times(writeAsFactor(constant), prime(rest)));
+            this.#add('Faktorregel', term, times(writeAsFactor(constant, true), prime(rest)));
             this.explain(rest);
             return;
         }
@@ -254,8 +256,14 @@ class Explanation {
 
     #explainPower(term: Term, base: Term, exponent: Term): void {
         if (exponent.isConstant) {
-            const outer = product(exponent, power(base, subtract(exponent, ONE)));
-            this.#explainChain(term, outer, base, 'Potenzregel');
+            const lowered = power(base, subtract(exponent, ONE));
+            const outer = product(exponent, lowered);
+            // Das Produkt 2·(x² + 1) wäre schon ausmultipliziert, und n·uⁿ⁻¹ nicht zu erkennen.
+            const written =
+                lowered.type === 'sum'
+                    ? times(writeAsFactor(exponent), writeAsFactor(lowered))
+                    : writeAsFactor(outer);
+            this.#explainChain(term, outer, base, 'Potenzregel', written);
             return;
         }
         if (base.isConstant) {
@@ -273,12 +281,18 @@ class Explanation {
     }
 
     /** Kettenregel, falls das Innere mehr ist als x */
-    #explainChain(term: Term, outer: Term, inner: Term, basicRule: string): void {
+    #explainChain(
+        term: Term,
+        outer: Term,
+        inner: Term,
+        basicRule: string,
+        factor: Notation = writeAsFactor(outer),
+    ): void {
         if (inner.type === 'variable') {
             this.#add(basicRule, term, writeTerm(outer));
             return;
         }
-        this.#add('Kettenregel', term, times(writeAsFactor(outer), prime(inner)));
+        this.#add('Kettenregel', term, times(factor, prime(inner)));
         this.explain(inner);
     }
 }
@@ -290,9 +304,13 @@ export function explainDerivative(term: Term): Step[] {
     const result = derivativeOf(term);
     const last = explanation.steps.at(-1);
     const summary = equation(prime(term), writeTerm(result));
+    // Bei einer Zahl und bei x selbst ist das Ergebnis schon die Regel.
+    if (last === undefined) {
+        return [{ rule: term.isConstant ? 'Konstantenregel' : 'Potenzregel', formula: summary }];
+    }
     if (
         explanation.steps.length === 1 &&
-        JSON.stringify(last?.formula) === JSON.stringify(summary)
+        JSON.stringify(last.formula) === JSON.stringify(summary)
     ) {
         return explanation.steps;
     }

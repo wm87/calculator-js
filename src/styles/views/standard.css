@@ -13,7 +13,7 @@
 
     & #display {
         flex: 0 0 auto;
-        height: 46px;
+        height: max(46px, 2.875rem);
         padding: 8px 11px;
         font-size: 1.16rem;
         font-weight: 600;
@@ -35,14 +35,36 @@
     [data-layout='display'] & {
         display: none;
     }
+
+    /* Neben einer hohen Vorschau bleibt wenigstens das letzte Ergebnis zu sehen. */
+    & > .report-panel {
+        min-height: max(48px, 3rem);
+    }
+}
+
+/* Im rollenden Verlauf wäre die Taste zum Leeren fast nie zu sehen; hier bleibt sie stehen. */
+.std-status {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 8px;
+    align-items: center;
+}
+
+.std-clear {
+    flex: 0 0 auto;
+    min-height: 24px;
+    padding-block: 2px;
 }
 
 /* Winkelmaß, ANS, Speicher und Variablen; ein Tipp setzt den Namen ein */
 .std-store {
     display: flex;
-    flex: 0 0 auto;
+    flex: 1 1 auto;
     gap: 5px;
     align-items: center;
+    /* Wer seitlich rollt, schneidet auch oben und unten ab; der Rand lässt dem Fokusring Platz. */
+    margin: -4px;
+    padding: 4px;
     overflow-x: auto;
     font-family: var(--font-mono);
     font-size: 0.72rem;
@@ -86,6 +108,8 @@
     }
 
     & > button {
+        /* Hält den unsichtbaren Namen im rollenden Verlauf. */
+        position: relative;
         padding: 2px 8px;
         border-color: transparent;
         background: none;
@@ -103,9 +127,18 @@
 }
 
 .std-expression {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    align-items: baseline;
     color: var(--panel-quiet);
     font-size: 0.84rem;
     text-align: left;
+
+    /* Winkelmaß und Werte, ohne die das Ergebnis nicht stimmt */
+    & small {
+        font-size: 0.72rem;
+    }
 }
 
 .std-result {
@@ -113,7 +146,8 @@
     flex-wrap: wrap;
     gap: 0 12px;
     align-items: baseline;
-    justify-content: flex-end;
+    /* Eine Zahl, die breiter ist als der Verlauf, beginnt links; davor könnte man nicht rollen. */
+    justify-content: safe flex-end;
     font-size: 1.12rem;
     text-align: right;
 
@@ -124,40 +158,68 @@
 }
 
 .std-summary {
+    /* Eine Zahl ohne Umbruchstelle kann breiter sein als der Bereich; der Kasten wächst mit. */
+    min-width: min-content;
     padding: 6px 9px;
     border-left: 3px solid var(--panel-accent);
     border-radius: 4px;
     background: var(--panel-highlight);
 }
 
-/* Formelsatz der Eingabe mit laufendem Ergebnis */
+/*
+ * Formelsatz der Eingabe mit laufendem Ergebnis. Passen beide nicht nebeneinander, steht das Ergebnis
+ * darunter; was allein zu breit ist, rollt für sich. Fehlt die Höhe, gibt die Vorschau nach.
+ */
 .std-preview {
     display: flex;
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 2px 12px;
     min-height: 34px;
-    max-height: 78px;
+    /* Hohe Brüche passen ganz hinein, erst Kettenbrüche rollen. */
+    max-height: max(132px, 8.25rem);
     padding: 5px 10px;
-    overflow: auto hidden;
+    overflow: hidden auto;
     border-radius: 8px;
     background: var(--panel-raised);
     white-space: nowrap;
+
+    & > * {
+        overflow: auto hidden;
+    }
+
+    &:focus-visible,
+    & > :focus-visible {
+        outline: 2px solid var(--panel-accent);
+        outline-offset: -2px;
+    }
 }
 
+/* Rollt die Vorschau, bleibt das Ergebnis über der Formel stehen. */
 .std-preview-result {
+    position: sticky;
+    inset-block: 0;
     margin-left: auto;
+    background: inherit;
     color: var(--panel-link);
 }
 
 @media (max-width: 520px) and (max-height: 700px) {
     [data-layout='tape'] #display {
-        height: 36px;
+        height: max(36px, 2.25rem);
         padding-block: 4px;
     }
 
     .std-preview {
         min-height: 26px;
+    }
+}
+
+/* Neben einer Meldung bliebe von einem Bruch hier nur der Zähler; die Eingabe steht ja darunter. */
+@media (max-width: 520px) and (max-height: 599px) {
+    .report-message:not([hidden]) ~ .std-preview {
+        display: none;
     }
 }

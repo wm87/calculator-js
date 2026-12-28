@@ -1,4 +1,4 @@
-import { isInside, OPEN } from './codes.ts';
+import { isEscaped, isInside, OPEN } from './codes.ts';
 import { fromLab, TABLE_SIZE } from './palette.ts';
 import type { Size } from './region.ts';
 
@@ -33,7 +33,7 @@ export function measureScale(values: Float64Array): ColorScale {
     const escaped: number[] = [];
     for (let index = 0; index < values.length; index += step) {
         const value = values[index] ?? OPEN;
-        if (value >= 0) escaped.push(value);
+        if (isEscaped(value)) escaped.push(value);
     }
     const sorted = Float64Array.from(escaped).sort();
     const quantile = (share: number): number =>
@@ -83,7 +83,15 @@ export interface ShadeOptions {
     readonly table: Float32Array;
     /** Grad der Iteration, für den Abstand zum Rand */
     readonly degree: number;
+    /** Größe des ganzen Bildes, auch wenn nur eine Kachel davon gefärbt wird */
+    readonly picture: Size;
 }
+
+/**
+ * Kürzere Bildseite, bei der ein Bildpunkt die Längeneinheit für Abstände ist. Größere Bilder
+ * zeigen denselben Schein um den Rand feiner aufgelöst statt schmaler.
+ */
+const UNIT_SIDE = 300;
 
 /**
  * Färbt eine Fläche aus Fluchtzeiten und addiert das Licht auf `light` (drei Werte je Bildpunkt).
@@ -94,10 +102,11 @@ export interface ShadeOptions {
 export function shade(
     values: Float64Array,
     { width, height }: Size,
-    { shading, scale, table, degree }: ShadeOptions,
+    { shading, scale, table, degree, picture }: ShadeOptions,
     light: Float32Array,
 ): void {
     const positionOf = createPosition(scale);
+    const unit = Math.min(picture.width, picture.height) / UNIT_SIDE;
     const logDegree = Math.log(degree);
     const periodColors = new Map<number, readonly [number, number, number]>();
     const slope = (index: number, step: number, hasBefore: boolean, hasAfter: boolean): number => {
@@ -144,8 +153,9 @@ export function shade(
                     factor = 0.12 + 1.25 * lit * lit;
                     glow = 0.35 * lit ** 24;
                 } else {
-                    const distance = steepness === 0 ? Infinity : 1 / (logDegree * steepness);
-                    const nearness = 1 / (1 + distance / 2);
+                    // Kehrwert des Abstands; aus dem Abstand wird 1 / (1 + Abstand / 2).
+                    const inverse = logDegree * steepness * unit;
+                    const nearness = inverse / (inverse + 0.5);
                     if (shading === 'filaments') {
                         factor = 0.03 + 0.95 * nearness ** 2;
                         glow = 0.16 * nearness ** 4;

@@ -1,5 +1,6 @@
+import { spend } from '../budget.ts';
 import { CalculatorError } from '../errors.ts';
-import type { Entry, Field, Matrix } from './field.ts';
+import { costOf, type Entry, type Field, type Matrix } from './field.ts';
 
 export const MAX_SIZE = 8;
 
@@ -52,11 +53,22 @@ export function add<T extends Entry>(field: Field<T>, a: Matrix<T>, b: Matrix<T>
             `Addieren geht nur bei gleicher Größe, hier ${describeSize(a)} und ${describeSize(b)}.`,
         );
     }
-    return a.map((row, r) => row.map((value, c) => field.add(value, entryAt(b, r, c))));
+    return a.map((row, r) =>
+        row.map((value, c) => {
+            const other = entryAt(b, r, c);
+            spend(costOf(value, other));
+            return field.add(value, other);
+        }),
+    );
 }
 
 export function scale<T extends Entry>(field: Field<T>, factor: T, matrix: Matrix<T>): T[][] {
-    return matrix.map((row) => row.map((value) => field.multiply(factor, value)));
+    return matrix.map((row) =>
+        row.map((value) => {
+            spend(costOf(factor, value));
+            return field.multiply(factor, value);
+        }),
+    );
 }
 
 export function multiply<T extends Entry>(field: Field<T>, a: Matrix<T>, b: Matrix<T>): T[][] {
@@ -67,11 +79,12 @@ export function multiply<T extends Entry>(field: Field<T>, a: Matrix<T>, b: Matr
         );
     }
     return build(a.length, columnsOf(b), (row, column) =>
-        b.reduce(
-            (sum, _, k) =>
-                field.add(sum, field.multiply(entryAt(a, row, k), entryAt(b, k, column))),
-            field.zero,
-        ),
+        b.reduce((sum, _, k) => {
+            const [left, right] = [entryAt(a, row, k), entryAt(b, k, column)];
+            // Bei verschiedenen Nennern wächst schon die Summe weit über ihre Summanden hinaus.
+            spend(costOf(sum, left, right));
+            return field.add(sum, field.multiply(left, right));
+        }, field.zero),
     );
 }
 

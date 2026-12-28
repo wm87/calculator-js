@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toCsv } from '../../src/core/csv.ts';
 import { toUserMessage } from '../../src/core/errors.ts';
-import { formatNumber, parseDecimal } from '../../src/core/number-format.ts';
+import { formatNumber } from '../../src/core/number-format.ts';
 
 describe('formatNumber', () => {
     it('rundet, vermeidet −0 und schreibt den Exponenten groß', () => {
@@ -9,18 +9,6 @@ describe('formatNumber', () => {
         expect(formatNumber(-0)).toBe('0');
         expect(formatNumber(1e21)).toBe('1E+21');
         expect(formatNumber(1 / 3, 4)).toBe('0.3333');
-    });
-});
-
-describe('parseDecimal', () => {
-    it('akzeptiert Komma, typografisches Minus und Exponenten', () => {
-        expect(parseDecimal(' −1,5 ')).toBe(-1.5);
-        expect(parseDecimal('1E+21')).toBe(1e21);
-        expect(parseDecimal('.5')).toBe(0.5);
-    });
-
-    it.each(['', 'abc', '1,2,3', '0x10', 'Infinity', '1e999'])('lehnt „%s“ ab', (source) => {
-        expect(parseDecimal(source)).toBeNull();
     });
 });
 
@@ -32,6 +20,24 @@ describe('toCsv', () => {
                 ['1,5', '2'],
             ]),
         ).toBe('x,"a""b"\r\n"1,5",2');
+    });
+
+    it('schreibt Zahlen mit Dezimalkomma und trennt dann mit Semikolon', () => {
+        const rows = [
+            ['x', 'f(x)', 'Name'],
+            ['0.5', '−1.5E+21', 'm²; auch qm'],
+            ['3/2', '-7', '1.5 m, 2.5 m'],
+        ];
+        expect(toCsv(rows, ',').split('\r\n')).toEqual([
+            'x;f(x);Name',
+            '0,5;-1,5E+21;"m²; auch qm"',
+            '3/2;-7;1.5 m, 2.5 m',
+        ]);
+        expect(toCsv(rows).split('\r\n')).toEqual([
+            'x,f(x),Name',
+            '0.5,-1.5E+21,m²; auch qm',
+            '3/2,-7,"1.5 m, 2.5 m"',
+        ]);
     });
 });
 

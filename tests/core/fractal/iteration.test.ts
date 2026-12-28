@@ -11,8 +11,10 @@ import {
     type Family,
     type FractalName,
 } from '../../../src/core/fractal/kinds.ts';
-import { componentAt, findComponent, magnitude } from '../../../src/core/fractal/nucleus.ts';
+import { initialLimit, judge } from '../../../src/core/fractal/limit.ts';
+import { componentAt, magnitude } from '../../../src/core/fractal/nucleus.ts';
 import { PLACES, placesOf } from '../../../src/core/fractal/places.ts';
+import { analysePoint } from '../../../src/core/fractal/point.ts';
 import {
     bitsFor,
     computeOrbit,
@@ -25,15 +27,14 @@ import { homeOf, pixelSize, pointAt, type Region } from '../../../src/core/fract
 import {
     computeTile,
     createSampler,
-    deeperLimit,
     hasNoHoles,
-    initialLimit,
     MAX_REFERENCE_LENGTH,
     needsReference,
     planFor,
     reachOf,
     type Scene,
 } from '../../../src/core/fractal/scene.ts';
+import { findComponent } from '../../../src/core/fractal/search.ts';
 
 const SIZE = { width: 40, height: 30 };
 const CENTER = { x: 0, y: 0 };
@@ -64,7 +65,7 @@ const referenceFor = ({ fractal, region, seed }: Scene, size = SIZE): Reference 
     });
 };
 const render = (scene: Scene, size = SIZE): Float64Array => {
-    const reference = needsReference(scene.region) ? referenceFor(scene, size) : null;
+    const reference = needsReference(scene) ? referenceFor(scene, size) : null;
     const plan =
         reference === null ? null : planFor(reference, reachOf(scene.region, size, reference));
     const sampler = createSampler(scene, size, initialLimit(scene, reference), plan);
@@ -89,6 +90,59 @@ describe('Fluchtzeit', () => {
         [0.5, 0.5],
     ])('lässt %d + %di entkommen', (re, im) => {
         expect(isEscaped(mandelbrot(re, im))).toBe(true);
+    });
+
+    it.each([
+        // Minibrots der Periode 32: Ihre Zykluspunkte liegen beieinander, kaum weiter als ihre Größe.
+        ['-1.1132528737093318', '0.2794015839757571'],
+        ['-1.2152212810489772', '0.2452334468200158'],
+        ['-0.4150349228312668', '0.6090756960102437'],
+    ])('unterscheidet im winzigen Minibrot bei %s + %si die Perioden der Knospen', (re, im) => {
+        const component = componentAt('quadratic', point(re, im), 32, 1e-9);
+        if (component === null) throw new Error('kein Zentrum');
+        const { nucleus, size } = component;
+        const [cx, cy] = [toDouble(nucleus.re), toDouble(nucleus.im)];
+        for (const [x, y, period] of [
+            [0, 0, 32],
+            [0.2, 0.1, 32],
+            // Mitte des großen Kreises und der Knospe 1/3 der Kopie
+            [-1, 0, 64],
+            [-0.1226, 0.7449, 96],
+        ] as const) {
+            const c = [cx + x * size.re - y * size.im, cy + x * size.im + y * size.re] as const;
+            expect(mandelbrot(...c, 50_000)).toBe(-period);
+            const { fate } = analysePoint(
+                'mandelbrot',
+                { re: toFixed(c[0]), im: toFixed(c[1]) },
+                ORIGIN,
+                1e-12,
+                50_000,
+            );
+            expect(fate).toMatchObject({ type: 'periodic', period });
+        }
+    });
+
+    it.each<[FractalName, string, string, number]>([
+        // Je höher der Grad, desto mehr Stellen verliert ein Umlauf in einer Kopie dieser Größe.
+        ['multibrot3', '-0.2647409082319', '1.0898325326827', 2.742e-9],
+        ['multibrot4', '-0.7413456830168', '0.3881289645105', 1.18853e-9],
+        ['multibrot4', '0.0346636098521', '-0.8949178839822', 1.389e-9],
+    ])('nennt in der winzigen Kopie von %s bei %s + %si kein Vielfaches', (...entry) => {
+        const [fractal, re, im, span] = entry;
+        const size = { width: 15, height: 15 };
+        let inner = 0;
+        for (let index = 0; index < size.width * size.height; index += 1) {
+            const [x, y] = [index % size.width, Math.floor(index / size.width)];
+            const c = pointAt({ ...point(re, im), span }, size, x + 0.5, y + 0.5);
+            const { family } = FRACTALS[fractal];
+            const found = escapeTime(family, 0, 0, toDouble(c.re), toDouble(c.im), 20_000);
+            if (!isInside(found)) continue;
+            const { fate } = analysePoint(fractal, c, ORIGIN, 1e-13, 20_000);
+            if (fate.type !== 'periodic') continue;
+            inner += 1;
+            expect(-found, `Bildpunkt ${x}, ${y}`).toBe(fate.period);
+        }
+        expect(inner).toBeGreaterThan(30);
     });
 
     it('entscheidet Randpunkte ohne Zyklus nicht', () => {
@@ -238,11 +292,11 @@ describe('Störungsrechnung', () => {
             '-0.743643887037158704752191506114774',
             '0.131825904205311970493132056385139',
         );
-        const found = findComponent('quadratic', [start], 1e-12, 20_000);
+        const found = findComponent('mandelbrot', { ...start, span: 2e-12 }, SIZE, 20_000);
         if (found === null) throw new Error('kein Minibrot');
         expect(found.period).toBe(998);
         const region = { ...found.nucleus, span: 3 * magnitude(found) };
-        expect(needsReference(region)).toBe(true);
+        expect(needsReference(sceneOf('mandelbrot', region))).toBe(true);
         const values = render(sceneOf('mandelbrot', region));
         const periods = new Set([...values].filter(isInside));
         expect(periods).toContain(-998);
@@ -273,6 +327,14 @@ describe('Zentren', () => {
         expect(reach / Math.hypot(x - rootX, y - rootY)).toBeCloseTo(1, 1);
     });
 
+    it('rechnet auf Wunsch mit allen Stellen, die ein Punkt haben kann', () => {
+        const found = componentAt('cubic', point('0.0001', '1.0001'), 2, 0.1, 1088);
+        expect(found?.period).toBe(2);
+        // z³ + c kehrt bei c = i nach zwei Schritten zurück: i³ + i = 0
+        expect(Math.abs(toDouble((found?.nucleus.im ?? 0n) - toFixed(1)))).toBeLessThan(1e-250);
+        expect(Math.abs(toDouble(found?.nucleus.re ?? 1n))).toBeLessThan(1e-250);
+    });
+
     it('kürzt Vielfache der Periode und bleibt in der Nähe', () => {
         expect(componentAt('quadratic', point('-1.001', '0'), 6, 0.1)?.period).toBe(2);
         expect(findNucleus('quadratic', point('0.4', '0.4'), 5, 1e-3, 128)).toBeNull();
@@ -283,10 +345,12 @@ describe('Zentren', () => {
     });
 
     it('findet das größte Minibrot im Umkreis', () => {
-        const found = findComponent('quadratic', [point('-1.76', '0.001')], 0.03, 200);
-        expect(found?.period).toBe(3);
-        expect(findComponent('quadratic', [point('3', '0')], 0.1, 200)).toBeNull();
-        expect(findComponent('cubic', [point('0.55', '0.62')], 0.03, 200)?.period).toBe(6);
+        const search = (fractal: FractalName, re: string, im: string, span: number) =>
+            findComponent(fractal, { ...point(re, im), span }, SIZE, 200);
+        expect(search('mandelbrot', '-1.76', '0.001', 0.1)?.period).toBe(3);
+        expect(search('mandelbrot', '3', '0', 0.2)).toBeNull();
+        // Die Komponente der Periode 6 ist hier größer, hängt aber als Knospe an einer anderen.
+        expect(search('multibrot3', '0.55', '0.62', 0.06)?.period).toBe(9);
     });
 });
 
@@ -334,14 +398,21 @@ describe('Bild', () => {
 
     it('erhöht die Grenze, solange Struktur fehlt', () => {
         const home = sceneOf('mandelbrot');
-        const deep = { ...home, region: { ...home.region, span: 2.6 / 1024 } };
+        const deep = { ...home, region: { ...home.region, span: home.region.span / 1024 } };
         expect(initialLimit(home, null)).toBe(500);
         expect(initialLimit(deep, null)).toBe(2500);
-        expect(deeperLimit(new Float64Array([OPEN, 90, 60, 3]), 100)).toBe(400);
-        expect(deeperLimit(new Float64Array([OPEN, OPEN]), 100)).toBe(400);
-        expect(deeperLimit(new Float64Array([-1, 90, 60, 3]), 100)).toBeNull();
-        expect(deeperLimit(new Float64Array([OPEN, 9, 6, 3]), 100)).toBeNull();
-        expect(deeperLimit(new Float64Array([OPEN]), 20_000_000)).toBeNull();
+        const decide = (values: number[], limit: number): number | null => {
+            const draft = { limit, values: new Float64Array(values) };
+            const next = judge([], draft);
+            if (typeof next === 'number') return next;
+            expect(next).toEqual({ draft, triedLimit: limit, gain: 0 });
+            return null;
+        };
+        expect(decide([OPEN, 90, 60, 3], 100)).toBe(400);
+        expect(decide([OPEN, OPEN], 100)).toBe(400);
+        expect(decide([-1, 90, 60, 3], 100)).toBeNull();
+        expect(decide([OPEN, 9, 6, 3], 100)).toBeNull();
+        expect(decide([OPEN], 20_000_000)).toBeNull();
     });
 });
 

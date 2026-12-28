@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseAddress, toAddress, type Picture } from '../../../src/core/fractal/address.ts';
 import { OPEN } from '../../../src/core/fractal/codes.ts';
@@ -11,6 +12,7 @@ import {
 } from '../../../src/core/fractal/palette.ts';
 import { analysePoint, regionAround } from '../../../src/core/fractal/point.ts';
 import type { FixedPoint } from '../../../src/core/fractal/reference.ts';
+import { roundRegion } from '../../../src/core/fractal/region.ts';
 import {
     createPosition,
     isShading,
@@ -20,7 +22,12 @@ import {
     SHADING_NAMES,
     type Shading,
 } from '../../../src/core/fractal/shading.ts';
-import { boundaryOf, boxDimension, measureImage } from '../../../src/core/fractal/statistics.ts';
+import {
+    boundaryOf,
+    boxDimension,
+    estimateArea,
+    measureImage,
+} from '../../../src/core/fractal/statistics.ts';
 
 describe('Farben', () => {
     it.each(PALETTE_NAMES)('%s ist auch am Übergang stufenlos', (name) => {
@@ -57,7 +64,7 @@ describe('Färbung', () => {
     const shadeWith = (values: Float64Array, shading: Shading): Float32Array => {
         const light = new Float32Array(3 * values.length);
         const scale = measureScale(values);
-        shade(values, SIZE, { shading, scale, table, degree: 2 }, light);
+        shade(values, SIZE, { shading, scale, table, degree: 2, picture: SIZE }, light);
         return light;
     };
 
@@ -87,6 +94,22 @@ describe('Färbung', () => {
             shadeWith(values, 'relief').reduce((total, value) => total + value, 0);
         expect(sum(rising) / sum(falling)).toBeGreaterThan(1.5);
         expect(shadeWith(new Float64Array(12).fill(5), 'relief').every(Number.isFinite)).toBe(true);
+    });
+
+    it.each(SHADING_NAMES)('%s sieht in vierfacher Auflösung genauso aus', (shading) => {
+        // Fluchtzeiten neben einem Rand, −log₂ des Abstands, wie außerhalb einer Julia-Menge
+        const brightness = (factor: number): number => {
+            const picture = { width: 60 * factor, height: 40 * factor };
+            const values = Float64Array.from({ length: 2400 * factor ** 2 }, (_, index) => {
+                const distance = 2 + ((index % picture.width) + 0.5) / factor;
+                return 20 - Math.log2(distance);
+            });
+            const light = new Float32Array(3 * values.length);
+            const scale = { from: 15, spread: 10 };
+            shade(values, picture, { shading, scale, table, degree: 2, picture }, light);
+            return light.reduce((sum, value) => sum + value, 0) / values.length;
+        };
+        expect(Math.abs(brightness(4) / brightness(1) - 1)).toBeLessThan(0.02);
     });
 
     it('unterscheidet benachbarte Perioden', () => {
@@ -137,6 +160,33 @@ describe('Bildstatistik', () => {
                 { width: 16, height: 16 },
             ),
         ).toBeNull();
+    });
+
+    it('hält eine zwei Bildpunkte dicke Linie in jeder Lage für eindimensional', () => {
+        // Auf jeder Seite eines dünnen Strichs wechselt das Vorzeichen, der Rand ist also doppelt.
+        for (let top = 40; top < 56; top += 1) {
+            const line = draw((x, y) => (y === top || y === top + 1) && x > 3 && x < 125);
+            expect(Math.abs((boxDimension(line, SIZE) ?? 0) - 1)).toBeLessThan(0.05);
+        }
+    });
+
+    it('misst ein fertiges Bild nur einmal', () => {
+        const values = Float64Array.from({ length: 128 * 128 }, (_, index) => index % 128);
+        expect(measureImage(values, SIZE, 2)).toBe(measureImage(values, SIZE, 2));
+    });
+
+    it.each([
+        // Burning Ship: weit auseinander, also nur eine Obergrenze, aufgerundet
+        [0.12, 0.16, 6.2, { value: 1.8, digits: 2, isUpperBound: true }],
+        [0.2, 0.063, 6.2, { value: 1.7, digits: 2, isUpperBound: true }],
+        // Mandelbrot-Menge: Die ersten beiden Ziffern stehen fest.
+        [0.1896, 0.0051, 7.76, { value: 1.5, digits: 2, isUpperBound: false }],
+        [0.5, 0, 2.4691, { value: 1.23, digits: 3, isUpperBound: false }],
+        [0, 1, 1e-4, { value: 1e-4, digits: 2, isUpperBound: true }],
+    ])('schätzt die Fläche aus %d innen und %d offen', (inside, open, picture, expected) => {
+        const { value, ...rest } = estimateArea({ inside, open }, picture);
+        expect(value).toBeCloseTo(expected.value, 9);
+        expect({ value: expected.value, ...rest }).toEqual(expected);
     });
 
     it('zählt Anteile, Perioden und den Rand', () => {
@@ -225,7 +275,7 @@ describe('Punktanalyse', () => {
         if (component === null) throw new Error('keine Komponente');
         const region = regionAround('mandelbrot', component);
         expect(toDouble(region.re)).toBeCloseTo(-1.7549 - 0.65 * 0.019, 3);
-        expect(region.span).toBeCloseTo(1.25 * 2.6 * 0.01904, 3);
+        expect(region.span).toBeCloseTo(1.25 * 2.8 * 0.01904, 3);
     });
 });
 
@@ -252,6 +302,37 @@ describe('Link', () => {
         expect(restored?.seed).toEqual(picture.seed);
         const plain = parseAddress(toAddress({ ...picture, fractal: 'mandelbrot' }));
         expect(plain).toMatchObject({ fractal: 'mandelbrot', seed: { re: 0n, im: 0n } });
+    });
+
+    it('nennt genau den Ausschnitt, aus dem das Bild entsteht', async () => {
+        const coordinate = fc.double({ min: -4, max: 4, noNaN: true });
+        await fc.assert(
+            fc.property(
+                coordinate,
+                coordinate,
+                fc.double({ min: 1, max: 10, noNaN: true, maxExcluded: true }),
+                fc.integer({ min: -249, max: 0 }),
+                (re, im, mantissa, exponent) => {
+                    const span = mantissa * 10 ** exponent;
+                    const region = { re: toFixed(re), im: toFixed(im), span };
+                    const linked = parseAddress(toAddress({ ...picture, region }))?.region;
+                    expect(linked).toEqual(roundRegion(region));
+                },
+            ),
+        );
+    });
+
+    it.each([
+        ['-0.743643887037158704752191506114779778', '0.131825904205311970493132056385140679'],
+        ['-0.8', '0.156'],
+        ['0', '1'],
+    ])('gibt die Konstante %s + %si mit allen Stellen weiter', (re, im) => {
+        const seed = { re: parseFixed(re) ?? 0n, im: parseFixed(im) ?? 0n };
+        const address = toAddress({ ...picture, seed });
+        expect(parseAddress(address)?.seed).toEqual(seed);
+        // Kein Zeichen mehr als nötig
+        expect(new URLSearchParams(address).get('cre')).toBe(re);
+        expect(new URLSearchParams(address).get('cim')).toBe(im);
     });
 
     it.each([

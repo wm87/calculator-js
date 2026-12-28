@@ -1,5 +1,5 @@
 import type { BitPattern } from '../core/radix/inspect.ts';
-import { button, h } from '../ui/dom.ts';
+import { button, h, isBrowserShortcut } from '../ui/dom.ts';
 
 const BITS_PER_BYTE = 8;
 
@@ -18,28 +18,40 @@ export function createBitField(onToggle: (index: number) => void): BitField {
     /** Vom höchstwertigen zum niederwertigsten Bit, also in Leserichtung */
     let bits: readonly HTMLButtonElement[] = [];
 
-    const focusBit = (position: number): void => {
-        const target = bits[Math.min(Math.max(position, 0), bits.length - 1)];
+    /** Bits je Zeile. Wie viele Bytes nebeneinanderstehen, richtet sich nach der Breite der Anzeige. */
+    const rowLength = (): number => {
+        const [first, ...others] = Array.from(element.children) as HTMLElement[];
+        const next = others.filter(({ offsetTop }) => offsetTop === first?.offsetTop);
+        // Ohne Layout stehen alle auf derselben Höhe.
+        const columns = first?.offsetParent == null ? 1 : 1 + next.length;
+        return columns * BITS_PER_BYTE;
+    };
+
+    /** Vor dem ersten und hinter dem letzten Bit geht es nicht weiter. */
+    const focusBit = (position: number, options?: FocusOptions): void => {
+        const target = bits[position];
         if (target === undefined) return;
         for (const bit of bits) bit.tabIndex = bit === target ? 0 : -1;
-        target.focus();
+        target.focus(options);
     };
 
     const createBit = (index: number, position: number): HTMLButtonElement => {
         const bit = button(
             '',
             () => {
-                focusBit(position);
+                // Ein angeschnittenes Bit rollte sonst unter dem Finger weg.
+                focusBit(position, { preventScroll: true });
                 onToggle(index);
             },
             { tabindex: position === 0 ? 0 : -1, 'data-bit': index },
         );
         bit.addEventListener('keydown', (event) => {
+            if (isBrowserShortcut(event)) return;
             const target = {
                 ArrowLeft: position - 1,
                 ArrowRight: position + 1,
-                ArrowUp: position - BITS_PER_BYTE,
-                ArrowDown: position + BITS_PER_BYTE,
+                ArrowUp: position - rowLength(),
+                ArrowDown: position + rowLength(),
                 Home: 0,
                 End: bits.length - 1,
             }[event.key];

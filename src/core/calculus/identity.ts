@@ -1,5 +1,8 @@
+import { spend, withBudget } from '../budget.ts';
+import { CalculatorError } from '../errors.ts';
 import { factorize } from '../exact/factorization.ts';
 import {
+    absolute,
     add,
     divide,
     greatestCommonDivisor,
@@ -9,8 +12,10 @@ import {
     type Rational,
 } from '../exact/rational.ts';
 import { toFunction } from './numeric.ts';
+import { certainSign } from './precise.ts';
 import {
     call,
+    contentOf,
     E,
     equals,
     exp,
@@ -21,8 +26,10 @@ import {
     isExponential,
     isFunction,
     isNumber,
+    isOne,
     mapChildren,
     negate,
+    number,
     MINUS_ONE,
     ONE,
     PI,
@@ -48,12 +55,21 @@ import {
 
 /** Exponenten der Kerne, nach Nummer sortiert */
 type Monomial = readonly (readonly [kernel: number, exponent: number])[];
-type Polynomial = ReadonlyMap<string, { readonly monomial: Monomial; readonly value: Rational }>;
+interface Entry {
+    readonly monomial: Monomial;
+    readonly value: Rational;
+}
+type Polynomial = ReadonlyMap<string, Entry>;
 
 interface Relation {
     readonly degree: number;
     /** Wert der Potenz kern^degree */
     readonly value: Polynomial;
+}
+
+interface Waves {
+    readonly sine: Polynomial;
+    readonly cosine: Polynomial;
 }
 
 interface Fraction {
@@ -65,14 +81,18 @@ interface Fraction {
     >;
 }
 
-const MAX_MONOMIALS = 4000;
 const MAX_MULTIPLE_ANGLE = 24;
+/** Rechenschritte je Beweis; ein Schritt ist hier das Produkt zweier Monome. */
+const PROOF_BUDGET = 60_000;
 
-/** Der Term ist zu umfangreich oder enthält etwas, das sich so nicht darstellen lässt. */
+/** Der Term enthält etwas, das sich so nicht darstellen lässt. */
 class NotRepresentable extends Error {}
 
-const keyOf = (monomial: Monomial): string =>
-    monomial.map(([kernel, exponent]) => `${kernel}^${exponent}`).join(' ');
+function keyOf(monomial: Monomial): string {
+    let key = '';
+    for (const [kernel, exponent] of monomial) key += `${kernel}^${exponent} `;
+    return key;
+}
 
 const UNIT: Polynomial = new Map([['', { monomial: [], value: RATIONAL_ONE }]]);
 
@@ -85,12 +105,36 @@ function kernelPolynomial(kernel: number, exponent = 1): Polynomial {
     return new Map([[keyOf(monomial), { monomial, value: RATIONAL_ONE }]]);
 }
 
+/** Beide Listen sind nach Kernen sortiert, das Ergebnis auch. */
 function multiplyMonomials(a: Monomial, b: Monomial): Monomial {
-    const exponents = new Map(a);
-    for (const [kernel, exponent] of b) {
-        exponents.set(kernel, (exponents.get(kernel) ?? 0) + exponent);
+    if (a.length === 0) return b;
+    if (b.length === 0) return a;
+    const result: (readonly [number, number])[] = [];
+    let [i, j] = [0, 0];
+    for (;;) {
+        const [left, right] = [a[i], b[j]];
+        if (left === undefined) return [...result, ...b.slice(j)];
+        if (right === undefined) return [...result, ...a.slice(i)];
+        if (left[0] === right[0]) result.push([left[0], left[1] + right[1]]);
+        else result.push(left[0] < right[0] ? left : right);
+        if (left[0] <= right[0]) i += 1;
+        if (right[0] <= left[0]) j += 1;
     }
-    return [...exponents].sort(([left], [right]) => left - right);
+}
+
+/** Addiert ein Glied; was sich aufhebt, verschwindet. */
+function accumulate(target: Map<string, Entry>, monomial: Monomial, value: Rational): void {
+    const key = keyOf(monomial);
+    const known = target.get(key);
+    const total = known === undefined ? value : add(known.value, value);
+    if (total.n === 0n) target.delete(key);
+    else target.set(key, { monomial, value: total });
+}
+
+function addPolynomials(a: Polynomial, b: Polynomial): Polynomial {
+    const result = new Map(a);
+    for (const { monomial, value } of b.values()) accumulate(result, monomial, value);
+    return result;
 }
 
 class KernelRing {
@@ -111,17 +155,33 @@ class KernelRing {
         );
     }
 
+    /**
+     * Gemeinsamer Teiler zu einem Kern. Ist noch keiner bekannt, gilt fortan 1/d: Mit wechselnden
+     * Teilern stünde derselbe Kern einmal für √2 und einmal für ∛2.
+     */
+    #unitOf(key: string, denominator: bigint): Rational {
+        const known = this.#units.get(key);
+        if (known !== undefined) return known;
+        const unit = rational(1n, denominator);
+        this.#units.set(key, unit);
+        return unit;
+    }
+
     /** Wie oft der gemeinsame Teiler in dem Faktor steckt */
     #countUnits(key: string, value: Rational): number {
-        const unit = this.#units.get(key) ?? rational(1n, value.d);
-        const count = divide(value, unit);
+        const count = divide(value, this.#unitOf(key, value.d));
         if (count.d !== 1n) throw new NotRepresentable();
         return Number(count.n);
     }
 
     #collectUnits(term: Term): void {
-        const noteAddends = (kind: string, argument: Term): void => {
+        const noteAddends = (kind: 'angle' | 'exp', argument: Term): void => {
             for (const part of termsOf(expand(argument))) {
+                const value = kind === 'exp' ? algebraicValue(part) : null;
+                if (value !== null) {
+                    for (const inner of subtermsOf(value)) this.#collectUnits(inner);
+                    continue;
+                }
                 const [coefficient, rest] = splitCoefficient(part);
                 this.#note(`${kind} ${rest.key}`, coefficient);
             }
@@ -148,26 +208,17 @@ class KernelRing {
         return id;
     }
 
-    add(a: Polynomial, b: Polynomial): Polynomial {
-        const result = new Map(a);
-        for (const [key, { monomial, value }] of b) {
-            const total = add(result.get(key)?.value ?? { n: 0n, d: 1n }, value);
-            if (total.n === 0n) result.delete(key);
-            else result.set(key, { monomial, value: total });
-        }
-        return result;
-    }
-
     multiply(a: Polynomial, b: Polynomial): Polynomial {
-        if (a.size * b.size > MAX_MONOMIALS * 10) throw new NotRepresentable();
-        let result: Polynomial = new Map();
+        spend(a.size * b.size);
+        const result = new Map<string, Entry>();
         for (const left of a.values()) {
-            const row = new Map<string, { monomial: Monomial; value: Rational }>();
             for (const right of b.values()) {
-                const monomial = multiplyMonomials(left.monomial, right.monomial);
-                row.set(keyOf(monomial), { monomial, value: multiply(left.value, right.value) });
+                accumulate(
+                    result,
+                    multiplyMonomials(left.monomial, right.monomial),
+                    multiply(left.value, right.value),
+                );
             }
-            result = this.add(result, row);
         }
         return this.#reduce(result);
     }
@@ -178,34 +229,41 @@ class KernelRing {
         return result;
     }
 
-    /** Ersetzt Potenzen, für die eine Beziehung bekannt ist, etwa sin² durch 1 − cos². */
-    #reduce(polynomial: Polynomial): Polynomial {
-        let current = polynomial;
-        for (;;) {
-            if (current.size > MAX_MONOMIALS) throw new NotRepresentable();
-            const found = this.#findReducible(current);
-            if (found === null) return current;
-            const { key, monomial, value, index, relation } = found;
-            const rest = monomial.flatMap((entry, position): Monomial => {
-                const [kernel, exponent] = entry;
-                if (position !== index) return [entry];
-                return exponent === relation.degree ? [] : [[kernel, exponent - relation.degree]];
-            });
-            const next = new Map(current);
-            next.delete(key);
-            const factor: Polynomial = new Map([[keyOf(rest), { monomial: rest, value }]]);
-            current = this.add(next, this.multiply(factor, relation.value));
+    /**
+     * Ersetzt Potenzen, für die eine Beziehung bekannt ist, etwa sin² durch 1 − cos². Offene
+     * Glieder warten gesammelt, damit gleiche zusammenfallen, bevor sie an die Reihe kommen.
+     */
+    #reduce(polynomial: Map<string, Entry>): Polynomial {
+        const result = new Map<string, Entry>();
+        for (const [key, { monomial, value }] of polynomial) {
+            polynomial.delete(key);
+            const replacement = this.#replacePower(monomial);
+            if (replacement === null) {
+                accumulate(result, monomial, value);
+                continue;
+            }
+            const [rest, substitute] = replacement;
+            spend(substitute.size);
+            for (const right of substitute.values()) {
+                accumulate(
+                    polynomial,
+                    multiplyMonomials(rest, right.monomial),
+                    multiply(value, right.value),
+                );
+            }
         }
+        return result;
     }
 
-    #findReducible(polynomial: Polynomial) {
-        for (const [key, { monomial, value }] of polynomial) {
-            for (const [index, [kernel, exponent]] of monomial.entries()) {
-                const relation = this.#relations.get(kernel);
-                if (relation !== undefined && exponent >= relation.degree) {
-                    return { key, monomial, value, index, relation };
-                }
-            }
+    #replacePower(monomial: Monomial): readonly [rest: Monomial, value: Polynomial] | null {
+        for (const [index, [kernel, exponent]] of monomial.entries()) {
+            const relation = this.#relations.get(kernel);
+            if (relation === undefined || exponent < relation.degree) continue;
+            const left = exponent - relation.degree;
+            return [
+                monomial.toSpliced(index, 1, ...(left > 0 ? [[kernel, left] as const] : [])),
+                relation.value,
+            ];
         }
         return null;
     }
@@ -241,21 +299,24 @@ class KernelRing {
         return result;
     }
 
-    addFractions(a: Fraction, b: Fraction): Fraction {
-        const denominator = new Map(a.denominator);
-        for (const [key, { factor, exponent }] of b.denominator) {
+    addFractions(...parts: readonly Fraction[]): Fraction {
+        const denominator = new Map<string, { factor: Polynomial; exponent: number }>();
+        for (const [key, { factor, exponent }] of parts.flatMap((part) => [...part.denominator])) {
             const present = denominator.get(key)?.exponent ?? 0;
             denominator.set(key, { factor, exponent: Math.max(present, exponent) });
         }
-        const extend = (fraction: Fraction): Polynomial => {
-            let { numerator } = fraction;
+        const numerator = new Map<string, Entry>();
+        for (const part of parts) {
+            let extended = part.numerator;
             for (const [key, { factor, exponent }] of denominator) {
-                const missing = exponent - (fraction.denominator.get(key)?.exponent ?? 0);
-                numerator = this.multiply(numerator, this.power(factor, missing));
+                const missing = exponent - (part.denominator.get(key)?.exponent ?? 0);
+                extended = this.multiply(extended, this.power(factor, missing));
             }
-            return numerator;
-        };
-        return { numerator: this.add(extend(a), extend(b)), denominator };
+            for (const { monomial, value } of extended.values()) {
+                accumulate(numerator, monomial, value);
+            }
+        }
+        return { numerator, denominator };
     }
 
     multiplyFractions(a: Fraction, b: Fraction): Fraction {
@@ -294,11 +355,15 @@ class KernelRing {
                     ? this.#exponential(ONE)
                     : whole(kernelPolynomial(this.#kernel(term.key)));
             case 'variable':
-                return whole(kernelPolynomial(this.#kernel(term.key)));
+                return whole(
+                    kernelPolynomial(
+                        this.#kernel(term.key, () =>
+                            equals(term, SIGN) ? { degree: 2, value: UNIT } : null,
+                        ),
+                    ),
+                );
             case 'sum':
-                return term.terms
-                    .map((part) => this.convert(part))
-                    .reduce((a, b) => this.addFractions(a, b));
+                return this.addFractions(...term.terms.map((part) => this.convert(part)));
             case 'product':
                 return term.factors
                     .map((part) => this.convert(part))
@@ -320,12 +385,13 @@ class KernelRing {
 
     /** base^(p/q) als Potenz des Kerns base^(1/Q) mit dem gemeinsamen Nenner Q */
     #root(base: Term, exponent: Rational): Fraction {
-        const index = this.#units.get(`root ${base.key}`)?.d ?? exponent.d;
-        const kernel = this.#kernel(`root ${base.key}`, () => {
+        const key = `root ${base.key}`;
+        const count = this.#countUnits(key, exponent);
+        const index = this.#unitOf(key, exponent.d).d;
+        const kernel = this.#kernel(key, () => {
             const { numerator, denominator } = this.convert(base);
             return denominator.size > 0 ? null : { degree: Number(index), value: numerator };
         });
-        const count = Number((exponent.n * index) / exponent.d);
         return this.#powerOfFraction(
             { numerator: kernelPolynomial(kernel), denominator: new Map() },
             count,
@@ -336,9 +402,8 @@ class KernelRing {
     #exponential(exponent: Term): Fraction {
         let result: Fraction = { numerator: UNIT, denominator: new Map() };
         for (const part of termsOf(expand(exponent))) {
-            const value = part.isConstant ? exp(part) : part;
-            if (part.isConstant && !isExponential(value) && !equals(value, E)) {
-                // e^(ln 2) ist einfach 2.
+            const value = algebraicValue(part);
+            if (value !== null) {
                 result = this.multiplyFractions(result, this.convert(value));
                 continue;
             }
@@ -356,44 +421,50 @@ class KernelRing {
         return result;
     }
 
-    #whole(term: Term): Polynomial {
-        const { numerator, denominator } = this.convert(term);
-        if (denominator.size > 0) throw new NotRepresentable();
-        return numerator;
+    /** Sinus und Kosinus eines Winkels, wenn sie sich ohne Winkelfunktion schreiben lassen */
+    #knownWaves(angle: Term): Waves | null {
+        if (!angle.isConstant) return null;
+        const values = [call('sin', angle), call('cos', angle)] as const;
+        if (values.some((value) => isFunction(value, 'sin', 'cos'))) return null;
+        const [sine, cosine] = [this.convert(values[0]), this.convert(values[1])];
+        if (sine.denominator.size + cosine.denominator.size > 0) return null;
+        return { sine: sine.numerator, cosine: cosine.numerator };
     }
 
     /** Sinus und Kosinus eines Winkels als Polynome in denen seiner Bausteine */
-    #angle(argument: Term): { readonly sine: Polynomial; readonly cosine: Polynomial } {
+    #angle(argument: Term): Waves {
         let sine: Polynomial = new Map();
         let cosine = UNIT;
         const minus = constantPolynomial(rational(-1n));
         const turn = (s: Polynomial, c: Polynomial): void => {
-            const nextSine = this.add(this.multiply(sine, c), this.multiply(cosine, s));
+            const nextSine = addPolynomials(this.multiply(sine, c), this.multiply(cosine, s));
             const product = this.multiply(minus, this.multiply(sine, s));
-            cosine = this.add(this.multiply(cosine, c), product);
+            cosine = addPolynomials(this.multiply(cosine, c), product);
             sine = nextSine;
         };
-        for (const part of termsOf(expand(argument))) {
-            if (part.isConstant) {
-                // Bekannte Winkel wie π/3 haben exakte Werte.
-                const known = [call('sin', part), call('cos', part)] as const;
-                if (known.every((value) => !isFunction(value, 'sin', 'cos'))) {
-                    turn(this.#whole(known[0]), this.#whole(known[1]));
-                    continue;
-                }
-            }
-            const [coefficient, rest] = splitCoefficient(part);
-            const count = this.#countUnits(`angle ${rest.key}`, coefficient);
+        const turnBy = (count: number, s: Polynomial, c: Polynomial): void => {
             if (Math.abs(count) > MAX_MULTIPLE_ANGLE) throw new NotRepresentable();
+            const signed = count < 0 ? this.multiply(minus, s) : s;
+            for (let step = 0; step < Math.abs(count); step += 1) turn(signed, c);
+        };
+        for (const part of termsOf(expand(argument))) {
+            const [coefficient, rest] = splitCoefficient(part);
+            // Bekannte Winkel wie π/3 haben exakte Werte, ebenso ganze Vielfache von arctan ½.
+            const direct = this.#knownWaves(part);
+            const known = direct ?? (coefficient.d === 1n ? this.#knownWaves(rest) : null);
+            if (known !== null) {
+                turnBy(direct === null ? Number(coefficient.n) : 1, known.sine, known.cosine);
+                continue;
+            }
+            const count = this.#countUnits(`angle ${rest.key}`, coefficient);
             const c = kernelPolynomial(this.#kernel(`cos ${rest.key}`));
             const s = kernelPolynomial(
                 this.#kernel(`sin ${rest.key}`, () => ({
                     degree: 2,
-                    value: this.add(UNIT, this.multiply(minus, this.multiply(c, c))),
+                    value: addPolynomials(UNIT, this.multiply(minus, this.multiply(c, c))),
                 })),
             );
-            const signed = count < 0 ? this.multiply(minus, s) : s;
-            for (let step = 0; step < Math.abs(count); step += 1) turn(signed, c);
+            turnBy(count, s, c);
         }
         return { sine, cosine };
     }
@@ -449,36 +520,69 @@ function polynomialKey(polynomial: Polynomial): string {
         .join('+');
 }
 
+/**
+ * e^r als Zahl oder Wurzel, etwa e^(ln 2) = 2 und e^(½·ln 2) = √2. `null`, wenn nur die
+ * Exponentialform bleibt: e², aber auch 2^√2, das selbst wieder e^(√2·ln 2) hieße.
+ */
+function algebraicValue(exponent: Term): Term | null {
+    if (!exponent.isConstant) return null;
+    const value = exp(exponent);
+    const isTranscendental = value.type === 'power' && !isNumber(value.exponent);
+    return isTranscendental || isExponential(value) || equals(value, E) ? null : value;
+}
+
 /** Exponent zur Basis e: aᵛ = e^(v·ln a) */
 function exponentOf(base: Term, exponent: Term): Term {
     if (base.type === 'constant' && base.name === 'e') return expand(exponent);
     return expand(product(exponent, splitLogarithms(call('ln', base))));
 }
 
-/** Zerlegt Logarithmen von Zahlen in die von Primzahlen: ln 6 = ln 2 + ln 3. */
+/** ln|tan u| = ln|sin u| − ln|cos u| */
+const splitTangent = (factor: Term): readonly Term[] =>
+    isFunction(factor, 'tan')
+        ? [call('sin', factor.argument), reciprocal(call('cos', factor.argument))]
+        : [factor];
+
+/** Zerlegt Logarithmen: ln 6 = ln 2 + ln 3, ln|x·y| = ln|x| + ln|y| und ln(−2x) = ln 2 + ln(−x) */
 function splitLogarithms(term: Term): Term {
-    if (isFunction(term, 'ln')) {
-        const { argument } = term;
-        if (isNumber(argument)) {
-            return sum(
-                ...[...factorize(argument.value)].map(([prime, exponent]) =>
-                    product(integer(exponent), call('ln', integer(prime))),
-                ),
-            );
-        }
-        const factors = factorsOf(isFunction(argument, 'abs') ? argument.argument : argument);
-        if (factors.length > 1) {
-            const isAbsolute = isFunction(argument, 'abs');
-            const constants = factors.filter((factor) => factor.isConstant);
-            const others = factors.filter((factor) => !factor.isConstant);
-            if (isAbsolute || constants.length > 0) {
-                const wrap = (factor: Term): Term => (isAbsolute ? call('abs', factor) : factor);
-                const groups = isAbsolute ? factors.map(wrap) : [...constants, product(...others)];
-                return sum(...groups.map((factor) => splitLogarithms(call('ln', factor))));
-            }
-        }
+    if (!isFunction(term, 'ln')) return mapChildren(term, splitLogarithms);
+    const { argument } = term;
+    if (isNumber(argument)) {
+        return sum(
+            ...[...factorize(argument.value)].map(([prime, exponent]) =>
+                product(integer(exponent), call('ln', integer(prime))),
+            ),
+        );
     }
-    return mapChildren(term, splitLogarithms);
+    const parts = isFunction(argument, 'abs')
+        ? factorsOf(argument.argument)
+              .flatMap(splitTangent)
+              .map((factor) => call('abs', factor))
+        : splitMagnitudes(argument);
+    if (parts.length === 1) return mapChildren(term, splitLogarithms);
+    return sum(...parts.map((part) => splitLogarithms(call('ln', part))));
+}
+
+/**
+ * Trennt konstante Faktoren mit ihrem Betrag ab. Ein Minus bleibt bei der Variablen, denn ln(−1)
+ * gibt es nicht.
+ */
+function splitMagnitudes(term: Term): Term[] {
+    if (term.type === 'sum') {
+        const { n, d } = contentOf(term);
+        const content = { n: absolute(n), d };
+        if (isOne(number(content))) return [term];
+        return [number(content), product(number(divide(RATIONAL_ONE, content)), term)];
+    }
+    // Ist das Vorzeichen offen, wäre auch offen, ob ln für den Rest noch erklärt ist.
+    const constants = factorsOf(term).filter(
+        (factor) => factor.isConstant && certainSign(factor) !== null,
+    );
+    const others = factorsOf(term).filter((factor) => !constants.includes(factor));
+    const isNegative = constants.filter((factor) => certainSign(factor) === -1).length % 2 === 1;
+    const magnitudes = constants.map((factor) => call('abs', factor));
+    const rest = product(isNegative ? MINUS_ONE : ONE, ...others);
+    return [...magnitudes, rest].filter((factor) => !isOne(factor));
 }
 
 /** Multipliziert Argumente und Radikanden aus, damit gleiche Kerne auch gleich aussehen. */
@@ -495,9 +599,21 @@ function normalizeArguments(term: Term): Term {
     return isKernel ? mapChildren(inner, expand) : inner;
 }
 
+/** Vorzeichen des Kosinus; es gilt σ² = 1. */
+const SIGN = variable('σ');
+
+/** |σ·u| = |u| */
+function dropSigns(term: Term): Term {
+    const inner = mapChildren(term, dropSigns);
+    if (!isFunction(inner, 'abs')) return inner;
+    const factors = factorsOf(inner.argument).filter((factor) => !equals(factor, SIGN));
+    return call('abs', product(...factors));
+}
+
 /**
- * Steht ein Tangens unter einer Wurzel, wird alles durch T = tan θ ausgedrückt. Mit der Wurzel aus
- * 1 + T² gilt das für beide Vorzeichen des Kosinus, denn beide erfüllen dieselbe Beziehung.
+ * Steht ein Tangens unter einer Wurzel, wird alles durch T = tan θ ausgedrückt. Dabei ist
+ * cos θ = σ/√(1 + T²) mit dem Vorzeichen σ des Kosinus. Bewiesen ist damit nur, was für beide
+ * Vorzeichen gilt.
  */
 function expressByTangent(term: Term): Term {
     const tangent = subtermsOf(term)
@@ -510,24 +626,44 @@ function expressByTangent(term: Term): Term {
     if (tangent?.type !== 'function') return term;
     const { argument } = tangent;
     const t = variable('T');
-    const cosine = power(sum(power(t, TWO), ONE), negate(HALF));
-    return [
+    const cosine = product(SIGN, power(sum(power(t, TWO), ONE), negate(HALF)));
+    const replaced = [
         [tangent, t],
         [call('sin', argument), product(t, cosine)],
         [call('cos', argument), cosine],
     ].reduce((result, [target = ONE, value = ONE]) => replace(result, target, value), term);
+    return dropSigns(replaced);
+}
+
+function prove(term: Term): boolean {
+    try {
+        const prepared = splitLogarithms(expressByTangent(normalizeArguments(term)));
+        return new KernelRing(prepared).convert(prepared).numerator.size === 0;
+    } catch (error) {
+        // Beim Umformen entstand etwas, das sich nicht darstellen lässt oder nicht definiert ist.
+        if (error instanceof NotRepresentable || error instanceof CalculatorError) return false;
+        throw error;
+    }
 }
 
 /** Ob der Term nachweislich überall null ist, wo er definiert ist. */
 export function isProvablyZero(term: Term): boolean {
     if (isNumber(term)) return term.value.n === 0n;
-    try {
-        const prepared = splitLogarithms(expressByTangent(normalizeArguments(term)));
-        return new KernelRing(prepared).convert(prepared).numerator.size === 0;
-    } catch (error) {
-        if (error instanceof NotRepresentable) return false;
-        throw error;
-    }
+    return withBudget(
+        PROOF_BUDGET,
+        () => prove(term),
+        () => false,
+    );
+}
+
+/**
+ * Bewiesenes Vorzeichen einer Konstanten, die null auch durch Umformen; sonst `null`. Der Beweis geht
+ * den Tausenden von Stellen vor, mit denen sich etwa tan(arctan 2) − 2 doch nie entscheiden ließe.
+ */
+export function provenSign(term: Term): -1 | 0 | 1 | null {
+    const sign = certainSign(term, 'quick');
+    if (sign !== null) return sign;
+    return isProvablyZero(term) ? 0 : certainSign(term);
 }
 
 export type Agreement = 'numeric' | 'proven' | 'refuted';
@@ -540,18 +676,23 @@ const SAMPLE_POINTS: readonly number[] = Array.from({ length: 60 }, (_, index) =
 const MIN_SAMPLES = 4;
 const SAMPLE_TOLERANCE = 1e-7;
 
-/** Vergleicht zwei Terme erst symbolisch, dann an vielen Stellen. */
+/** Relative Abweichung an jeder Stelle, an der beide Terme definiert sind */
+function differencesOf(a: Term, b: Term): number[] {
+    const [f, g] = [toFunction(a), toFunction(b)];
+    return SAMPLE_POINTS.flatMap((x) => {
+        const [left, right] = [f(x), g(x)];
+        if (Number.isNaN(left) || Number.isNaN(right)) return [];
+        return [Math.abs(left - right) / Math.max(1e-6, Math.abs(left), Math.abs(right))];
+    });
+}
+
+/**
+ * Vergleicht zwei Terme symbolisch und, wenn kein Beweis gelingt, an vielen Stellen. Der Beweis
+ * geht vor: Heben sich in einem Term große Summanden auf, weichen auch gleiche Terme numerisch ab.
+ */
 export function compareTerms(a: Term, b: Term): Agreement {
     if (isProvablyZero(subtract(a, b))) return 'proven';
-    const [f, g] = [toFunction(a), toFunction(b)];
-    let count = 0;
-    for (const x of SAMPLE_POINTS) {
-        const [left, right] = [f(x), g(x)];
-        // Nur wo beide definiert sind, lässt sich vergleichen.
-        if (Number.isNaN(left) || Number.isNaN(right)) continue;
-        const scale = Math.max(1e-6, Math.abs(left), Math.abs(right));
-        if (Math.abs(left - right) > SAMPLE_TOLERANCE * scale) return 'refuted';
-        count += 1;
-    }
-    return count >= MIN_SAMPLES ? 'numeric' : 'refuted';
+    const differences = differencesOf(a, b);
+    const isConfirmed = differences.every((difference) => difference <= SAMPLE_TOLERANCE);
+    return isConfirmed && differences.length >= MIN_SAMPLES ? 'numeric' : 'refuted';
 }

@@ -1,7 +1,9 @@
-import { CalculatorError } from '../errors.ts';
+import { spend, withBudget } from '../budget.ts';
+import { CalculatorError, shorten } from '../errors.ts';
 import {
     absolute,
     add,
+    bitLength,
     divide,
     greatestCommonDivisor,
     integerRoot,
@@ -9,14 +11,40 @@ import {
     multiply,
     negate,
     rational,
+    squareRoot,
+    ZERO,
     type Rational,
 } from '../exact/rational.ts';
-import { format as formatValue, parseDigits } from './positional.ts';
+import type { Answer } from './answer.ts';
+import { isRounded, RoundedArithmetic, type Quantity } from './approximation.ts';
+import { INPUT_BASES, baseNameOf, type InputBase } from './bases.ts';
+import { writeRounded } from './inspect.ts';
 import {
-    bitLength,
+    abbreviate,
+    abbreviateExpression,
+    equate,
+    format as formatValue,
+    writeDecimal,
+} from './positional.ts';
+import {
+    FUNCTIONS,
+    canContinue,
+    incomplete,
+    MAX_EXACT_BITS,
+    OPERATORS,
+    syntaxError,
+    tokenize,
+    tooLarge,
+    type FunctionName,
+    type Literal,
+    type Operator,
+    type Token,
+} from './tokenize.ts';
+import {
     countOnes,
     fromGray,
     leadingZeros,
+    nameOf,
     rangeOf,
     reverseBits,
     rotateLeft,
@@ -28,19 +56,10 @@ import {
     type WordFormat,
 } from './word.ts';
 
-export const INPUT_BASES = {
-    HEX: { radix: 16, prefix: '0x', label: 'Hexadezimal' },
-    DEC: { radix: 10, prefix: '', label: 'Dezimal' },
-    OCT: { radix: 8, prefix: '0o', label: 'Oktal' },
-    BIN: { radix: 2, prefix: '0b', label: 'Binär' },
-} as const;
-export type InputBase = keyof typeof INPUT_BASES;
-export const INPUT_BASE_NAMES = Object.keys(INPUT_BASES) as readonly InputBase[];
-
 export interface RadixOptions {
     readonly base: InputBase;
     readonly format: WordFormat;
-    readonly ans?: Rational | null;
+    readonly ans?: Answer | null;
 }
 
 /** Ergebnis einer Operation, das nicht in das Wort passt */
@@ -49,236 +68,110 @@ export interface Overflow {
     readonly exact: bigint;
 }
 
-export interface RadixResult {
-    readonly value: Rational;
+export interface RadixResult extends Answer {
     /** Der Ausdruck, wie er verstanden wurde, mit vollständigen Präfixen */
     readonly text: string;
     /** Die erste Operation, deren Ergebnis abgeschnitten wurde */
     readonly overflow: Overflow | null;
+    /** Wo der Ausdruck etwas anderes bedeutet, als man erwarten könnte */
+    readonly notes: readonly string[];
 }
-
-type Operator = keyof typeof OPERATORS;
-
-/** Rangfolge wie in C, von schwach nach stark; `^` ist deshalb XOR und `**` die Potenz. */
-const OPERATORS = {
-    OR: { level: 1, symbol: 'OR' },
-    NOR: { level: 1, symbol: 'NOR' },
-    XOR: { level: 2, symbol: 'XOR' },
-    XNOR: { level: 2, symbol: 'XNOR' },
-    AND: { level: 3, symbol: 'AND' },
-    NAND: { level: 3, symbol: 'NAND' },
-    SHL: { level: 4, symbol: '<<' },
-    SHR: { level: 4, symbol: '>>' },
-    LSR: { level: 4, symbol: '>>>' },
-    ADD: { level: 5, symbol: '+' },
-    SUB: { level: 5, symbol: '−' },
-    MUL: { level: 6, symbol: '×' },
-    DIV: { level: 6, symbol: '÷' },
-    IDIV: { level: 6, symbol: 'DIV' },
-    MOD: { level: 6, symbol: 'MOD' },
-} as const;
-
-const OPERATOR_SPELLINGS: Readonly<Record<string, Operator>> = {
-    '|': 'OR',
-    '^': 'XOR',
-    '&': 'AND',
-    '<<': 'SHL',
-    '>>': 'SHR',
-    '>>>': 'LSR',
-    '+': 'ADD',
-    '-': 'SUB',
-    '−': 'SUB',
-    '*': 'MUL',
-    '×': 'MUL',
-    '·': 'MUL',
-    '/': 'DIV',
-    '÷': 'DIV',
-    '%': 'MOD',
-    OR: 'OR',
-    NOR: 'NOR',
-    XOR: 'XOR',
-    XNOR: 'XNOR',
-    AND: 'AND',
-    NAND: 'NAND',
-    SHL: 'SHL',
-    SHR: 'SHR',
-    DIV: 'IDIV',
-    MOD: 'MOD',
-};
-
-/** Funktionen und die Zahl ihrer Argumente */
-const FUNCTIONS = {
-    ABS: 1,
-    BSWAP: 1,
-    CLZ: 1,
-    CTZ: 1,
-    GCD: 2,
-    GRAY: 1,
-    LCM: 2,
-    MAX: 2,
-    MIN: 2,
-    POPCNT: 1,
-    REV: 1,
-    ROL: 2,
-    ROR: 2,
-    SQRT: 1,
-    UNGRAY: 1,
-} as const;
-type FunctionName = keyof typeof FUNCTIONS;
-
-interface Literal {
-    readonly value: Rational;
-    readonly radix: number;
-}
-
-type Token =
-    | { readonly type: 'function'; readonly name: FunctionName }
-    | (Literal & { readonly type: 'number' })
-    | { readonly type: 'operator'; readonly operator: Operator }
-    | { readonly type: 'symbol'; readonly symbol: '(' | ')' | '**' | ',' | 'ANS' | '~' };
 
 const MAX_NESTING_DEPTH = 100;
-const MAX_EXACT_BITS = 20_000n;
-const PREFIXES: Readonly<Record<string, number>> = { '0x': 16, '0b': 2, '0o': 8, '0d': 10 };
+/** Eine Viertelsekunde; so lange rechnet erst eine Kette von Brüchen mit Tausenden Ziffern. */
+const MAX_STEPS = 250_000;
 
-const WORD_PATTERN = /[a-z]+/iy;
-const SYMBOL_PATTERN = />>>|<<|>>|\*\*|[|^&+\-−*×·/÷%~(),;√²³]/y;
+/** Wo BIN anders rechnet, als man es aus Mathematik oder STD kennt, sagt das Ergebnis es dazu. */
+const NOTES = {
+    remainder: 'Rest mit dem Vorzeichen des Dividenden wie in C, anders als in STD',
+    root: 'ganzzahlige Wurzel',
+    zeroPower: '0⁰ gilt hier als 1 wie in Programmiersprachen',
+} as const;
 
-/** Ziffernfolge zur Basis, mit Leerzeichen, `_` oder `'` als Gruppentrennern und einem Punkt */
-function digitPattern(radix: number): RegExp {
-    const digit = radix === 16 ? '[0-9a-f]' : `[0-${radix - 1}]`;
-    const digits = `${digit}+(?:[ _']${digit}+)*`;
-    return new RegExp(`(?:${digits}(?:\\.${digit}*)?|\\.${digit}+)(?![0-9a-z.])`, 'iy');
-}
-const DIGIT_PATTERNS: ReadonlyMap<number, RegExp> = new Map(
-    [2, 8, 10, 16].map((radix) => [radix, digitPattern(radix)]),
-);
-
-function matchAt(pattern: RegExp | undefined, source: string, index: number): string | null {
-    if (pattern === undefined) return null;
-    pattern.lastIndex = index;
-    return pattern.exec(source)?.[0] ?? null;
+/** `Überlauf: 127 + 1 = 128 passt nicht in int8` */
+export function describeOverflow({ operation, exact }: Overflow, format: WordFormat): string {
+    const wanted = writeDecimal(rational(exact));
+    const sum =
+        operation === wanted ? wanted : `${abbreviateExpression(operation)} ${equate(wanted)}`;
+    return `Überlauf: ${sum} passt nicht in ${nameOf(format)}`;
 }
 
-const syntaxError = (message: string): CalculatorError => new CalculatorError('syntax', message);
-const incomplete = (): CalculatorError =>
-    new CalculatorError('incomplete', 'Ausdruck unvollständig');
+/** In fester Breite zählt jedes Bit; von einer gerundeten Zahl steht das letzte nicht fest. */
+export const roundedInWord = (name: string, width: number): CalculatorError =>
+    new CalculatorError(
+        'domain',
+        `${name} ist gerundet; ${width} Bit brauchen eine genaue ganze Zahl`,
+    );
 
-function describeUnknown(source: string, index: number, base: InputBase): CalculatorError {
-    const word = /[0-9a-z.]+/iy;
-    word.lastIndex = index;
-    const text = word.exec(source)?.[0];
-    if (text === undefined) {
-        const character = String.fromCodePoint(source.codePointAt(index) ?? 0);
-        return syntaxError(`Ungültiges Zeichen: ${character}`);
-    }
-    if (/^\d/.test(text) || /^[0-9a-f]+$/i.test(text)) {
-        const hint = base !== 'HEX' && /^[0-9a-f]+$/i.test(text) ? ` Meintest du 0x${text}?` : '';
-        return new CalculatorError('input', `Ungültige Ziffern für ${base}: ${text}.${hint}`);
-    }
-    return syntaxError(`Unbekannter Name: ${text}`);
-}
+const notWhole = (purpose: string): CalculatorError =>
+    new CalculatorError('domain', `Nur ganze Zahlen für ${purpose} erlaubt`);
+/** Ob eine gerundete Zahl ganz ist, steht nicht fest, und ihre letzten Ziffern sind Zufall. */
+const notKnownWhole = (purpose: string): CalculatorError =>
+    new CalculatorError(
+        'domain',
+        `Nur genaue ganze Zahlen für ${purpose} erlaubt; ANS ist gerundet`,
+    );
+const divisionByZero = (): CalculatorError => new CalculatorError('domain', 'Division durch null');
+/** Wofür `DIV` und `MOD` ganze Zahlen brauchen */
+const DIVISION = 'DIV und MOD';
 
-function tokenize(source: string, base: InputBase): Token[] {
-    const tokens: Token[] = [];
-    let index = 0;
-    const push = (token: Token, length: number): void => {
-        tokens.push(token);
-        index += length;
-    };
-    while (index < source.length) {
-        if (/\s/.test(source.charAt(index))) {
-            index += 1;
-            continue;
-        }
-        const word = matchAt(WORD_PATTERN, source, index)?.toUpperCase();
-        if (word !== undefined) {
-            const operator = OPERATOR_SPELLINGS[word];
-            if (operator !== undefined) {
-                push({ type: 'operator', operator }, word.length);
-                continue;
-            }
-            if (word === 'NOT') {
-                push({ type: 'symbol', symbol: '~' }, word.length);
-                continue;
-            }
-            if (word === 'ANS') {
-                push({ type: 'symbol', symbol: 'ANS' }, word.length);
-                continue;
-            }
-            if (
-                Object.hasOwn(FUNCTIONS, word) &&
-                /^\s*\(/.test(source.slice(index + word.length))
-            ) {
-                push({ type: 'function', name: word as FunctionName }, word.length);
-                continue;
-            }
-        }
-        const prefixed = PREFIXES[source.slice(index, index + 2).toLowerCase()];
-        // `0b1` ist in HEX mehrdeutig; dort gilt es als Zahl B1 mit führender Null.
-        const hasPrefix =
-            prefixed !== undefined && !(base === 'HEX' && prefixed !== 16 && prefixed !== 8);
-        const radix = hasPrefix ? prefixed : INPUT_BASES[base].radix;
-        const start = index + (hasPrefix ? 2 : 0);
-        const digits = matchAt(DIGIT_PATTERNS.get(radix), source, start);
-        if (digits !== null) {
-            const value = parseDigits(digits.replace(/[ _']/g, ''), radix);
-            push({ type: 'number', value, radix }, start - index + digits.length);
-            continue;
-        }
-        const symbol = matchAt(SYMBOL_PATTERN, source, index);
-        if (symbol === null) throw describeUnknown(source, index, base);
-        tokens.push(...toTokens(symbol));
-        index += symbol.length;
-    }
-    return tokens;
-}
-
-function toTokens(symbol: string): Token[] {
-    const operator = OPERATOR_SPELLINGS[symbol];
-    if (operator !== undefined) return [{ type: 'operator', operator }];
-    switch (symbol) {
-        case '√':
-            return [{ type: 'function', name: 'SQRT' }];
-        case '²':
-        case '³':
-            return [
-                { type: 'symbol', symbol: '**' },
-                { type: 'number', value: rational(symbol === '²' ? 2n : 3n), radix: 10 },
-            ];
-        case ';':
-            return [{ type: 'symbol', symbol: ',' }];
-        default:
-            return [{ type: 'symbol', symbol: symbol as '(' | ')' | '**' | ',' | '~' }];
-    }
+/** Teuer ist nur das Kürzen. Die Faktoren sind gemessen; bei langen Zahlen zählt das Quadrat. */
+function spendOnReduction(...values: readonly bigint[]): void {
+    const length = values.reduce((total, value) => total + bitLength(value), 0);
+    spend(Math.ceil(length / 12 + (length / 400) ** 2));
 }
 
 /** Zwischenergebnis mit seiner Schreibweise und deren Bindungsstärke */
 interface Part {
-    readonly value: Rational;
+    readonly value: Quantity;
     readonly text: string;
     readonly level: number;
 }
 
 const UNARY_LEVEL = 7;
 const POWER_LEVEL = 8;
-const ATOM_LEVEL = 9;
+/** Mit hochgestelltem Exponenten */
+const RAISED_LEVEL = 9;
+const ATOM_LEVEL = 10;
 
 class Evaluator {
     readonly #tokens: readonly Token[];
     readonly #format: WordFormat;
-    readonly #ans: Rational | null;
+    readonly #ans: Answer | null;
+    /** Rechnet weiter, sobald ein gerundetes ANS eingegangen ist */
+    readonly #rounded: RoundedArithmetic | null;
+    /** Durch Weitertippen kann ein fehlendes Rechenzeichen noch entbehrlich werden. */
+    readonly #isOpenEnded: boolean;
     #position = 0;
     #depth = 0;
     #overflow: Overflow | null = null;
+    readonly #notes = new Set<string>();
 
-    constructor(tokens: readonly Token[], { format, ans = null }: RadixOptions) {
-        this.#tokens = tokens;
+    constructor(source: string, { base, format, ans = null }: RadixOptions) {
+        this.#tokens = tokenize(source, base);
         this.#format = format;
         this.#ans = ans;
+        this.#rounded = ans?.error == null ? null : new RoundedArithmetic(ans.value, ans.error);
+        this.#isOpenEnded = canContinue(source, base);
     }
 
-    evaluate(): RadixResult {
+    /** Leere Eingaben ergeben `null`. */
+    evaluate(): RadixResult | null {
+        if (this.#tokens.length === 0) return null;
+        try {
+            return this.#evaluate();
+        } catch (error) {
+            const overflow = this.#overflow;
+            const isAffected = error instanceof CalculatorError && error.code === 'domain';
+            if (overflow === null || !isAffected) throw error;
+            // Der Fehler spricht dann über den abgeschnittenen Wert, der nirgends sonst steht.
+            const wrapped = writeDecimal(rational(wrap(overflow.exact, this.#format)));
+            const cause = `${describeOverflow(overflow, this.#format)} und zählt als ${wrapped}`;
+            throw new CalculatorError('domain', `${cause}. ${error.message}`);
+        }
+    }
+
+    #evaluate(): RadixResult {
         const { value, text } = this.#binary(1);
         const rest = this.#tokens[this.#position];
         if (rest?.type === 'symbol' && rest.symbol === ')') {
@@ -287,8 +180,26 @@ class Evaluator {
         if (rest?.type === 'symbol' && rest.symbol === ',') {
             throw syntaxError('Komma nur zwischen Argumenten; Dezimalstellen folgen einem Punkt');
         }
-        if (rest !== undefined) throw syntaxError('Operator fehlt');
-        return { value, text, overflow: this.#overflow };
+        if (rest !== undefined) throw this.#missingOperator();
+        const answer = isRounded(value)
+            ? this.#arithmetic().toAnswer(value)
+            : { value, error: null };
+        return { ...answer, text, overflow: this.#overflow, notes: [...this.#notes] };
+    }
+
+    /** Am Ende der Eingabe ist die Zahl ohne Rechenzeichen davor vielleicht noch nicht fertig. */
+    #missingOperator(): CalculatorError {
+        const token = this.#tokens[this.#position];
+        if (token?.type === 'unfinished' && token.canFollowOperand) return token.error;
+        const isLast = this.#position === this.#tokens.length - 1;
+        const code = isLast && this.#isOpenEnded ? 'incomplete' : 'syntax';
+        return new CalculatorError(code, 'Operator fehlt');
+    }
+
+    /** Gerundete Zahlen gibt es nur, wenn schon ANS gerundet ist. */
+    #arithmetic(): RoundedArithmetic {
+        if (this.#rounded === null) throw new Error('Gerundete Zahl ohne gerundetes ANS');
+        return this.#rounded;
     }
 
     #take(symbol: string): boolean {
@@ -316,10 +227,11 @@ class Evaluator {
         for (;;) {
             const token = this.#tokens[this.#position];
             if (token?.type !== 'operator') return left;
-            const { level, symbol } = OPERATORS[token.operator];
+            const { level } = OPERATORS[token.operator];
             if (level < minimum) return left;
             this.#position += 1;
             const right = this.#binary(level + 1);
+            const symbol = this.#symbolOf(token.operator, left.value, right.value);
             const text = `${this.#wrapText(left, level)} ${symbol} ${this.#wrapText(right, level + 1)}`;
             left = {
                 value: this.#apply(token.operator, left.value, right.value, text),
@@ -327,6 +239,18 @@ class Evaluator {
                 level,
             };
         }
+    }
+
+    /** Feste Breiten kennen keine Brüche. Geht eine Teilung nicht auf, heißt sie deshalb DIV. */
+    #symbolOf(operator: Operator, a: Quantity, b: Quantity): string {
+        const isCut =
+            operator === 'DIV' &&
+            this.#format.width !== null &&
+            !isRounded(a) &&
+            !isRounded(b) &&
+            b.n !== 0n &&
+            a.n % b.n !== 0n;
+        return OPERATORS[isCut ? 'IDIV' : operator].symbol;
     }
 
     #unary(): Part {
@@ -337,9 +261,15 @@ class Evaluator {
             if (literal !== null) return literal;
             const inner = this.#nested(() => this.#unary());
             if (token.operator === 'ADD') return inner;
-            const isDouble = inner.text.startsWith('−');
-            const text = `−${this.#wrapText(inner, isDouble ? ATOM_LEVEL : UNARY_LEVEL)}`;
-            return { value: this.#store(negate(inner.value), text), text, level: UNARY_LEVEL };
+            // Ohne Klammern hieße −(0x80) in 8 Bit −128, denn dort gehört das Minus zur Zahl.
+            const isPattern =
+                !isRounded(inner.value) && inner.value.n < 0n && inner.text.startsWith('0');
+            const isAmbiguous = isPattern || inner.text.startsWith('−');
+            const text = `−${isAmbiguous ? `(${inner.text})` : this.#wrapText(inner, UNARY_LEVEL)}`;
+            const value = isRounded(inner.value)
+                ? this.#arithmetic().negate(inner.value)
+                : this.#store(negate(inner.value), text);
+            return { value, text, level: UNARY_LEVEL };
         }
         if (this.#take('~')) {
             const inner = this.#nested(() => this.#unary());
@@ -354,53 +284,74 @@ class Evaluator {
     #negativeLiteral(): Part | null {
         const token = this.#tokens[this.#position];
         const next = this.#tokens[this.#position + 1];
-        if (token?.type !== 'number' || (next?.type === 'symbol' && next.symbol === '**')) {
-            return null;
-        }
+        const isRaised =
+            next?.type === 'superscript' || (next?.type === 'symbol' && next.symbol === '**');
+        if (token?.type !== 'number' || isRaised) return null;
         this.#position += 1;
-        this.#checkSize(token);
-        const text = `−${this.#write(token)}`;
-        return { value: this.#store(negate(token.value), text), text, level: UNARY_LEVEL };
+        const text = `−${this.#accept(token)}`;
+        const value = this.#store(negate(this.#magnitudeOf(token)), text);
+        return { value, text, level: UNARY_LEVEL };
+    }
+
+    /** Muster wie 0xFF stehen auch hinter einem Minus für −1; nur 0x80 ist dort der Betrag 128. */
+    #magnitudeOf({ value, radix }: Literal): Rational {
+        const { width, isSigned } = this.#format;
+        if (radix === 10 || width === null || !isSigned) return value;
+        const isPattern = value.n > rangeOf(width, true).max + 1n;
+        return isPattern ? rational(wrap(value.n, this.#format)) : value;
     }
 
     /** `**` bindet stärker als ein Minus davor und ist rechtsassoziativ. */
     #power(): Part {
-        const base = this.#operand();
+        const base = this.#raised();
         if (!this.#take('**')) return base;
         const exponent = this.#nested(() => this.#unary());
-        const text = `${this.#wrapText(base, ATOM_LEVEL)}**${this.#wrapText(exponent, POWER_LEVEL)}`;
+        const text = `${this.#wrapText(base, RAISED_LEVEL)}**${this.#wrapText(exponent, POWER_LEVEL)}`;
         const count = this.#integer(exponent.value, 'Potenzen');
-        const size = BigInt(Math.max(bitLength(base.value.n), bitLength(base.value.d)));
-        if (absolute(count) * size > MAX_EXACT_BITS) {
-            throw new CalculatorError('overflow', 'Ergebnis zu groß');
-        }
-        if (count < 0n && base.value.n === 0n) {
-            throw new CalculatorError('domain', 'Division durch null');
-        }
-        const [n, d] = count < 0n ? [base.value.d, base.value.n] : [base.value.n, base.value.d];
-        const exact = rational(n ** absolute(count), d ** absolute(count));
-        return { value: this.#store(exact, text), text, level: POWER_LEVEL };
+        return { value: this.#raise(base.value, count, text), text, level: POWER_LEVEL };
+    }
+
+    /** Ein hochgestellter Exponent gehört zu seinem Operanden: 2²**3 = (2²)**3. */
+    #raised(): Part {
+        const base = this.#operand();
+        const token = this.#tokens[this.#position];
+        if (token?.type !== 'superscript') return base;
+        this.#position += 1;
+        const text = `${this.#wrapText(base, ATOM_LEVEL)}${token.text}`;
+        return { value: this.#raise(base.value, token.value, text), text, level: RAISED_LEVEL };
+    }
+
+    #raise(base: Quantity, count: bigint, text: string): Quantity {
+        if (isRounded(base)) return this.#arithmetic().power(base, count);
+        const { n, d } = base;
+        // So viele Stellen kommen mindestens je Faktor hinzu; 0, 1 und −1 wachsen nie.
+        const growth = BigInt(Math.max(bitLength(n), bitLength(d)) - 1);
+        const size = absolute(count);
+        if (size * growth > MAX_EXACT_BITS) throw tooLarge();
+        if (count < 0n && n === 0n) throw divisionByZero();
+        if (count === 0n && n === 0n) this.#notes.add(NOTES.zeroPower);
+        const [top, bottom] = count < 0n ? [d ** size, n ** size] : [n ** size, d ** size];
+        if (bottom !== 1n) spendOnReduction(top, bottom);
+        return this.#store(rational(top, bottom), text);
     }
 
     #operand(): Part {
         const token = this.#tokens[this.#position];
         if (token === undefined) throw incomplete();
         this.#position += 1;
-        const atom = (value: Rational, text: string): Part => ({ value, text, level: ATOM_LEVEL });
+        const atom = (value: Quantity, text: string): Part => ({ value, text, level: ATOM_LEVEL });
         switch (token.type) {
-            case 'number':
-                return atom(this.#literal(token), this.#write(token));
+            case 'number': {
+                const text = this.#accept(token);
+                return atom(this.#literal(token, text), text);
+            }
             case 'function': {
-                const values = this.#nested(() => this.#arguments(token.name));
-                const text = `${token.name.toLowerCase()}(${values.map(({ text }) => text).join('; ')})`;
-                return atom(
-                    this.#call(
-                        token.name,
-                        values.map(({ value }) => value),
-                        text,
-                    ),
-                    text,
-                );
+                const parts = this.#nested(() => this.#arguments(token.name));
+                const values = parts.map(({ value }) => value);
+                const list = parts.map(({ text }) => text).join('; ');
+                const text = `${token.name.toLowerCase()}(${list})`;
+                if (token.name === 'SQRT') return this.#root(values[0] ?? ZERO, text);
+                return atom(this.#call(token.name, values, text), text);
             }
             case 'symbol':
                 if (token.symbol === '(') {
@@ -409,24 +360,31 @@ class Evaluator {
                     return inner;
                 }
                 if (token.symbol === 'ANS') {
-                    if (this.#ans === null) {
-                        throw new CalculatorError(
-                            'ans-unavailable',
-                            'ANS ist noch nicht verfügbar',
-                        );
-                    }
-                    return atom(this.#store(this.#ans, 'ANS'), 'ANS');
+                    return atom(this.#readAns(), 'ANS');
                 }
                 throw syntaxError('Operand fehlt');
             case 'operator':
+            case 'superscript':
                 throw syntaxError('Operand fehlt');
+            case 'unfinished':
+                throw token.canBeOperand ? token.error : syntaxError('Operand fehlt');
         }
+    }
+
+    #readAns(): Quantity {
+        if (this.#ans === null) {
+            throw new CalculatorError('ans-unavailable', 'ANS ist noch nicht verfügbar');
+        }
+        if (this.#ans.error === null) return this.#store(this.#ans.value, 'ANS');
+        const { width } = this.#format;
+        if (width !== null) throw roundedInWord(`ANS ≈ ${writeRounded(this.#ans)}`, width);
+        return this.#arithmetic().ans;
     }
 
     #close(): void {
         if (this.#take(')')) return;
         if (this.#position >= this.#tokens.length) throw incomplete();
-        throw syntaxError('Operator fehlt');
+        throw this.#missingOperator();
     }
 
     #arguments(name: FunctionName): Part[] {
@@ -442,51 +400,78 @@ class Evaluator {
         return values;
     }
 
-    #write({ value, radix }: Literal): string {
-        const prefix =
-            Object.values(INPUT_BASES).find((base) => base.radix === radix)?.prefix ?? '';
-        return `${prefix}${formatValue(value, radix)}`;
+    /** Prüft eine eingegebene Zahl und gibt sie so zurück, wie sie verstanden wurde. */
+    #accept({ value, radix, misleading }: Literal): string {
+        const digits = abbreviate(formatValue(value, radix));
+        const text = `${INPUT_BASES[baseNameOf(radix)].prefix}${digits}`;
+        const quoted = shorten(text);
+        if (misleading !== null) {
+            this.#notes.add(`${shorten(misleading)} gilt in HEX als ${quoted}`);
+        }
+        const { width } = this.#format;
+        if (width === null) return text;
+        const whole = this.#integer(value, `die Breite ${width} Bit`);
+        if (whole > rangeOf(width, false).max) {
+            throw new CalculatorError('overflow', `${quoted} passt nicht in ${width} Bit`);
+        }
+        return text;
     }
 
     /**
-     * Eingegebene Zahl. Hexadezimale, oktale und binäre Zahlen dürfen das ganze Wort füllen und
-     * gelten als Bitmuster; Dezimalzahlen außerhalb des Wertebereichs sind ein Überlauf.
+     * Wert einer eingegebenen Zahl. Hexadezimale, oktale und binäre Zahlen dürfen das ganze Wort
+     * füllen und gelten als Bitmuster; Dezimalzahlen außerhalb des Wertebereichs sind ein Überlauf.
      */
-    #literal(literal: Literal): Rational {
-        this.#checkSize(literal);
-        const { value, radix } = literal;
-        if (this.#format.width === null) return value;
-        if (radix !== 10) return rational(wrap(value.n, this.#format));
-        return this.#store(value, this.#write(literal));
+    #literal({ value, radix }: Literal, text: string): Rational {
+        const isPattern = radix !== 10 && this.#format.width !== null;
+        return isPattern ? rational(wrap(value.n, this.#format)) : this.#store(value, text);
     }
 
-    #checkSize(literal: Literal): void {
-        const { width } = this.#format;
-        if (width === null) return;
-        const whole = this.#integer(literal.value, `die Breite ${width} Bit`);
-        if (whole > rangeOf(width, false).max) {
-            const text = this.#write(literal);
-            throw new CalculatorError('overflow', `${text} passt nicht in ${width} Bit`);
-        }
-    }
-
-    #integer(value: Rational, purpose: string): bigint {
-        if (value.d !== 1n) {
-            throw new CalculatorError('domain', `Nur ganze Zahlen für ${purpose} erlaubt`);
-        }
+    #integer(value: Quantity, purpose: string): bigint {
+        if (isRounded(value)) throw notKnownWhole(purpose);
+        if (value.d !== 1n) throw notWhole(purpose);
         return value.n;
     }
 
-    /** Schneidet auf das Wort ab und merkt sich den ersten Überlauf. */
+    /**
+     * Schneidet auf das Wort ab und merkt sich den ersten Überlauf. Ohne feste Breite begrenzt nur
+     * der Rechenaufwand die Größe.
+     */
     #store(exact: Rational, operation: string): Rational {
-        if (this.#format.width === null) return exact;
+        if (this.#format.width === null) {
+            const length = Math.max(bitLength(exact.n), bitLength(exact.d));
+            if (length - 1 > MAX_EXACT_BITS) throw tooLarge();
+            return exact;
+        }
         const whole = this.#integer(exact, `die Breite ${this.#format.width} Bit`);
         const wrapped = wrap(whole, this.#format);
         if (wrapped !== whole) this.#overflow ??= { operation, exact: whole };
         return rational(wrapped);
     }
 
-    #apply(operator: Operator, a: Rational, b: Rational, text: string): Rational {
+    /** Rechnet mit mindestens einer gerundeten Zahl. */
+    #approximate(operator: Operator, a: Quantity, b: Quantity): Quantity {
+        const arithmetic = this.#arithmetic();
+        switch (operator) {
+            case 'ADD':
+                return arithmetic.add(a, b);
+            case 'SUB':
+                return arithmetic.add(a, isRounded(b) ? arithmetic.negate(b) : negate(b));
+            case 'MUL':
+                return arithmetic.multiply(a, b);
+            case 'DIV':
+                if (!isRounded(b) && b.n === 0n) throw divisionByZero();
+                return arithmetic.divide(a, b);
+            default: {
+                const isDivision = operator === 'IDIV' || operator === 'MOD';
+                const purpose = isDivision ? DIVISION : OPERATORS[operator].symbol;
+                throw notKnownWhole(purpose);
+            }
+        }
+    }
+
+    #apply(operator: Operator, a: Quantity, b: Quantity, text: string): Quantity {
+        if (isRounded(a) || isRounded(b)) return this.#approximate(operator, a, b);
+        if (operator === 'DIV' || a.d !== 1n || b.d !== 1n) spendOnReduction(a.n, a.d, b.n, b.d);
         switch (operator) {
             case 'ADD':
                 return this.#store(add(a, b), text);
@@ -497,11 +482,16 @@ class Evaluator {
             case 'DIV':
             case 'IDIV':
             case 'MOD': {
-                if (b.n === 0n) throw new CalculatorError('domain', 'Division durch null');
-                if (operator === 'DIV' && this.#format.width === null) return divide(a, b);
+                if (b.n === 0n) throw divisionByZero();
+                if (operator === 'DIV' && this.#format.width === null) {
+                    return this.#store(divide(a, b), text);
+                }
                 // Wie in C wird zur Null hin gerundet, der Rest hat das Vorzeichen des Dividenden.
-                const [x, y] = [this.#integer(a, 'DIV und MOD'), this.#integer(b, 'DIV und MOD')];
-                return this.#store(rational(operator === 'MOD' ? x % y : x / y), text);
+                const [x, y] = [this.#integer(a, DIVISION), this.#integer(b, DIVISION)];
+                if (operator !== 'MOD') return this.#store(rational(x / y), text);
+                const rest = x % y;
+                if (rest !== 0n && rest < 0n !== y < 0n) this.#notes.add(NOTES.remainder);
+                return this.#store(rational(rest), text);
             }
             default:
                 return this.#bitwise(operator, a, b, text);
@@ -531,23 +521,27 @@ class Evaluator {
             case 'XNOR':
                 return fit(~(a ^ b));
             case 'SHL':
-                return this.#store(rational(a << this.#shift(b)), text);
+                return this.#store(rational(this.#shiftLeft(a, b)), text);
             case 'SHR':
-                return fit(a >> this.#shift(b));
+                return fit(a >> this.#shiftCount(b));
             case 'LSR': {
                 const { width } = this.#format;
                 if (width === null) {
                     throw new CalculatorError('domain', '>>> braucht eine feste Wortbreite');
                 }
-                return fit(toPattern(a, width) >> this.#shift(b));
+                return fit(toPattern(a, width) >> this.#shiftCount(b));
             }
         }
     }
 
-    #shift(count: bigint): bigint {
+    #shiftCount(count: bigint): bigint {
         if (count < 0n) throw new CalculatorError('domain', 'Schiebeweite darf nicht negativ sein');
-        if (count > MAX_EXACT_BITS) throw new CalculatorError('overflow', 'Ergebnis zu groß');
         return count;
+    }
+
+    #shiftLeft(value: bigint, count: bigint): bigint {
+        if (this.#shiftCount(count) > MAX_EXACT_BITS && value !== 0n) throw tooLarge();
+        return value === 0n ? 0n : value << count;
     }
 
     #width(name: string): number {
@@ -558,7 +552,29 @@ class Evaluator {
         return width;
     }
 
-    #call(function_: FunctionName, values: readonly Rational[], text: string): Rational {
+    /** Exakte Wurzel. Ist sie irrational, steht bei ganzen Zahlen sichtbar abgerundet ⌊sqrt(2)⌋. */
+    #root(value: Quantity, text: string): Part {
+        if (isRounded(value)) {
+            throw new CalculatorError('domain', 'Wurzel nur aus genauen Zahlen; ANS ist gerundet');
+        }
+        if (value.n < 0n) throw new CalculatorError('domain', 'Wurzel aus einer negativen Zahl');
+        const exact = squareRoot(value);
+        if (exact !== null) return { value: exact, text, level: ATOM_LEVEL };
+        if (value.d !== 1n) {
+            throw new CalculatorError(
+                'domain',
+                'Wurzel ist irrational; abgerundet wird nur bei ganzen Zahlen',
+            );
+        }
+        this.#notes.add(NOTES.root);
+        return { value: rational(integerRoot(value.n)), text: `⌊${text}⌋`, level: ATOM_LEVEL };
+    }
+
+    #call(
+        function_: Exclude<FunctionName, 'SQRT'>,
+        values: readonly Quantity[],
+        text: string,
+    ): Rational {
         const name = function_.toLowerCase();
         const [x = 0n, y = 0n] = values.map((value) => this.#integer(value, name));
         const fit = (value: bigint | number): Rational =>
@@ -574,9 +590,11 @@ class Evaluator {
             case 'CTZ':
                 return fit(trailingZeros(pattern(), this.#width(name)));
             case 'GCD':
-                return fit(greatestCommonDivisor(x, y));
+                spendOnReduction(x, y);
+                return this.#store(rational(greatestCommonDivisor(x, y)), text);
             case 'LCM':
                 if (x === 0n || y === 0n) return fit(0);
+                spendOnReduction(x, y);
                 return this.#store(rational(absolute(leastCommonMultiple(x, y))), text);
             case 'GRAY':
                 return fit(toGray(this.#natural(x, name)));
@@ -594,9 +612,6 @@ class Evaluator {
                 return fit(rotateLeft(pattern(), this.#width(name), y));
             case 'ROR':
                 return fit(rotateLeft(pattern(), this.#width(name), -y));
-            case 'SQRT':
-                if (x < 0n) throw new CalculatorError('domain', 'Wurzel aus einer negativen Zahl');
-                return fit(integerRoot(x));
         }
     }
 
@@ -615,7 +630,11 @@ class Evaluator {
 }
 
 /** Wertet einen Ausdruck aus. Leere Eingaben ergeben `null`. */
-export function evaluateRadix(source: string, options: RadixOptions): RadixResult | null {
-    const tokens = tokenize(source, options.base);
-    return tokens.length === 0 ? null : new Evaluator(tokens, options).evaluate();
-}
+export const evaluateRadix = (source: string, options: RadixOptions): RadixResult | null =>
+    withBudget(
+        MAX_STEPS,
+        () => new Evaluator(source, options).evaluate(),
+        () => {
+            throw new CalculatorError('overflow', 'Ausdruck zu aufwendig');
+        },
+    );

@@ -7,6 +7,11 @@ const EULER_GAMMA = 0.577_215_664_901_532_9;
 const TWO_OVER_ROOT_PI = 2 / Math.sqrt(Math.PI);
 const MAX_ITERATIONS = 2000;
 const TINY = 1e-300;
+/**
+ * Weiter außen unterscheidet sich Si von seinem Grenzwert um weniger als die letzte Stelle. Der
+ * Kettenbruch liefe über, bräche nie ab und wäre dann falsch.
+ */
+const FAR = 1e20;
 
 /** Summiert, bis ein Glied nichts mehr beiträgt. `next` liefert das Glied mit der Nummer n ≥ 1. */
 function sumSeries(first: number, next: (n: number) => number): number {
@@ -61,8 +66,11 @@ export function erf(x: number): number {
 
 /** Imaginäre Fehlerfunktion 2/√π · ∫₀ˣ e^(t²) dt */
 export function erfi(x: number): number {
-    let power = x;
-    return TWO_OVER_ROOT_PI * sumSeries(x, (n) => (power *= (x * x) / n) / (2 * n + 1));
+    // Die Potenzen in der Reihe werden größer als ihr Ergebnis und dürfen nicht vor ihm überlaufen.
+    const scale = Math.abs(x) > 20 ? 2 ** 10 : 1;
+    let power = x / scale;
+    const series = sumSeries(power, (n) => (power *= (x * x) / n) / (2 * n + 1));
+    return TWO_OVER_ROOT_PI * series * scale;
 }
 
 /** Integralkosinus und Integralsinus für x > 2 aus dem gemeinsamen Kettenbruch von E₁(ix) */
@@ -75,7 +83,7 @@ function trigonometricIntegrals(x: number): Complex {
 /** Integralsinus ∫₀ˣ sin(t)/t dt */
 export function Si(x: number): number {
     const size = Math.abs(x);
-    if (size === Infinity) return (Math.sign(x) * Math.PI) / 2;
+    if (size > FAR) return (Math.sign(x) * Math.PI) / 2;
     if (size > 2) return Math.sign(x) * trigonometricIntegrals(size)[1];
     let power = x;
     return sumSeries(x, (n) => {
@@ -88,6 +96,8 @@ export function Si(x: number): number {
 export function Ci(x: number): number {
     if (!(x > 0)) return NaN;
     if (x === Infinity) return 0;
+    // Das nächste Glied, cos(x)/x², ist im Vergleich nicht mehr zu sehen.
+    if (x > FAR) return Math.sin(x) / x;
     if (x > 2) return trigonometricIntegrals(x)[0];
     let power = 1;
     return sumSeries(EULER_GAMMA + Math.log(x), (n) => {
@@ -112,17 +122,36 @@ export function Ei(x: number): number {
             term *= n / x;
             total += term;
         }
-        return (Math.exp(x) / x) * total;
+        // eˣ läuft schon über, wenn eˣ/x noch eine gewöhnliche Zahl ist.
+        const shift = x > 700 ? 16 : 0;
+        return (Math.exp(x - shift) / x) * total * Math.exp(shift);
     }
     let power = 1;
     return sumSeries(EULER_GAMMA + Math.log(Math.abs(x)), (n) => (power *= x / n) / n);
 }
 
+/**
+ * x² mod 4 für 1 < x < 2⁵³. Mehr geht in cos(πx²/2) nicht ein, und x² selbst hätte für große x schon
+ * die Stellen verloren, auf die es ankommt.
+ */
+function squareModFour(x: number): number {
+    // Zerlegung nach Dekker: x = high + low mit so kurzen Mantissen, dass alle Produkte genau sind
+    const shifted = x * (2 ** 27 + 1);
+    const high = shifted - (shifted - x);
+    const low = x - high;
+    const square = x * x;
+    const lost = high * high - square + 2 * high * low + low * low;
+    return (square % 4) + lost;
+}
+
+/** Ab hier weichen C und S um weniger als eine Einheit der letzten Stelle von ½ ab. */
+const FRESNEL_LIMIT = 2 ** 53;
+
 /** Fresnel-Integrale C(x) und S(x) von cos(πt²/2) und sin(πt²/2) */
 function fresnel(x: number): Complex {
     const size = Math.abs(x);
     const sign = Math.sign(x);
-    if (size === Infinity) return [sign / 2, sign / 2];
+    if (size >= FRESNEL_LIMIT) return [sign / 2, sign / 2];
     const angle = (Math.PI / 2) * size * size;
     if (size < 1.6) {
         let [cosine, sine] = [size, 0];
@@ -140,7 +169,8 @@ function fresnel(x: number): Complex {
     }
     const fraction = continuedFraction([1, -2 * angle], 4, (n) => -(2 * n - 1) * (2 * n));
     const scaled = times([size, -size], fraction);
-    const [re, im] = times([Math.cos(angle), Math.sin(angle)], scaled);
+    const phase = (Math.PI / 2) * squareModFour(size);
+    const [re, im] = times([Math.cos(phase), Math.sin(phase)], scaled);
     const [cosine, sine] = times([0.5, 0.5], [1 - re, -im]);
     return [sign * cosine, sign * sine];
 }

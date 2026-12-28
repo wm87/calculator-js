@@ -5,6 +5,48 @@ import tseslint from 'typescript-eslint';
 
 const HTML_STRING_SINKS = ['innerHTML', 'outerHTML', 'insertAdjacentHTML'];
 
+const LOOKBEHIND = String.raw`/\(\?<[=!]/`;
+const NO_LOOKBEHIND = [
+    `Literal[regex.pattern=${LOOKBEHIND}]`,
+    `TemplateElement[value.raw=${LOOKBEHIND}]`,
+    `Literal[value=${LOOKBEHIND}]`,
+].map((selector) => ({
+    selector,
+    message: 'Safari kennt den Blick zurück (?<…) erst ab 16.4 und verwirft sonst die ganze Datei.',
+}));
+
+const CORE_MESSAGE = 'Der Kern benutzt nur sich selbst: keine Ansichten, keine Pakete.';
+
+/**
+ * Erlaubt im Kern nur Importe, die in `src/core` bleiben: je Ordnerebene einen Schritt hinauf und
+ * danach nur noch hinab. Umwege wie `./../ui` oder `../curve/../../ui` passen nicht dazu.
+ */
+const coreBoundary = (depth) => {
+    const start = depth === 0 ? '\\./' : `(\\./|(\\.\\./){1,${depth}})`;
+    return {
+        files: [`src/core/${'*/'.repeat(depth)}*.ts`],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            regex: `^(?!${start}([a-z0-9-]+/)*[a-z0-9-]+\\.ts$)`,
+                            message: CORE_MESSAGE,
+                        },
+                    ],
+                },
+            ],
+            // Die Regel darüber sieht nur Importe am Anfang der Datei.
+            'no-restricted-syntax': [
+                'error',
+                ...NO_LOOKBEHIND,
+                { selector: 'ImportExpression, TSImportType', message: CORE_MESSAGE },
+            ],
+        },
+    };
+};
+
 export default defineConfig(
     globalIgnores(['dist/', 'coverage/', 'playwright-report/', 'test-results/']),
     js.configs.recommended,
@@ -37,29 +79,9 @@ export default defineConfig(
                     message: 'Elemente über h() aus src/ui/dom.ts erzeugen.',
                 })),
             ],
+            'no-restricted-syntax': ['error', ...NO_LOOKBEHIND],
         },
     },
-    {
-        files: ['src/core/**/*.ts'],
-        rules: {
-            'no-restricted-globals': ['error', 'document', 'window', 'localStorage'],
-            'no-restricted-imports': [
-                'error',
-                {
-                    patterns: [
-                        {
-                            group: [
-                                '**/ui/**',
-                                '**/views/**',
-                                '**/plot/**',
-                                '**/src/calculus/**',
-                                '**/fractal/**',
-                                '**/*-view.ts',
-                            ],
-                        },
-                    ],
-                },
-            ],
-        },
-    },
+    // Globale Namen des Browsers fehlen dem Kern schon beim Übersetzen: src/core/tsconfig.json.
+    ...[0, 1, 2].map(coreBoundary),
 );

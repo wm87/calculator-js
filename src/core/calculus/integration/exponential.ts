@@ -1,7 +1,9 @@
 import { degreeOf, dividePolynomials, factorPolynomial } from '../../exact/rational-polynomial.ts';
 import { differentiate } from '../differentiate.ts';
+import { provenSign } from '../identity.ts';
 import {
     coefficientsOf,
+    flatten,
     fromCoefficients,
     fromPolynomial,
     linearCoefficients,
@@ -9,7 +11,6 @@ import {
 } from '../polynomials.ts';
 import {
     call,
-    constantValue,
     exp,
     factorsOf,
     fraction,
@@ -35,12 +36,17 @@ import {
 } from '../term.ts';
 import { decompose } from './rational.ts';
 import {
-    equation,
     operator,
     reduced,
     solved,
+    solveSummand,
+    spendOnStage,
     writeIntegral,
+    writeIntegrals,
+    writePartly,
+    visibleCoefficients,
     writeTerm,
+    type Integral,
     type Step,
     type Strategy,
 } from './common.ts';
@@ -114,8 +120,8 @@ export const byRepeatedParts: Strategy = (integrand, { x }) => {
         isHyperbolic
             ? { sine: quotient(cosine, w), cosine: quotient(sine, w) }
             : {
-                  sine: product(norm, sum(product(a, sine), product(w, cosine))),
-                  cosine: product(norm, subtract(product(a, cosine), product(w, sine))),
+                  sine: flatten(product(norm, sum(product(a, sine), product(w, cosine)))),
+                  cosine: flatten(product(norm, subtract(product(a, cosine), product(w, sine)))),
               };
 
     const startsWithSine = wave?.name === 'sin' || wave?.name === 'sinh';
@@ -132,24 +138,21 @@ export const byRepeatedParts: Strategy = (integrand, { x }) => {
         const next = integrateWave(current);
         const primitive = write(next);
         const derivative = differentiate(outer);
+        // Zahlen wie 900·899·898·… werden mit jeder Stufe länger.
+        [outer, current.sine, current.cosine, next.sine, next.cosine].forEach(spendOnStage);
         terms.push(product(sign, outer, primitive));
-        const source = product(outer, inner);
+        const [source, known] = [product(outer, inner), product(outer, primitive)];
+        const remaining = product(derivative, primitive);
         steps.push(
             isZero(derivative)
-                ? {
-                      rule: 'Grundintegral',
-                      formula: equation(
-                          writeIntegral(source, x),
-                          writeTerm(product(outer, primitive)),
-                      ),
-                  }
+                ? reduced('Grundintegral', source, x, () => writeTerm(known))
                 : reduced(
-                      `Partielle Integration mit u = Polynom vom Grad ${(coefficientsOf(outer)?.length ?? 1) - 1}`,
+                      `Partielle Integration mit u = Polynom vom Grad ${polynomial.length - terms.length}`,
                       source,
                       x,
-                      writeTerm(product(outer, primitive)),
+                      () => writeTerm(known),
                       operator(' − '),
-                      writeIntegral(product(derivative, primitive), x),
+                      () => writeIntegral(remaining, x),
                   ),
         );
         outer = derivative;
@@ -161,7 +164,7 @@ export const byRepeatedParts: Strategy = (integrand, { x }) => {
 
 /** ∫ e^(ax² + bx + c) dx über die Fehlerfunktion */
 function integrateGaussian([c, b, a]: readonly [Term, Term, Term], x: Term): Term {
-    const isDecaying = constantValue(a) < 0;
+    const isDecaying = provenSign(a) === -1;
     const root = squareRoot(isDecaying ? negate(a) : a);
     const shift = quotient(b, product(TWO, root));
     const argument = sum(product(root, x), isDecaying ? negate(shift) : shift);
@@ -182,62 +185,47 @@ function integrateGaussian([c, b, a]: readonly [Term, Term, Term], x: Term): Ter
 export const byLiouville: Strategy = (integrand, { x, report }) => {
     const parts = split(integrand);
     if (parts?.wave !== null) return null;
-    const exponent = coefficientsOf(parts.exponent);
-    const polynomial = coefficientsOf(parts.rest);
+    const exponent = visibleCoefficients(parts.exponent);
+    const polynomial = visibleCoefficients(parts.rest);
     if (exponent === null || exponent.length < 3 || polynomial === null) return null;
-    const slope = coefficientsOf(differentiate(parts.exponent)) ?? [];
+    const slope = exponent.slice(1).map((value, index) => product(integer(index + 1), value));
     const lead = slope.at(-1) ?? ONE;
 
-    let remainder = parts.rest;
+    let remainder = polynomial;
     const solution: Term[] = [];
-    for (;;) {
-        const coefficients = coefficientsOf(remainder) ?? [];
-        const degree = coefficients.length - slope.length;
-        if (degree < 0) break;
+    while (remainder.length >= slope.length) {
         const term = product(
-            coefficients.at(-1) ?? ZERO,
+            remainder.at(-1) ?? ZERO,
             reciprocal(lead),
-            power(x, integer(degree)),
+            power(x, integer(remainder.length - slope.length)),
         );
         solution.push(term);
-        remainder = fromCoefficients(
-            coefficientsOf(
-                subtract(
-                    remainder,
-                    sum(differentiate(term), product(term, fromCoefficients(slope, x))),
-                ),
-            ) ?? [],
-            x,
-        );
+        const effect = sum(differentiate(term), product(term, fromCoefficients(slope, x)));
+        const next = visibleCoefficients(subtract(fromCoefficients(remainder, x), effect));
+        if (next === null) return null;
+        // Das höchste Glied hebt sich nach Konstruktion auf.
+        remainder = next.slice(0, remainder.length - 1);
     }
     const envelope = exp(parts.exponent);
     const elementary = product(sum(...solution), envelope);
-    if (isZero(remainder)) return solved('Ansatz S(x)·e^Q(x)', integrand, x, elementary);
+    const [constant] = remainder;
+    if (constant === undefined) {
+        return solved('Ansatz S(x)·e^Q(x)', integrand, x, elementary);
+    }
     const [c = ZERO, b = ZERO, a = ZERO] = exponent;
-    if (exponent.length !== 3 || !remainder.isConstant) {
-        report('liouville');
+    if (exponent.length > 3 || remainder.length > 1) {
+        // Bewiesen ist die Aussage nur, wenn wirklich ein Rest bleibt.
+        if (remainder.some((value) => Math.abs(provenSign(value) ?? 0) === 1)) report('liouville');
         return null;
     }
-    const special = product(remainder, integrateGaussian([c, b, a], x));
-    const steps: Step[] = isZero(elementary)
-        ? []
-        : [
-              reduced(
-                  'Ansatz S(x)·e^Q(x)',
-                  integrand,
-                  x,
-                  writeTerm(elementary),
-                  operator(' + '),
-                  writeIntegral(product(remainder, envelope), x),
-              ),
-          ];
-    return {
-        term: sum(elementary, special),
-        steps: [
-            ...steps,
-            ...solved('Fehlerfunktion', product(remainder, envelope), x, special).steps,
-        ],
-    };
+    const special = product(constant, integrateGaussian([c, b, a], x));
+    if (isZero(elementary)) return solved('Fehlerfunktion', integrand, x, special);
+    const remaining = product(constant, envelope);
+    const rest = solveSummand(remaining, (source, isNegated) =>
+        solved('Fehlerfunktion', source, x, isNegated ? negate(special) : special),
+    );
+    const step = reduced('Ansatz S(x)·e^Q(x)', integrand, x, writePartly(elementary, remaining, x));
+    return { term: sum(elementary, special), steps: [step, ...(rest?.steps ?? [])] };
 };
 
 /** e^(ax + b), sin(ax + b) oder cos(ax + b), geteilt durch (x − r)ʲ */
@@ -292,13 +280,12 @@ export const byIntegralFunctions: Strategy = (integrand, context) => {
 
     const outer = kind === 'exp' ? exp(argument) : call(kind, argument);
     const { quotient: whole, rest } = dividePolynomials(numerator, denominator);
-    const terms: Term[] = [];
-    const steps: Step[] = [];
+    const summands: Term[] = [];
+    const results: (Integral | null)[] = [];
     if (whole.length > 0) {
-        const result = integrate(product(fromPolynomial(whole, x), outer));
-        if (result === null) return null;
-        terms.push(result.term);
-        steps.push(...result.steps);
+        const source = product(fromPolynomial(whole, x), outer);
+        summands.push(source);
+        results.push(solveSummand(source, integrate));
     }
     for (const { numerator: n, factor, exponent } of decompose(
         { numerator: rest, denominator },
@@ -317,19 +304,35 @@ export const byIntegralFunctions: Strategy = (integrand, context) => {
             outer,
             power(subtract(x, root), integer(-exponent)),
         );
-        terms.push(result);
-        steps.push(...solved('Integralfunktion', source, x, result).steps);
+        summands.push(source);
+        results.push(
+            solveSummand(source, (summand, isNegated) =>
+                solved('Integralfunktion', summand, x, isNegated ? negate(result) : result),
+            ),
+        );
     }
-    return { term: sum(...terms), steps };
+    const known = results.filter((result) => result !== null);
+    const [first] = known;
+    if (first === undefined || known.length < results.length) return null;
+    // Ein einzelner Partialbruch ist der Integrand selbst.
+    if (known.length === 1) return solved('Integralfunktion', integrand, x, first.term);
+    const rule = whole.length > 0 ? 'Polynomdivision' : 'Partialbruchzerlegung';
+    return {
+        term: sum(...known.map(({ term }) => term)),
+        steps: [
+            reduced(rule, integrand, x, writeIntegrals(summands, x)),
+            ...known.flatMap(({ steps }) => steps),
+        ],
+    };
 };
 
 /** sin(ax² + bx + c) und cos(ax² + bx + c) über die Fresnel-Integrale */
 export const byFresnel: Strategy = (integrand, { x }) => {
     if (!isFunction(integrand, 'sin', 'cos')) return null;
-    const coefficients = coefficientsOf(integrand.argument);
+    const coefficients = visibleCoefficients(integrand.argument);
     if (coefficients?.length !== 3) return null;
     const [c = ZERO, b = ZERO, a = ONE] = coefficients;
-    if (constantValue(a) < 0) return null;
+    if (provenSign(a) !== 1) return null;
     const shifted = sum(x, quotient(b, product(TWO, a)));
     const phase = subtract(c, quotient(power(b, TWO), product(integer(4), a)));
     const scale = squareRoot(product(TWO, a, reciprocal(PI)));

@@ -1,4 +1,4 @@
-import { isInside, OPEN } from './codes.ts';
+import { isEscaped, isInside, OPEN } from './codes.ts';
 import type { Size } from './region.ts';
 
 export interface ImageStatistics {
@@ -14,7 +14,18 @@ export interface ImageStatistics {
     readonly dimension: number | null;
 }
 
+/** Die Werte eines fertigen Bildes ändern sich nicht mehr, gebraucht werden sie bei jedem Aufbau. */
+const measured = new WeakMap<Float64Array, ImageStatistics>();
+
 export function measureImage(values: Float64Array, size: Size, degree: number): ImageStatistics {
+    const known = measured.get(values);
+    if (known !== undefined) return known;
+    const statistics = measureAnew(values, size, degree);
+    measured.set(values, statistics);
+    return statistics;
+}
+
+function measureAnew(values: Float64Array, size: Size, degree: number): ImageStatistics {
     let [inside, open] = [0, 0];
     let [minimum, maximum] = [Infinity, -Infinity];
     const periods = new Map<number, number>();
@@ -41,6 +52,36 @@ export function measureImage(values: Float64Array, size: Size, degree: number): 
     };
 }
 
+/** Geschätzte Fläche der Menge im Bild */
+export interface AreaEstimate {
+    readonly value: number;
+    /** So viele Ziffern sind gerechtfertigt. */
+    readonly digits: number;
+    /** Zu viel ist unentschieden: Der Wert zählt all diese Punkte mit und ist eine Obergrenze. */
+    readonly isUpperBound: boolean;
+}
+
+/** Mehr Ziffern gibt das Raster der Bildpunkte nicht her. */
+const MOST_DIGITS = 3;
+
+/**
+ * Unentschiedene Punkte können zur Menge gehören oder nicht. Genannt werden nur die Ziffern, auf
+ * die es dabei nicht ankommt; sonst hinge die Fläche an der Iterationsgrenze.
+ */
+export function estimateArea(
+    { inside, open }: Pick<ImageStatistics, 'inside' | 'open'>,
+    picture: number,
+): AreaEstimate {
+    const [least, most] = [inside * picture, (inside + open) * picture];
+    for (let digits = MOST_DIGITS; digits >= 2; digits -= 1) {
+        const value = Number(most.toPrecision(digits));
+        if (Number(least.toPrecision(digits)) === value)
+            return { value, digits, isUpperBound: false };
+    }
+    const step = 10 ** (Math.floor(Math.log10(most)) - 1);
+    return { value: Math.ceil(most / step) * step, digits: 2, isUpperBound: true };
+}
+
 /** Bildpunkte, durch die der Rand läuft: Wechsel zwischen innen und außen oder Abstand unter ½ */
 export function boundaryOf(
     values: Float64Array,
@@ -48,16 +89,16 @@ export function boundaryOf(
     degree: number,
 ): Uint8Array {
     const boundary = new Uint8Array(values.length);
-    const steepest = 2 / Math.log(degree);
+    const steepest = (2 / Math.log(degree)) ** 2;
     for (let y = 0; y + 1 < height; y += 1) {
         for (let x = 0; x + 1 < width; x += 1) {
             const index = y * width + x;
             const value = values[index] ?? 0;
             const right = values[index + 1] ?? 0;
             const below = values[index + width] ?? 0;
-            const isOut = value >= 0;
-            const isEdge = isOut !== right >= 0 || isOut !== below >= 0;
-            const isClose = isOut && Math.hypot(right - value, below - value) > steepest;
+            const isOut = isEscaped(value);
+            const isEdge = isOut !== isEscaped(right) || isOut !== isEscaped(below);
+            const isClose = isOut && (right - value) ** 2 + (below - value) ** 2 > steepest;
             if (isEdge || isClose) boundary[index] = 1;
         }
     }
@@ -68,27 +109,21 @@ const MIN_BOUNDARY = 200;
 const SMALLEST_BOX = 2;
 /** Größere Kästchen als ein Achtel des Bildes gibt es zu wenige für eine Aussage. */
 const BOXES_PER_SIDE = 8;
+/** So viele Lagen des Gitters je Richtung werden verglichen. */
+const OFFSETS = 4;
 
 /**
  * Boxdimension: Halbiert man die Kantenlänge der Kästchen, die den Rand überdecken, so wächst
  * ihre Zahl um den Faktor 2^D. D ist die Steigung der Ausgleichsgeraden im doppelt
  * logarithmischen Bild.
  */
-export function boxDimension(boundary: Uint8Array, { width, height }: Size): number | null {
-    const points: (readonly [number, number])[] = [];
-    const largest = Math.min(width, height) / BOXES_PER_SIDE;
-    if (boundary.reduce((sum, value) => sum + value, 0) < MIN_BOUNDARY) return null;
-    for (let side = SMALLEST_BOX; side <= largest; side *= 2) {
-        const columns = Math.ceil(width / side);
-        const boxes = new Uint8Array(columns * Math.ceil(height / side));
-        boundary.forEach((isBoundary, index) => {
-            if (isBoundary === 0) return;
-            const [column, row] = [index % width, Math.floor(index / width)];
-            boxes[Math.floor(row / side) * columns + Math.floor(column / side)] = 1;
-        });
-        const count = boxes.reduce((sum, value) => sum + value, 0);
-        points.push([Math.log(1 / side), Math.log(count)]);
-    }
+export function boxDimension(boundary: Uint8Array, size: Size): number | null {
+    let marked = 0;
+    for (const isMarked of boundary) marked += isMarked;
+    if (marked < MIN_BOUNDARY) return null;
+    const points = countBoxes(boundary, size).map(
+        ({ side, count }) => [-Math.log(side), Math.log(count)] as const,
+    );
     if (points.length < 3) return null;
     const mean = (values: readonly number[]): number =>
         values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -98,58 +133,57 @@ export function boxDimension(boundary: Uint8Array, { width, height }: Size): num
     return covariance / variance;
 }
 
-const CELLS = { columns: 9, rows: 6 } as const;
-/** Füllt die Menge mehr von einem Feld, ist dort kein ganzes Minibrot zu sehen. */
-const MAX_FILLING = 0.3;
-
-export interface Candidate {
-    readonly x: number;
-    readonly y: number;
+/**
+ * Kleinste Zahl von Kästchen, die den Rand überdecken, für jede Kantenlänge. Mit nur einer Lage des
+ * Gitters zählte eine zwei Bildpunkte dicke Linie bei kleinen Kästchen oft doppelt.
+ */
+function countBoxes(
+    boundary: Uint8Array,
+    { width, height }: Size,
+): { readonly side: number; readonly count: number }[] {
+    const largest = Math.min(width, height) / BOXES_PER_SIDE;
+    if (largest < SMALLEST_BOX) return [];
+    // Verschobene Gitter beginnen links und oberhalb des Bildes.
+    const margin = 2 ** Math.floor(Math.log2(largest));
+    const [columns, rows] = [width + margin, height + margin];
+    // Enthält das Kästchen mit der linken oberen Ecke an dieser Stelle einen Randpunkt?
+    const isFilled = new Uint8Array(columns * rows);
+    for (let y = 0; y < height; y += 1) {
+        const row = boundary.subarray(y * width, (y + 1) * width);
+        isFilled.set(row, (y + margin) * columns + margin);
+    }
+    const counts: { side: number; count: number }[] = [];
+    for (let side = SMALLEST_BOX; side <= largest; side *= 2) {
+        // Vier Kästchen der halben Größe ergeben eines der neuen.
+        mergeWith(isFilled, side / 2, columns);
+        mergeWith(isFilled, (side / 2) * columns, columns);
+        let count = Infinity;
+        const step = Math.max(1, side / OFFSETS);
+        for (let top = margin; top > margin - side; top -= step) {
+            for (let left = margin; left > margin - side; left -= step) {
+                let filled = 0;
+                for (let y = top; y < rows; y += side) {
+                    const end = (y + 1) * columns;
+                    for (let at = y * columns + left; at < end; at += side) {
+                        filled += isFilled[at] ?? 0;
+                    }
+                }
+                count = Math.min(count, filled);
+            }
+        }
+        counts.push({ side, count });
+    }
+    return counts;
 }
 
-/**
- * Bildstellen, an denen vermutlich ein Minibrot liegt: kleine Flächen der Menge oder, wenn sie noch
- * zu klein sind, die Punkte mit der längsten Fluchtzeit. Die aussichtsreichsten zuerst.
- */
-export function minibrotCandidates(
-    values: Float64Array,
-    { width, height }: Size,
-): { readonly points: readonly Candidate[]; readonly radius: number } {
-    const [cellWidth, cellHeight] = [width / CELLS.columns, height / CELLS.rows];
-    const cells = Array.from({ length: CELLS.columns * CELLS.rows }, () => ({
-        inside: 0,
-        total: 0,
-        insideX: 0,
-        insideY: 0,
-        deepest: -1,
-        x: 0,
-        y: 0,
-    }));
-    values.forEach((value, index) => {
-        const [x, y] = [index % width, Math.floor(index / width)];
-        const column = Math.min(CELLS.columns - 1, Math.floor(x / cellWidth));
-        const row = Math.min(CELLS.rows - 1, Math.floor(y / cellHeight));
-        const cell = cells[row * CELLS.columns + column];
-        if (cell === undefined) return;
-        cell.total += 1;
-        if (value < 0) {
-            cell.inside += 1;
-            cell.insideX += x;
-            cell.insideY += y;
-        } else if (value > cell.deepest) {
-            cell.deepest = value;
-            cell.x = x;
-            cell.y = y;
+/** Vereinigt jedes Feld mit dem im Abstand `distance`. Ganz rechts im Bild gibt es keines mehr. */
+function mergeWith(isFilled: Uint8Array, distance: number, columns: number): void {
+    const reach = distance < columns ? columns - distance : columns;
+    const end = isFilled.length - distance;
+    for (let start = 0; start < end; start += columns) {
+        const stop = Math.min(end, start + reach);
+        for (let at = start; at < stop; at += 1) {
+            if (isFilled[at + distance] === 1) isFilled[at] = 1;
         }
-    });
-    const points = cells
-        .filter(({ inside, total }) => inside <= MAX_FILLING * total)
-        .map(({ inside, insideX, insideY, deepest, x, y }) =>
-            inside > 0
-                ? { score: Infinity, x: insideX / inside, y: insideY / inside }
-                : { score: deepest, x, y },
-        )
-        .toSorted((a, b) => (a.score === b.score ? 0 : b.score - a.score))
-        .map(({ x, y }) => ({ x: x + 0.5, y: y + 0.5 }));
-    return { points, radius: 0.6 * Math.max(cellWidth, cellHeight) };
+    }
 }
