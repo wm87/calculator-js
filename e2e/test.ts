@@ -1,8 +1,33 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
+
+/**
+ * Andere Betriebssysteme haben breitere Schriften. E2E_FONTS ahmt sie nach, etwa die von Linux mit
+ * E2E_FONTS="Verdana; Lucida Console; Times New Roman": für Text, Ziffern und Tasten, Formeln.
+ */
+const [sans = '', mono = '', math = ''] = (process.env['E2E_FONTS'] ?? '')
+    .split(';')
+    .map((name) => name.trim());
+
+/** Für jede Seite, die ein Test nicht als `page` bekommt, sondern über `browser` selbst öffnet */
+export async function useFonts(target: BrowserContext | Page): Promise<void> {
+    const fonts = { '--font-sans': sans, '--font-mono': mono, '--font-math': math };
+    await target.addInitScript((names) => {
+        const apply = (): void => {
+            for (const [token, name] of Object.entries(names)) {
+                if (name !== '') document.documentElement.style.setProperty(token, `"${name}"`);
+            }
+        };
+        document.addEventListener('readystatechange', apply, { once: true });
+    }, fonts);
+}
 
 /** Jeder Test schlägt fehl, wenn die Seite Fehler oder CSP-Verstöße meldet. */
 export const test = base.extend<{ page: Page }>({
+    context: async ({ context }, use) => {
+        await useFonts(context);
+        await use(context);
+    },
     page: async ({ page }, use) => {
         const problems: string[] = [];
         page.on('pageerror', (error) => problems.push(error.message));

@@ -7,7 +7,7 @@ import { FRACTALS, type Complex, type Family, type Plane } from '../core/fractal
 import { magnitude, type Component } from '../core/fractal/nucleus.ts';
 import type { Fate, PointReport } from '../core/fractal/point.ts';
 import { decimalsFor, writePoint } from '../core/fractal/region.ts';
-import { formatNumber } from '../core/number-format.ts';
+import { formatNumber, placeOf, powerOfTen } from '../core/number-format.ts';
 import { h } from '../ui/dom.ts';
 import { renderFormula } from '../ui/mathml.ts';
 import { renderSteps } from '../ui/report.ts';
@@ -43,7 +43,7 @@ function writeBound(bound: number, side: 'lower' | 'upper'): string {
     const rounded = Number(bound.toPrecision(3));
     const isInside = side === 'lower' ? rounded > bound : rounded < bound;
     if (!isInside) return write(rounded, 3);
-    const unit = 10 ** (Math.floor(Math.log10(bound)) - 2);
+    const unit = powerOfTen(placeOf(bound) - 2);
     return write(side === 'lower' ? rounded - unit : rounded + unit, 3);
 }
 

@@ -76,12 +76,15 @@ test.beforeEach(async ({ page }) => {
 test('zeigt auf Telefonen die gewählten Namen ganz', async ({ page }) => {
     await kind(page).selectOption({ label: 'Burning Ship' });
     await page.getByLabel('Farben', { exact: true }).selectOption({ label: 'Polarlicht' });
-    for (const [width, fontSize] of [
-        [390, 100],
-        [360, 100],
-        [390, 200],
+    await page.getByLabel('Färbung').selectOption({ label: 'Filamente' });
+    for (const [width, height, fontSize] of [
+        [390, 844, 100],
+        [360, 740, 100],
+        [320, 568, 100],
+        [640, 360, 100],
+        [390, 844, 200],
     ] as const) {
-        await page.setViewportSize({ width, height: 844 });
+        await page.setViewportSize({ width, height });
         const cut = await page
             .locator('.fractal-row')
             .first()
@@ -561,7 +564,9 @@ test('gibt den Angaben zum Punkt auch neben dem Tastenfeld genug Platz', async (
         ] as const),
     ]) {
         await page.setViewportSize({ width, height });
-        const { narrowest, broken } = await facts.evaluate((list) => {
+        const { narrowest, broken } = await facts.evaluate((list: HTMLElement) => {
+            // Trennt der Browser an Silben, steht dort ein Strich. Ohne ihn bräche nur, was zu breit ist.
+            list.style.hyphens = 'manual';
             const values = [...list.querySelectorAll('dd')];
             const range = document.createRange();
             /** Höhe der Zeile, in der ein Buchstabe steht; ein Trennstrich davor zählt nicht. */

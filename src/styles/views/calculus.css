@@ -8,14 +8,12 @@
     overflow: hidden;
 }
 
-/* Formeln: Schriften mit mathematischen Zeichen, je nach Betriebssystem */
 .formula {
     line-height: 1.75;
     overflow-wrap: anywhere;
 
     & math {
-        font-family:
-            'Cambria Math', 'STIX Two Math', 'Latin Modern Math', 'Noto Sans Math', math, serif;
+        font-family: var(--font-math);
         font-size: 1.12em;
         line-height: normal;
         /* Browser brechen Formelsatz nicht um: Was hinter einer Umbruchstelle stünde, fehlte ganz. */
@@ -97,14 +95,14 @@
 @container submenu (max-width: 20rem) {
     .calculus-bounds {
         grid-template-columns: minmax(0, 1.12fr) repeat(2, minmax(0, 1fr));
-        gap: 4px;
+        gap: 3px;
 
         & label {
-            gap: 4px;
+            gap: 3px;
         }
 
         & input {
-            padding-inline: 4px;
+            padding-inline: 3px;
         }
     }
 }

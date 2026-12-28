@@ -1,5 +1,5 @@
 import { expect, type Locator } from '@playwright/test';
-import { expectAccessible, test } from './test.ts';
+import { expectAccessible, test, useFonts } from './test.ts';
 
 const calculate = async (page: Parameters<typeof expectAccessible>[0], source: string) => {
     await page.locator('#display').fill(source);
@@ -46,6 +46,7 @@ test('zeigt den ganzen Startbildschirm auch auf kleinen Telefonen', async ({ bro
         viewport: { width: 320, height: 568 },
         reducedMotion: 'no-preference',
     });
+    await useFonts(page);
     await page.goto('/');
     const isComplete = await page.locator('#view0').evaluate((screen) => {
         const last = screen.querySelector('.boot-progress')?.getBoundingClientRect();
@@ -220,7 +221,8 @@ test('schneidet auf kleinen Telefonen keine Vorschau unerreichbar ab', async ({ 
     await expect(page.getByRole('alert')).toHaveText('Division durch null');
     // Vom Bruch wäre neben der Meldung nur der Zähler zu sehen.
     await expect(preview).toBeHidden();
-    await page.locator('#display').fill('1/(1+1/(1+1/(1+1/(1+1/2))))');
+    // So viele Brüche ineinander sind in jeder Schrift zu hoch.
+    await page.locator('#display').fill(`${'1/(1+'.repeat(8)}1/2${')'.repeat(8)}`);
     await expect(preview).toHaveRole('group');
     await expectAccessible(page);
     await page.locator('#display').fill('1234567890'.repeat(6));

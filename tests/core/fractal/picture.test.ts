@@ -189,6 +189,17 @@ describe('Bildstatistik', () => {
         expect({ value: expected.value, ...rest }).toEqual(expected);
     });
 
+    it('rundet eine Schranke für die Fläche nur auf, wenn Ziffern fehlen', () => {
+        for (let place = -8; place <= 1; place += 1) {
+            for (let digits = 10; digits < 100; digits += 1) {
+                const most = Number(`${digits}e${place}`);
+                const bound = (share: number) => estimateArea({ inside: 0, open: share }, 1).value;
+                expect(bound(most)).toBe(most);
+                expect(bound(most * 1.0001)).toBe(Number(`${digits + 1}e${place}`));
+            }
+        }
+    });
+
     it('zählt Anteile, Perioden und den Rand', () => {
         const values = new Float64Array([-1, -1, -3, OPEN, 5, 7, 7, 500]);
         const result = measureImage(values, { width: 4, height: 2 }, 2);

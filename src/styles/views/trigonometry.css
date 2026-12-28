@@ -371,14 +371,18 @@
 }
 
 /*
- * Auf Telefonen und in zwei Spalten bekommt der Kreis mindestens 8,6rem, sonst wäre sein Griff kleiner
- * als 24 px.
+ * Auf Telefonen und in zwei Spalten bekommt der Kreis mindestens 7,2rem, sonst wäre sein Griff kleiner
+ * als 24 px. Den Rest brauchen in breiten Schriften die Zahlen.
  */
 @container display (max-width: 25rem) {
     .trig-circle {
-        grid-template-columns: minmax(0, 1fr) min(max(7.2rem, 15.5ch), 100% - 8.6rem - 6px);
+        grid-template-columns: minmax(0, 1fr) min(max(7.2rem, 15.5ch), 100% - 7.2rem - 6px);
         gap: 6px;
         font-size: 0.86rem;
+    }
+
+    .trig-values {
+        column-gap: 5px;
     }
 }
 

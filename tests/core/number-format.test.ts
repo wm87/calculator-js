@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toCsv } from '../../src/core/csv.ts';
 import { toUserMessage } from '../../src/core/errors.ts';
-import { formatNumber } from '../../src/core/number-format.ts';
+import { formatNumber, placeOf, powerOfTen } from '../../src/core/number-format.ts';
 
 describe('formatNumber', () => {
     it('rundet, vermeidet −0 und schreibt den Exponenten groß', () => {
@@ -45,5 +45,22 @@ describe('toUserMessage', () => {
     it('verschluckt keine Programmfehler', () => {
         const bug = new TypeError('Programmfehler');
         expect(() => toUserMessage(bug)).toThrow(bug);
+    });
+});
+
+describe('powerOfTen', () => {
+    it('gibt jede Zehnerpotenz so, wie man sie schreibt', () => {
+        expect(powerOfTen(-5)).toBe(0.00001);
+        expect(powerOfTen(23)).toBe(1e23);
+        expect(powerOfTen(-0)).toBe(1);
+        for (let exponent = -323; exponent <= 308; exponent += 1) {
+            expect(placeOf(powerOfTen(exponent))).toBe(exponent);
+        }
+    });
+
+    it('läuft über, statt keine Zahl zu ergeben', () => {
+        expect(powerOfTen(309)).toBe(Infinity);
+        expect(powerOfTen(Infinity)).toBe(Infinity);
+        expect(powerOfTen(-Infinity)).toBe(0);
     });
 });

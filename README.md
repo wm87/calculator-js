@@ -210,7 +210,7 @@ Der Entwicklungsserver läuft unter <http://localhost:5173>.
 | `npm run format`    | Dateien formatieren                                                        |
 | `npm run art`       | Hintergrundbild neu berechnen                                              |
 
-Die Browsertests brauchen einmalig `npx playwright install chromium`. Mit `PLAYWRIGHT_CHANNEL=msedge` oder `chrome` nutzen sie stattdessen einen installierten Browser. Ist `CI` gesetzt, bauen sie nicht selbst, sondern prüfen den vorhandenen Ordner `dist/`.
+Die Browsertests brauchen einmalig `npx playwright install chromium`. Mit `PLAYWRIGHT_CHANNEL=msedge` oder `chrome` nutzen sie stattdessen einen installierten Browser. Ist `CI` gesetzt, bauen sie nicht selbst, sondern prüfen den vorhandenen Ordner `dist/`. Mit `E2E_FONTS="Verdana; Lucida Console; Times New Roman"` laufen sie mit anderen Schriften für Text, Ziffern und Formeln; so fällt schon unter Windows auf, was in den breiteren Schriften von Linux und Android nicht mehr passt.
 
 ## Architektur
 

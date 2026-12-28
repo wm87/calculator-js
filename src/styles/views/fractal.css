@@ -336,9 +336,17 @@
         min-width: 0;
     }
 
-    /* „Burning Ship“ ist länger als alles daneben. */
-    & > :first-child {
-        flex-grow: 1.15;
+    /* Verteilt nach den Namen: „Burning Ship“, „Polarlicht“, „Filamente“ */
+    & > [data-fractal-kind] {
+        flex-grow: 1.14;
+    }
+
+    & > [data-fractal-shading] {
+        flex-grow: 0.92;
+    }
+
+    & > button {
+        min-width: max-content;
     }
 }
 
@@ -361,7 +369,33 @@
 /* Auf Telefonen zählt jeder Bildpunkt, damit neben dem Pfeil der ganze Name steht. */
 @container submenu (max-width: 23rem) {
     #submenu .fractal-row select {
-        padding-inline: 4px;
+        padding-inline: 3px;
+        font-size: 0.74rem;
+    }
+
+    #submenu .fractal-row button {
+        padding-inline: 5px;
+    }
+}
+
+/* Wo es knapp ist, bekommt jede Auswahl so viel, wie der gewählte Name braucht. */
+@supports (field-sizing: content) {
+    @container submenu (max-width: 23rem) {
+        #submenu
+            .fractal-row
+            > :is([data-fractal-kind], [data-fractal-palette], [data-fractal-shading]) {
+            flex-basis: auto;
+            width: auto;
+            field-sizing: content;
+        }
+    }
+}
+
+/* Schmaler brechen die Reihen um; bis dahin muss „Burning Ship“ auch in breiten Schriften passen. */
+@container submenu (min-width: 17rem) and (max-width: 19rem) {
+    #submenu .fractal-row select {
+        padding-inline: 2px;
+        font-size: 0.66rem;
     }
 }
 

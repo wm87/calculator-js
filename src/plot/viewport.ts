@@ -1,4 +1,5 @@
 import type { Viewport } from '../core/curve/sampling.ts';
+import { powerOfTen } from '../core/number-format.ts';
 
 /** Kleinster Ausschnitt beim Vergrößern im Verhältnis zum ersten */
 const MIN_ZOOM = 1e-7;
@@ -91,6 +92,6 @@ export function roundToPixel(x: number, pixel: number): number {
     const decimals = Math.ceil(-Math.log10(pixel));
     // Die Addition macht aus −0 eine gewöhnliche Null.
     if (decimals > 0) return Number(x.toFixed(Math.min(decimals, 100))) + 0;
-    const unit = 10 ** -decimals;
+    const unit = powerOfTen(-decimals);
     return Math.round(x / unit) * unit + 0;
 }

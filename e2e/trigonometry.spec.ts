@@ -332,7 +332,10 @@ test('hält mit der Tabulatortaste nur an Bedienbarem und an rollenden Bereichen
 
 test('hält den Winkel unter dem Finger, auch wenn das Ergebnis eine zweite Zeile braucht', async ({
     page,
+    isMobile,
 }) => {
+    // Auf voller Breite passte das Ergebnis in manchen Schriften in eine Zeile.
+    if (!isMobile) await page.setViewportSize({ width: 521, height: 600 });
     const input = page.locator('[data-trig-input]');
     const headline = page.locator('[data-trig-result]');
     await input.fill('2·sin(33)+1');

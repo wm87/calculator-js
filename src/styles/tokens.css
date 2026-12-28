@@ -8,6 +8,9 @@
 
     --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
     --font-mono: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace;
+    /* Schriften mit mathematischen Zeichen, je nach Betriebssystem */
+    --font-math:
+        'Cambria Math', 'STIX Two Math', 'Latin Modern Math', 'Noto Sans Math', math, serif;
 
     /* Allgemein */
     --text: #eef3fb;

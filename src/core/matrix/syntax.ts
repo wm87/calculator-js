@@ -1,6 +1,7 @@
 import { CalculatorError } from '../errors.ts';
 import { conversionError, rounded, type Entry } from './field.ts';
 import { parseRational, toNumber } from '../exact/rational.ts';
+import { powerOfTen } from '../number-format.ts';
 
 export const MATRIX_NAMES = ['A', 'B', 'C', 'D'] as const;
 export type MatrixName = (typeof MATRIX_NAMES)[number];
@@ -113,7 +114,7 @@ const unifyMinus = (text: string): string => text.replace(/[−–]/g, '-');
 
 /** Größter Fehler einer Zahl, deren letzte Stelle 10^`place` gerundet ist */
 export const errorOfPlace = (value: number, place: number): number =>
-    0.5 * 10 ** place + conversionError(value);
+    0.5 * powerOfTen(place) + conversionError(value);
 
 /** Zehnerexponent der letzten geschriebenen Stelle */
 function lastPlaceOf(text: string): number {

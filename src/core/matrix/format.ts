@@ -2,7 +2,7 @@ import { CalculatorError } from '../errors.ts';
 import { formatRational, isExactWith } from '../exact/decimal.ts';
 import { absolute, fromNumber, parseRational, type Rational } from '../exact/rational.ts';
 import { parseExpression } from '../expression/parser.ts';
-import { formatNumber } from '../number-format.ts';
+import { formatNumber, placeOf, powerOfTen } from '../number-format.ts';
 import type { RowOperation } from './elimination.ts';
 import type { Report } from './evaluate.ts';
 import {
@@ -45,9 +45,6 @@ export const typesetMinus = (text: string): string => text.replaceAll('-', '−'
 export const relationOf = ({ isExact }: Pick<Written, 'isExact'>): '=' | '≈' =>
     isExact ? '=' : '≈';
 
-/** Zehnerexponent der ersten geltenden Ziffer */
-const placeOf = (value: number): number => Number(value.toExponential().replace(/^.*e/, ''));
-
 /** Spielraum für die Rundung in den Schranken selbst */
 const TOLERANCE = 1 + 1e-9;
 
@@ -66,7 +63,7 @@ export function certainDigits(entry: Rounded): number {
     if (error > 0.5 * TOLERANCE * Math.abs(value)) return 0;
     const isClose = (digits: number): boolean => {
         const shown = Number(value.toPrecision(digits));
-        const unit = 10 ** (placeOf(shown) - digits + 1);
+        const unit = powerOfTen(placeOf(shown) - digits + 1);
         return Math.abs(shown - value) + error <= unit * TOLERANCE;
     };
     const correct = Math.floor(Math.log10(Math.abs(value) / error));
@@ -80,7 +77,7 @@ export function formatBound(value: number, direction: 'down' | 'up'): string {
     const side = direction === 'up' ? 1 : -1;
     const nearest = Number(value.toPrecision(2));
     const isBeyond = side * (nearest - value) >= -(TOLERANCE - 1) * Math.abs(value);
-    const unit = value === 0 ? 0 : 10 ** (placeOf(value) - 1);
+    const unit = value === 0 ? 0 : powerOfTen(placeOf(value) - 1);
     return formatNumber(isBeyond ? nearest : nearest + side * unit, 2);
 }
 

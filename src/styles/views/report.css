@@ -339,7 +339,8 @@
 
     & > div {
         display: grid;
-        grid-template-columns: repeat(6, minmax(0, 1fr));
+        /* Längere Beschriftungen wie „∫ₐᵇ dx“ bekommen mehr, wenn die Schrift es braucht. */
+        grid-template-columns: repeat(6, minmax(min-content, 1fr));
         gap: 6px;
     }
 

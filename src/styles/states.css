@@ -148,10 +148,19 @@
     }
 }
 
-/* Sechs Tasten auf halber Breite: Ihre Beschriftung wächst, so weit der Platz reicht. */
-@container keypad (max-width: 10rem) {
-    .keypad .btn:is(.func, .special) {
-        font-size: 7.5cqi;
+/*
+ * Sechs Tasten auf halber Breite: Ihre Beschriftung wächst, so weit der Platz auch in breiten Schriften
+ * reicht. Die Rechenzeichen sind in manchen so breit wie zwei Ziffern.
+ */
+@container keypad (max-width: 11rem) {
+    .keypad .btn {
+        &:is(.func, .special) {
+            font-size: min(0.8rem, 7cqi);
+        }
+
+        &:is(.operator, .equal) {
+            font-size: min(1.14rem, 11cqi);
+        }
     }
 }
 
@@ -199,10 +208,6 @@
         /* „Burning Ship“ passt nicht auf die halbe Breite. */
         & > [data-fractal-kind] {
             flex-basis: 100%;
-        }
-
-        & > button {
-            min-width: max-content;
         }
     }
 }

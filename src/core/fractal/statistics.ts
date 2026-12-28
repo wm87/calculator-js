@@ -1,3 +1,4 @@
+import { placeOf, powerOfTen } from '../number-format.ts';
 import { isEscaped, isInside, OPEN } from './codes.ts';
 import type { Size } from './region.ts';
 
@@ -78,8 +79,10 @@ export function estimateArea(
         if (Number(least.toPrecision(digits)) === value)
             return { value, digits, isUpperBound: false };
     }
-    const step = 10 ** (Math.floor(Math.log10(most)) - 1);
-    return { value: Math.ceil(most / step) * step, digits: 2, isUpperBound: true };
+    // Nach oben gerundet wird die Dezimalzahl: `most / Schritt` läge oft knapp über der ganzen Zahl.
+    const rounded = Number(most.toPrecision(2));
+    const value = rounded < most ? rounded + powerOfTen(placeOf(rounded) - 1) : rounded;
+    return { value: Number(value.toPrecision(2)), digits: 2, isUpperBound: true };
 }
 
 /** Bildpunkte, durch die der Rand läuft: Wechsel zwischen innen und außen oder Abstand unter ½ */

@@ -293,6 +293,37 @@
     }
 }
 
+/* Auf halber Breite zählt jeder Bildpunkt, damit Funktion und Bereich zu lesen bleiben. */
+@container submenu (max-width: 21rem) {
+    .plot-term {
+        gap: 4px;
+
+        & input {
+            padding-inline: 5px;
+        }
+
+        & button {
+            padding-inline: 5px;
+        }
+    }
+
+    .plot-range {
+        gap: 4px;
+
+        & label {
+            gap: 3px;
+        }
+
+        & input {
+            padding-inline: 4px;
+        }
+
+        & button {
+            padding-inline: 6px;
+        }
+    }
+}
+
 /* Auf kleinen Bildschirmen gehört der Platz dem Graphen; die Zeichen bietet auch die Tastatur. */
 @media (max-width: 520px) and (max-height: 700px) {
     .plot-range + .submenu-keys {

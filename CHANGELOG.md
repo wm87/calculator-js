@@ -73,7 +73,7 @@ Version 3.0.0 baut den Rechner von Grund auf neu. Alle Modi rechnen exakt, wo es
 - Angezeigte Ziffern stimmen auch bei Auslöschung wie `√1000001 − 1000`, für riesige Winkel und dicht neben Polstellen. Lässt sich ein Wert nicht sicher bestimmen, steht das da.
 - Zu große Werte gelten nicht mehr als „nicht definiert“, zu kleine nicht mehr als null. Hohe Potenzen wie `(1 + x/365)^365` und `1.01^3650` bleiben lesbar stehen, auch in Ableitungen, Nennern und Wurzeln und mit gerundetem `ANS`, statt Brüche mit tausenden Ziffern zu ergeben.
 - Sehr große Exponenten, lange Produkte und verschachtelte Terme halten die Seite nicht mehr an.
-- Lange Zahlen sind auch auf kleinen Bildschirmen und bei großer Schrift vollständig; sie rollen in ihrem Bereich.
+- Lange Zahlen sind auch auf kleinen Bildschirmen, bei großer Schrift und in den breiteren Schriften anderer Betriebssysteme vollständig; sie rollen in ihrem Bereich.
 - Schnelles Tippen mit zwei Daumen verliert keine Ziffern mehr.
 - Nach dem Öffnen eines Modus über einen Link führt die Zurück-Taste des Browsers auch zum Startmodus zurück, und danach lässt sich sofort weitertippen. Ein Moduswechsel mischt keine Eingaben mehr.
 - Kopierte Formeln und LaTeX behalten ihren Wert; Klammern stehen, wo sie nötig sind.

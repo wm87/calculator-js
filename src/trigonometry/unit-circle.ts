@@ -77,7 +77,8 @@ export function createUnitCircle(onChange: (degrees: number) => void): UnitCircl
             'aria-valuemin': 0,
             'aria-valuemax': 360,
         },
-        svg('circle', { class: 'circle-hit', r: 24 }),
+        // Auch im kleinsten Kreis, 7,2rem breit, ist diese Fläche noch 24 Bildpunkte groß.
+        svg('circle', { class: 'circle-hit', r: 29 }),
         svg('circle', { class: 'circle-point', r: 7 }),
     );
     const element = svg(
