@@ -1,8 +1,8 @@
 # Changelog
 
-## 3.0.0 – 28. Dezember 2026
+## 2.0.0 – 28. Dezember 2026
 
-Version 3.0.0 baut den Rechner von Grund auf neu. Alle Modi rechnen exakt, wo es geht, und sagen dazu, was gerundet, bewiesen oder nur numerisch gesucht ist.
+Version 2.0.0 baut den Rechner von Grund auf neu. Alle Modi rechnen exakt, wo es geht, und sagen dazu, was gerundet, bewiesen oder nur numerisch gesucht ist.
 
 ### Neu
 

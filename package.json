@@ -1,6 +1,6 @@
 {
     "name": "fx-007",
-    "version": "3.0.0",
+    "version": "2.0.0",
     "private": true,
     "type": "module",
     "description": "Wissenschaftlicher Taschenrechner mit Computeralgebra für Ableitungen und Integrale, Matrix-Engine, Kurvendiskussion, Basen- und Einheitenkonverter und Fractal-Viewer",
