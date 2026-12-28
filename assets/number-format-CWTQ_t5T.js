@@ -1,0 +1,1 @@
+var e=e=>Number(e.toExponential().replace(/^.*e/,``)),t=e=>Number.isFinite(e)?Number(`1e${e}`):10**e;function n(e,t=12){let n=Number(e.toPrecision(t));return String(n===0?0:n).replace(`e`,`E`)}export{e as n,t as r,n as t};
